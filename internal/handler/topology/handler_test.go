@@ -116,3 +116,29 @@ func TestGetComponentVulnDep_NoPaths(t *testing.T) {
 	assert.NotContains(t, w.Body.String(), `"data":null`)
 }
 
+func TestGetComponentExposesSharedAssessmentAndKeepsCandidates(t *testing.T) {
+	h, c, recorder := newTopologyTest(t)
+	const key = "internal-key"
+	finding := ssbom.Vuln{ID: "legacy-advisory", CVSSScore: "8.5", FixVersions: []string{"1.1.0"}, SuggestFixVersion: "1.1.0"}
+	bom := ssbom.FormattedSBOM{ComponentInfo: map[string]ssbom.Component{
+		key: {Name: "display-name", Version: "1.0.0", Vulns: []ssbom.Vuln{finding}},
+	}}
+	cache := ssbom.NewInMemoryCache()
+	cache.Set(testProjectID, testSBOMName, bom)
+	h.svc = ssbom.NewService(nil, cache)
+	c.Request = httptest.NewRequest(http.MethodGet, "/?component="+key, nil)
+	h.GetComponent(c)
+	require.Equal(t, http.StatusOK, recorder.Code)
+	var response struct {
+		Data struct {
+			Remediation ssbom.RemediationDisplay `json:"remediation"`
+			Vulns       []ssbom.Vuln             `json:"vulns"`
+			Candidate   string                   `json:"suggested_fix_version"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &response))
+	require.Equal(t, bom.RemediationByComponent()[key], response.Data.Remediation)
+	require.Equal(t, "1.1.0", response.Data.Candidate)
+	require.Equal(t, "1.1.0", response.Data.Vulns[0].SuggestFixVersion)
+	require.Empty(t, response.Data.Remediation.Upgrade)
+}

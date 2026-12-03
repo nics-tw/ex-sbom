@@ -77,16 +77,24 @@ async function selectProject(page, id, name) {
   await expect(page.locator("#project-current")).toHaveText(`(${name})`);
 }
 
-async function upload(page, file, version) {
+async function openPreview(page, file) {
   await page.locator("#select-sbom-btn").click();
   await page.locator("#sbom-file-input").setInputFiles(file);
   await page.locator("#sbom-modal-preview-btn").click();
   const preview = page.locator("#sbom-preview-summary");
   await expect(preview).toContainText(/(?:元件數量|Components?)[:：]?\s*1\b/i);
+}
+
+async function savePreview(page, version) {
   await page.locator("#sbom-version-input").fill(version);
   await page.locator("#sbom-modal-commit-btn").click();
   await expect(page.locator("#sbom-modal")).toBeHidden();
   await expect(versionRow(page, version)).toBeVisible();
+}
+
+async function upload(page, file, version) {
+  await openPreview(page, file);
+  await savePreview(page, version);
 }
 
 function versionRow(page, version) {
@@ -607,9 +615,28 @@ test("downloads verified remediation findings after storing and reopening an SBO
   const project = await createProject(page, "Remediation fixture");
   const [preview] = await Promise.all([
     page.waitForResponse(res => new URL(res.url()).pathname.endsWith("/sboms/preview")),
-    upload(page, sbom("fixture-remediation", "1.0.0"), "Repair exercise"),
+    openPreview(page, sbom("fixture-remediation", "1.0.0")),
   ]);
-  const previewBOM = (await preview.json()).data.bom_result;
+  const { bom_result: previewBOM, remediation_by_component } = (await preview.json()).data;
+  const assessment = remediation_by_component["fixture-remediation"];
+  expect(assessment).toMatchObject({
+    priority: "urgent", installed_version: "1.0.0", upgrade: "1.2.3", kev_status: "listed",
+    driver_id: "CVE-2025-99999", residual_kev: ["CVE-2025-99997"], covered: 2, total: 3,
+  });
+  const previewComponent = page.locator("#sbom-preview-summary").getByRole("button", { name: "fixture-remediation" });
+  await page.setViewportSize({ width: 640, height: 900 });
+  await page.addStyleTag({ content: "html { zoom: 2; }" });
+  await previewComponent.focus();
+  await page.keyboard.press("Enter");
+  const advice = page.getByRole("region", { name: "Update immediately", exact: true });
+  await expect(advice).toContainText("1.0.0 → 1.2.3");
+  await expect(advice).toContainText("2/3");
+  await expect(advice).toContainText("CVE-2025-99997");
+  await expect(advice.getByRole("heading", { name: "How to confirm the fix" })).toBeVisible();
+  expect(await advice.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(previewComponent).toBeFocused();
+  await savePreview(page, "Repair exercise");
   expect(previewBOM.report_source.lev_archive_status).toBe("configured");
   const findings = previewBOM.ComponentInfo["fixture-remediation"].vulns;
   const finding = findings.find(vuln => vuln.id === "CVE-2025-99999");
@@ -627,16 +654,21 @@ test("downloads verified remediation findings after storing and reopening an SBO
   await selectProject(page, project, "Remediation fixture");
   const [updatedPreview] = await Promise.all([
     page.waitForResponse(res => new URL(res.url()).pathname.endsWith("/sboms/preview")),
-    upload(page, sbom("fixture-remediation", "1.1.0"), "Repair after archive refresh"),
+    upload(page, sbom("fixture-remediation", "1.3.0"), "Repair after archive refresh"),
   ]);
-  const updated = (await updatedPreview.json()).data.bom_result.ComponentInfo["fixture-remediation"];
+  const latest = (await updatedPreview.json()).data;
+  const updated = latest.bom_result.ComponentInfo["fixture-remediation"];
   expect(updated.vulns.find(vuln => vuln.id === finding.id).lev).toBe("0.41");
+  expect(latest.remediation_by_component["fixture-remediation"]).toMatchObject({
+    installed_version: "1.3.0", upgrade: "1.3.1", covered: 1, total: 1, residual_kev: [],
+  });
   await versionRow(page, "Repair exercise").locator(".version-load-btn").click();
   const component = await page.request.get(
     new URL(`/projects/${project}/sboms/Repair%20exercise/topology/component?component=fixture-remediation`, service.url).href,
   );
   expect(component.ok()).toBe(true);
   const saved = (await component.json()).data;
+  expect(saved.remediation).toEqual(assessment);
   expect(saved.lev_archive_status).toBe("configured");
   expect(saved.vulns.find(vuln => vuln.id === finding.id)).toMatchObject({
     lev: "0.37", lev_first: finding.lev_first, lev_as_of: finding.lev_as_of,
@@ -644,6 +676,15 @@ test("downloads verified remediation findings after storing and reopening an SBO
   expect(saved.vulns.find(vuln => vuln.id === "CVE-2025-99998")).toMatchObject({ kev: "unlisted" });
   for (const [lang, button] of [["en", "Download PDF Report"], ["zh", "下載 PDF 報告"]]) {
     await page.locator("#lang-" + lang).click();
+    const savedComponent = page.locator("#active-topology").getByRole("button", { name: "fixture-remediation" });
+    await savedComponent.focus();
+    await page.keyboard.press("Enter");
+    const savedAdvice = page.getByRole("region", { name: lang === "en" ? "Update immediately" : "立即更新", exact: true });
+    await expect(savedAdvice).toContainText("1.0.0 → 1.2.3");
+    await expect(savedAdvice).toContainText("2/3");
+    await expect(savedAdvice).toContainText("CVE-2025-99997");
+    await page.keyboard.press("Escape");
+    await expect(savedComponent).toBeFocused();
     const [download, response] = await Promise.all([
       page.waitForEvent("download"),
       page.waitForResponse(res => new URL(res.url()).pathname.endsWith("/report")),
@@ -669,6 +710,11 @@ test("downloads verified remediation findings after storing and reopening an SBO
       continue;
     }
     content = content.replaceAll("\u200b", "");
+    const continuous = content.replace(/\s+/g, " ");
+    expect(continuous).toContain(lang === "en" ? "Update immediately" : "立即更新");
+    expect(continuous).toMatch(/1\.0\.0\s*→\s*1\.2\.3/);
+    expect(continuous).toContain("2/3");
+    expect(continuous).toMatch(/(?:KEV findings without confirmed coverage in this version|此版本未確認涵蓋的 KEV 弱點)\s*(?:\|\s*)?CVE-2025-99997/);
     const findingHeading = /^(?:CVE-2025-99999 · fixture-remediation 1\.0\.0|(?:Component|元件)\s*\|\s*fixture-remediation\n(?:Version|版本)\s*\|\s*1\.0\.0\n(?:Vulnerability ID|弱點識別碼)\s*\|\s*CVE-2025-99999)$/m;
     expect(content).toMatch(findingHeading);
     const findingText = content.split(findingHeading)[1].split(/^(?:CVE-\d{4}-\d+ · |(?:Component|元件)\s*\|)/m)[0];
@@ -682,12 +728,20 @@ test("formats Go advisory candidates in preview, saved details and PDF", async (
   const project = await createProject(page, "Go candidate fixture");
   const component = "example.com/widget";
   const file = { ...sbom(component, "v1.2.3", `pkg:golang/${component}@v1.2.3`), name: "go-candidate.json" };
-  await page.locator("#select-sbom-btn").click();
-  await page.locator("#sbom-file-input").setInputFiles(file);
-  await page.locator("#sbom-modal-preview-btn").click();
+  const [preview] = await Promise.all([
+    page.waitForResponse(res => new URL(res.url()).pathname.endsWith("/sboms/preview")),
+    openPreview(page, file),
+  ]);
+  const assessment = (await preview.json()).data.remediation_by_component[component];
+  expect(assessment).toMatchObject({ kev_status: "unlisted" });
+  expect(assessment.upgrade).toBeFalsy();
   const previewComponent = page.locator("#sbom-preview-summary").getByRole("button", { name: component });
   await previewComponent.click();
   const details = page.locator("#component-modal-content");
+  const advice = details.getByRole("region").filter({ has: page.getByRole("heading", { name: "Upgrade to test" }) });
+  await expect(advice).toContainText("No verified version");
+  await expect(advice).toContainText("Not listed in CISA KEV");
+  await expect(advice).not.toContainText("v1.2.4");
   await expect(details).toContainText("v1.2.4");
   await page.keyboard.press("Escape");
   await page.locator("#sbom-version-input").fill("Go release");
@@ -699,11 +753,14 @@ test("formats Go advisory candidates in preview, saved details and PDF", async (
   await selectProject(page, project, "Go candidate fixture");
   await versionRow(page, "Go release").locator(".version-load-btn").click();
   await page.locator("#active-topology").getByRole("button", { name: component }).click();
+  await expect(advice).toContainText("No verified version");
+  await expect(advice).not.toContainText("v1.2.4");
   await expect(details).toContainText("v1.2.4");
   await page.keyboard.press("Escape");
   const response = await page.request.get(new URL(`/projects/${project}/sboms/Go%20release/topology/component?component=${encodeURIComponent(component)}`, service.url).href);
   expect(response.ok()).toBe(true);
   const { data } = await response.json();
+  expect(data.remediation).toEqual(assessment);
   expect(data.suggested_fix_version).toBe("v1.2.4");
   expect(data.vulns[0].suggest_fix_version).toBe("v1.2.4");
   expect(data.vulns[0].fix_versions).toEqual(["1.2.4"]);
@@ -720,7 +777,9 @@ test("formats Go advisory candidates in preview, saved details and PDF", async (
     testInfo.annotations.push({ type: "PDF text check", description: "Install Poppler to verify candidate versions" });
     return;
   }
-  expect(content.replaceAll("\u200b", "")).toMatch(/Advisory candidates for this finding\s+(?:\|\s+)?v1\.2\.4(?:\s|$)/);
+  const report = content.replaceAll("\u200b", "");
+  expect(report).toMatch(/Advisory candidates for this finding\s+(?:\|\s+)?v1\.2\.4(?:\s|$)/);
+  expect(report).toContain("No verified version");
 });
 
 test("preserves KEV while conflicting installed versions await confirmation", async ({ page, service }, testInfo) => {
@@ -738,7 +797,11 @@ test("preserves KEV while conflicting installed versions await confirmation", as
       page.waitForResponse((res) => new URL(res.url()).pathname.endsWith("/sboms/preview")),
       upload(page, sbom(component, "1.0.0", `pkg:npm/${component}@${purlVersion}`), version),
     ]);
-    const { ComponentInfo } = (await preview.json()).data.bom_result;
+    const { bom_result: { ComponentInfo }, remediation_by_component } = (await preview.json()).data;
+    expect(remediation_by_component[component]).toMatchObject({
+      priority: expected ? "urgent" : "elevated", kev_status: "listed", installed_confirmed: expected,
+    });
+    if (!expected) expect(remediation_by_component[component].upgrade).toBeFalsy();
     expect(ComponentInfo[component].installed_version).toMatchObject({
       package: component,
       version: "1.0.0",
@@ -771,7 +834,7 @@ test("preserves KEV while conflicting installed versions await confirmation", as
     text = text.replaceAll("\u200b", "").replace(/\s+/g, " ");
     expect(text).toMatch(priority);
     expect(text).toMatch(new RegExp(`Components (?:to )?update immediately ${count}(?: |$)`));
-    expect(text).toContain("CVEs listed in CISA KEV 1");
+    expect(text).toContain("CVEs listed in CISA KEV 2");
     expect(text).toContain("CVE-2025-99999");
     if (version === pending) {
       expect(text).toContain("Confirm the installed version");
@@ -789,7 +852,17 @@ test("keeps remediation findings and PDF download available when risk feeds fail
     page.waitForResponse(res => new URL(res.url()).pathname.endsWith("/sboms/preview")),
     upload(page, sbom("fixture-remediation", "1.0.0"), "Offline risk evidence"),
   ]);
-  const previewBOM = (await preview.json()).data.bom_result;
+  const { bom_result: previewBOM, remediation_by_component } = (await preview.json()).data;
+  const assessment = remediation_by_component["fixture-remediation"];
+  expect(assessment).toMatchObject({ kev_status: "unknown", priority: "attention" });
+  await versionRow(page, "Offline risk evidence").locator(".version-load-btn").click();
+  const [details] = await Promise.all([
+    page.waitForResponse(res => new URL(res.url()).pathname.endsWith("/topology/component")),
+    page.locator("#active-topology").getByRole("button", { name: "fixture-remediation" }).click(),
+  ]);
+  expect((await details.json()).data.remediation).toEqual(assessment);
+  await expect(page.getByRole("region", { name: "Schedule assessment", exact: true })).toContainText("KEV unknown");
+  await page.keyboard.press("Escape");
   expect(previewBOM.report_source.lev_archive_status).toBe("recent_epss");
   const finding = previewBOM.ComponentInfo["fixture-remediation"].vulns.find(vuln => vuln.id === "CVE-2025-99999");
   expect(finding).toMatchObject({ id: "CVE-2025-99999", cvss_score: "9.8" });

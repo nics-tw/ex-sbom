@@ -49,6 +49,19 @@ func (s *Service) Get(projectID domain.ProjectID, name domain.Version) (Formatte
 	return bom, nil
 }
 
+// GetForComponent returns the component assessment and BOM from the same version snapshot.
+func (s *Service) GetForComponent(projectID domain.ProjectID, version domain.Version, key string) (FormattedSBOM, *RemediationDisplay, error) {
+	entry, ok := s.cache.getEntry(projectID, version)
+	if !ok {
+		return FormattedSBOM{}, nil, fmt.Errorf("SBOM not found: %s", version)
+	}
+	if len(entry.bom.ComponentInfo[key].Vulns) == 0 {
+		return entry.bom, nil, nil
+	}
+	display := entry.remediation()[key]
+	return entry.bom, &display, nil
+}
+
 // GetReportSnapshot reads the project name and selected SBOM from the same
 // project scope while version writes and project deletion are serialized.
 func (s *Service) GetReportSnapshot(projectID domain.ProjectID, version domain.Version) (domain.ProjectInfo, FormattedSBOM, error) {

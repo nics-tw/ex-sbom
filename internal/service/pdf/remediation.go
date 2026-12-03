@@ -299,11 +299,8 @@ func (d *document) remediationEntry(rank int, entry ssbom.ComponentAssessment, l
 		if len(coveredKEV) != 0 {
 			field(d.label("KEV findings expected to be addressed", "預計涵蓋的 KEV 弱點"), d.remediationKEVList(coveredKEV, homepage))
 		}
-	} else if entry.KEVVersionPending {
-		field(d.label("Upgrade to test", "建議驗測版本"), d.label("No verified version", "無已驗證版本"))
 	} else {
-		field(d.label("Common fix version", "共同修補版本"),
-			d.label("Unverified. See individual advisory candidates in the details.", "尚未驗證，個別公告候選請見弱點明細。"))
+		field(d.label("Upgrade to test", "建議驗測版本"), d.label("No verified version", "無已驗證版本"))
 	}
 	if len(entry.ResidualUrgentCVEs) > 0 {
 		d.SetTextColor(128, 26, 36)
@@ -334,7 +331,7 @@ func (d *document) remediationEntry(rank int, entry ssbom.ComponentAssessment, l
 	if entry.Package != "" {
 		field(d.label("Package identity", "套件識別"), entry.Ecosystem+" · "+entry.Package)
 	}
-	field(d.label("Basis", "依據"), d.rankingBasis(entry.Driver, source, homepage))
+	field(d.label("Why this priority?", "為什麼優先"), d.rankingBasis(entry.Driver, source, homepage))
 	if len(entry.KEVCVEs) > 0 {
 		field(d.label("Listed by CISA KEV", "列入 CISA KEV"), d.remediationKEVList(entry.KEVCVEs, homepage))
 	}

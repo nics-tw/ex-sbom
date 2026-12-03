@@ -133,7 +133,7 @@ func (transport e2eOSVTransport) RoundTrip(req *http.Request) (*http.Response, e
 				"modified":"2025-01-01T00:00:00Z","summary":"Synthetic remediation finding",
 				"severity":[{"type":"CVSS_V3","score":"CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"}],
 				"affected":[{"package":{"ecosystem":"npm","name":"fixture-remediation"},
-				"ranges":[{"type":"SEMVER","events":[{"introduced":"0"},{"fixed":"1.2.3"}]}]}]
+					"ranges":[{"type":"SEMVER","events":[{"introduced":"0"},{"fixed":"1.2.3"},{"introduced":"1.3.0"},{"fixed":"1.3.1"}]}]}]
 			}`), nil
 		case "api.osv.dev/v1/vulns/EX-SBOM-TEST-2":
 			return e2eJSON(req, `{
@@ -142,8 +142,15 @@ func (transport e2eOSVTransport) RoundTrip(req *http.Request) (*http.Response, e
 				"affected":[{"package":{"ecosystem":"npm","name":"fixture-remediation"},
 				"ranges":[{"type":"SEMVER","events":[{"introduced":"0"},{"fixed":"1.2.3"}]}]}]
 			}`), nil
+		case "api.osv.dev/v1/vulns/EX-SBOM-TEST-3":
+			return e2eJSON(req, `{
+				"id":"EX-SBOM-TEST-3","aliases":["CVE-2025-99997"],
+				"modified":"2025-01-01T00:00:00Z","summary":"Lower-severity KEV remains affected after the recommended update",
+				"severity":[{"type":"CVSS_V3","score":"CVSS:3.1/AV:L/AC:H/PR:H/UI:R/S:U/C:L/I:N/A:N"}],
+				"affected":[{"package":{"ecosystem":"npm","name":"fixture-remediation"},"ranges":[{"type":"SEMVER","events":[{"introduced":"0"},{"fixed":"1.3.0"}]}]}]
+			}`), nil
 		case "api.osv.dev/v1/vulns/EX-SBOM-GO-FIX":
-			return e2eJSON(req, `{"id":"EX-SBOM-GO-FIX","modified":"2025-01-01T00:00:00Z","summary":"Go advisory candidate fixture","affected":[{"package":{"ecosystem":"Go","name":"example.com/widget"},"ranges":[{"type":"GIT","repo":"https://example.com/widget","events":[{"introduced":"0"},{"fixed":"1.2.4"}]}]}]}`), nil
+			return e2eJSON(req, `{"id":"EX-SBOM-GO-FIX","aliases":["CVE-2025-99996"],"modified":"2025-01-01T00:00:00Z","summary":"Go advisory candidate fixture","affected":[{"package":{"ecosystem":"Go","name":"example.com/widget"},"ranges":[{"type":"GIT","repo":"https://example.com/widget","events":[{"introduced":"0"},{"fixed":"1.2.4"}]}]}]}`), nil
 		case "api.first.org/data/v1/epss":
 			if transport.failRiskFeeds {
 				return nil, errors.New("fixture EPSS source unavailable")
@@ -153,7 +160,7 @@ func (transport e2eOSVTransport) RoundTrip(req *http.Request) (*http.Response, e
 			if transport.failRiskFeeds {
 				return nil, errors.New("fixture KEV source unavailable")
 			}
-			return e2eJSON(req, `{"catalogVersion":"synthetic","count":1,"vulnerabilities":[{"cveID":"CVE-2025-99999"}]}`), nil
+			return e2eJSON(req, `{"catalogVersion":"synthetic","count":2,"vulnerabilities":[{"cveID":"CVE-2025-99999"},{"cveID":"CVE-2025-99997"}]}`), nil
 		}
 	}
 	if req.Body != nil {
@@ -174,6 +181,7 @@ func (transport e2eOSVTransport) RoundTrip(req *http.Request) (*http.Response, e
 	}
 	var query struct {
 		Queries []struct {
+			Version string `json:"version"`
 			Package struct {
 				Name string `json:"name"`
 			} `json:"package"`
@@ -186,7 +194,10 @@ func (transport e2eOSVTransport) RoundTrip(req *http.Request) (*http.Response, e
 	for i, item := range query.Queries {
 		results[i] = json.RawMessage(`{}`)
 		if item.Package.Name == "fixture-remediation" {
-			results[i] = json.RawMessage(`{"vulns":[{"id":"EX-SBOM-TEST-1"},{"id":"EX-SBOM-TEST-2"}]}`)
+			results[i] = json.RawMessage(`{"vulns":[{"id":"EX-SBOM-TEST-1"},{"id":"EX-SBOM-TEST-2"},{"id":"EX-SBOM-TEST-3"}]}`)
+			if item.Version == "1.3.0" {
+				results[i] = json.RawMessage(`{"vulns":[{"id":"EX-SBOM-TEST-1"}]}`)
+			}
 		}
 		if item.Package.Name == "example.com/widget" {
 			results[i] = json.RawMessage(`{"vulns":[{"id":"EX-SBOM-GO-FIX"}]}`)

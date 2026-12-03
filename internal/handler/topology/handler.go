@@ -148,7 +148,7 @@ func (h *Handler) GetComponent(c *gin.Context) {
 	}
 
 	name := c.Param("name")
-	bom, err := h.svc.Get(projectID, name)
+	bom, remediation, err := h.svc.GetForComponent(projectID, name, comp)
 	if err != nil {
 		slog.Error("GetComponent: sbom not found", "name", util.LogSafe(name))
 		c.JSON(http.StatusNotFound, gin.H{msg.RespErr: msg.ErrSBOMNotFound})
@@ -162,6 +162,9 @@ func (h *Handler) GetComponent(c *gin.Context) {
 	}
 
 	response := toComponentResp(component, ssbom.IsGoComponent(bom.ReportSource, comp, component))
+	if remediation != nil {
+		response["remediation"] = remediation
+	}
 	if bom.ReportSource != nil && bom.ReportSource.LEVArchiveStatus != "" {
 		response["lev_archive_status"] = bom.ReportSource.LEVArchiveStatus
 	}

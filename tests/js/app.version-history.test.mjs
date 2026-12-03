@@ -411,9 +411,63 @@ test("component details show one LEV note for disabled scans and retain individu
   assert.doesNotMatch(content.innerHTML, /LEV was disabled/);
   assert.match(content.innerHTML, /Unavailable or unverified/);
   assert.match(content.innerHTML, /At least 0\.5 \(missing alias scores\)/);
-  assert.match(content.innerHTML, /At least 0\.37 \(historical gaps\)/);
+  assert.match(content.innerHTML, /LEV: At least 0\.37<\/span>/);
 
   ComponentModal._renderDetails({ vulns });
   assert.doesNotMatch(content.innerHTML, /LEV was disabled/);
   assert.match(content.innerHTML, /Unavailable or unverified/);
+});
+
+test("component remediation separates the verified target from individual advisory candidates", () => {
+  const { ComponentModal, State, getElementById } = makeApp();
+  const content = getElementById("component-modal-content");
+  const comp = {
+    name: "example", version: "1.0", suggested_fix_version: "9.9",
+    vulns: [{ id: "GHSA-example", suggest_fix_version: "9.9" }],
+    remediation: {
+      priority: "urgent", installed_confirmed: true, installed_version: "1.0", upgrade: "1.1",
+      driver_id: "GHSA-example", driver_kev_status: "listed", driver_kev_ids: ["CVE-A"],
+      kev_status: "listed", kev_ids: ["CVE-A", "CVE-B"], residual_kev: ["CVE-B"], total: 2, covered: 1,
+      cvss: 7.5, epss: 0, lev: 0.0999999, lev_partial: true, likelihood: 1, likelihood_complete: true,
+    },
+  };
+  ComponentModal._renderDetails(comp);
+  let [action, details] = content.innerHTML.split("</section>");
+  assert.match(action, /Update immediately<\/h3>/);
+  assert.match(action, /example · 1.0 → 1.1/);
+  assert.match(action, /Confirm actual deployment and exposure/);
+  assert.match(action, /Known exploitation \(CISA KEV\)/);
+  assert.doesNotMatch(action, /100%/);
+  assert.match(action, /Expected coverage: 1\/2 findings/);
+  assert.match(action, /without confirmed coverage: CVE-B/);
+  assert.ok(action.indexOf("import the updated SBOM") < action.indexOf("GHSA-example"));
+  assert.match(action, /EPSS: 0% · LEV: At least 9.99%/);
+  assert.match(action, /Component KEV status · Listed by CISA KEV · CVE-A · CVE-B/);
+  assert.doesNotMatch(action, /9\.9<|9\.9 /);
+  assert.match(details, /Advisory fix candidate<\/h4><p[^>]*>9\.9<\/p>/);
+
+  State.language = "zh";
+  comp.remediation.indirect = true;
+  comp.remediation.display_name = "example (module-b)";
+  ComponentModal._renderDetails(comp);
+  [action] = content.innerHTML.split("</section>");
+  assert.match(action, /已知遭利用（CISA KEV）/);
+  assert.match(action, /EPSS: 0% · LEV: 至少 9.99%/);
+  assert.doesNotMatch(action, /100%/);
+  assert.match(action, /example \(module-b\) · 1.0 → 1.1/);
+  assert.match(action, /確認上游相依元件/);
+  comp.remediation = {
+    ...comp.remediation, priority: "review", upgrade: "", indirect: false, driver_id: "<example>", kev_status: "unknown",
+    lev_disabled: true, likelihood: 0, likelihood_complete: false,
+    driver_kev_status: "unknown", driver_kev_ids: [], kev_ids: [], residual_kev: [],
+  };
+  ComponentModal._renderDetails(comp);
+  [action, details] = content.innerHTML.split("</section>");
+  assert.match(action, /無已驗證版本/);
+  assert.match(action, /參閱各筆公告的修補或緩解措施/);
+  assert.match(action, /KEV 未知/);
+  assert.match(action, /已啟用來源最大值（LEV 停用）: 至少 0%/);
+  assert.match(action, /決定順位的弱點：&lt;example&gt;/);
+  assert.doesNotMatch(action, /→|預計涵蓋|<example>/);
+  assert.match(details, /公告所列的候選修補版本<\/h4><p[^>]*>9\.9<\/p>/);
 });

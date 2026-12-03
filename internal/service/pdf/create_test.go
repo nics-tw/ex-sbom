@@ -287,11 +287,11 @@ func TestGenerateSearchableMultilingualPDF(t *testing.T) {
 				require.Contains(t, text[len(firstPage):], doc.label("Ranking policy", "排序規則"))
 				if tc.language == TraditionalChinese {
 					require.Contains(t, firstPage, "資料不完整")
-					require.Contains(t, text, "共同修補版本 | 尚未驗證")
+					require.Contains(t, text, "無已驗證版本")
 					require.Contains(t, text, "此弱點的公告修補候選 | 9.9.9")
 				} else {
 					require.Contains(t, firstPage, "Evidence incomplete")
-					require.Contains(t, text, "Common fix version | Unverified.")
+					require.Contains(t, text, "No verified version")
 					require.Contains(t, text, "Advisory candidates for this finding | 9.9.9")
 				}
 				require.Contains(t, text, tc.count+" | 3")
