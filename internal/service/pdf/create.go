@@ -18,6 +18,7 @@ import (
 	"unicode"
 	"unicode/utf16"
 
+	"ex-sbom/client/cisa"
 	"ex-sbom/client/first"
 	"ex-sbom/internal/domain"
 	ssbom "ex-sbom/internal/service/sbom"
@@ -53,6 +54,7 @@ var loadFont = sync.OnceValues(func() (reportFontData, error) {
 })
 
 const (
+	pageContentTop     = 22.0
 	English            = "en"
 	TraditionalChinese = "zh-Hant"
 	reportFont         = "Noto Sans TC"
@@ -148,7 +150,7 @@ func generateUntagged(w io.Writer, report Report) error {
 		pdf.CellFormat(doc.width, 5, "ex-sbom  |  "+doc.label("SBOM analysis", "SBOM 分析"), "", 0, "L", false, 0, "")
 		pdf.SetDrawColor(205, 216, 220)
 		pdf.Line(margin, 15, width-margin, 15)
-		pdf.SetY(22)
+		pdf.SetY(pageContentTop)
 	})
 	pdf.SetFooterFunc(func() {
 		pdf.SetDrawColor(205, 216, 220)
@@ -179,8 +181,8 @@ func generateUntagged(w io.Writer, report Report) error {
 	doc.field(doc.label("Version", "版本"), report.Version)
 	doc.field(doc.label("SBOM specification", "SBOM 規格"), source.Specification)
 	doc.field(doc.label("Vulnerability query status", "弱點查詢狀態"), doc.queryStatus(source.Status, len(assessments)))
-	if source.QueriedAt != nil && !source.QueriedAt.IsZero() {
-		doc.field(doc.label("Query observed at (UTC)", "查詢時間（UTC）"), source.QueriedAt.UTC().Format("2006-01-02 15:04:05"))
+	if queryTime := recordedUTC(source.QueriedAt); queryTime != "" {
+		doc.field(doc.label("Vulnerability query time (UTC)", "弱點查詢時間（UTC）"), queryTime)
 	}
 	kevCount, kevComplete, evidenceComplete := remediationEvidence(source, report.SBOM.ComponentInfo)
 	continuationLink := doc.remediationSummary(assessments, report.SBOM.ComponentToLevel, source, doc.urgencyCount(kevCount, kevComplete), evidenceComplete)
@@ -194,13 +196,13 @@ func generateUntagged(w io.Writer, report Report) error {
 	doc.field(doc.label("Source file SHA-256", "來源檔案 SHA-256"), source.FileSHA256)
 	doc.field(doc.label("Generated at (UTC)", "產製時間（UTC）"), report.GeneratedAt.UTC().Format("2006-01-02 15:04:05"))
 
-	if source.KEVCheckedAt != nil {
-		doc.field(doc.label("CISA KEV catalog version", "CISA KEV 清單版本"), source.KEVCatalogVersion)
-		doc.field(doc.label("KEV checked at (UTC)", "KEV 查核時間（UTC）"), source.KEVCheckedAt.UTC().Format("2006-01-02 15:04:05"))
-	}
+	doc.field(doc.label("Vulnerability query time (UTC)", "弱點查詢時間（UTC）"), recordedUTC(source.QueriedAt))
+	doc.field(doc.label("CISA KEV catalog version", "CISA KEV 目錄版本"), source.KEVCatalogVersion)
+	doc.field(doc.label("KEV catalog retrieved at (UTC)", "KEV 目錄取得時間（UTC）"), recordedUTC(source.KEVCheckedAt))
 
 	components := sortedComponents(report.SBOM)
 	var findings, direct, transitive, unknown, affected, directAffected, transitiveAffected int
+	knownCVEs := make(map[string]struct{})
 	var severities [6]int
 	var epssBands, levBands [3]int
 	var unavailableLEV int
@@ -210,6 +212,14 @@ func generateUntagged(w io.Writer, report Report) error {
 			affected++
 		}
 		for _, vuln := range component.sbom.Vulns {
+			if cisa.IsCVE(vuln.ID) {
+				knownCVEs[vuln.ID] = struct{}{}
+			}
+			for _, id := range vuln.CVEIDs {
+				if cisa.IsCVE(id) {
+					knownCVEs[id] = struct{}{}
+				}
+			}
 			severities[severity(vuln.CVSSScore)]++
 			countRiskThresholds(&epssBands, vuln.EPSS)
 			if _, valid := vuln.VerifiedLEV(); valid {
@@ -241,6 +251,12 @@ func generateUntagged(w io.Writer, report Report) error {
 	doc.field(doc.label("Components with findings", "有弱點紀錄的元件數"), strconv.Itoa(affected))
 	doc.field(doc.label("Direct / transitive components with findings", "有弱點紀錄的直接／間接元件"), fmt.Sprintf("%d / %d", directAffected, transitiveAffected))
 	doc.field(doc.label("Component-vulnerability findings", "元件弱點紀錄數"), strconv.Itoa(findings))
+	doc.field(doc.label("Distinct CVEs identified in stored findings", "已儲存紀錄中可識別的不重複 CVE 數"), strconv.Itoa(len(knownCVEs)))
+	if source.Status != ssbom.QueryCompleted {
+		doc.field(doc.label("Coverage", "資料涵蓋情形"), doc.label(
+			"Counts cover stored findings only. Complete the vulnerability query and verify coverage before deferring work.",
+			"件數僅涵蓋已儲存的紀錄。請補查弱點並核對涵蓋範圍，再決定哪些項目可以延後。"))
+	}
 	doc.field(doc.label("CVSS critical / high / medium / low / none / unavailable", "CVSS 極高／高／中／低／無／未提供"),
 		fmt.Sprintf("%d / %d / %d / %d / %d / %d", severities[5], severities[4], severities[3], severities[2], severities[1], severities[0]))
 	doc.field("EPSS ≥ 10% / 50% / 90%", fmt.Sprintf("%d / %d / %d", epssBands[0], epssBands[1], epssBands[2]))
@@ -274,10 +290,17 @@ func generateUntagged(w io.Writer, report Report) error {
 	return pdf.Output(w)
 }
 
+func recordedUTC(t *time.Time) string {
+	if t == nil || t.IsZero() {
+		return ""
+	}
+	return t.UTC().Format("2006-01-02 15:04:05")
+}
+
 func (d *document) reviewNotes() string {
 	return d.label(
-		"Confirm actual deployment and exposure with the operations team. Verify findings with insufficient evidence.",
-		"請維運單位確認實際部署與曝險。證據不足的弱點仍待查證。",
+		"Confirm deployment and exposure with the operator. Estimates describe what the proposed update may address. After updating, import a new SBOM and compare versions and findings. If the component is absent, the new SBOM does not list it. Confirm the deployed version and scan coverage before closing the item.",
+		"請維運單位確認部署版本與曝險情形。預計涵蓋數是依建議版本估算。更新後請匯入新版 SBOM，比對元件版本與弱點紀錄。若新版 SBOM 未列出該元件，請核對部署情形與複掃範圍後再結案。",
 	)
 }
 
@@ -534,17 +557,36 @@ func (d *document) reportTable(title, note string, widths []float64, labels []st
 		d.write(note, lineHeight)
 		d.Ln(2)
 	}
+	headerLines := make([][]textLine, len(labels))
+	headerHeight := 1
+	for i, label := range labels {
+		headerLines[i] = d.wrap(label, widths[i]-3)
+		headerHeight = max(headerHeight, len(headerLines[i]))
+	}
 	header := func() {
 		d.SetFont(reportFont, "", 9)
 		d.SetTextColor(20, 52, 66)
 		d.SetFillColor(227, 239, 242)
-		for i, label := range labels {
-			d.CellFormat(widths[i], 7, label, "", 0, "L", true, 0, "")
+		d.Rect(margin, d.GetY(), d.width, float64(headerHeight)*lineHeight, "F")
+		for n := 0; n < headerHeight; n++ {
+			for i, lines := range headerLines {
+				var line textLine
+				if n < len(lines) {
+					line = lines[n]
+				}
+				d.textCell(widths[i], lineHeight, line, 0)
+			}
+			d.Ln(lineHeight)
 		}
-		d.Ln(7)
 		d.SetTextColor(24, 37, 42)
 	}
+	d.ensureSpace(float64(headerHeight+1) * lineHeight)
 	header()
+	nextPage := func() {
+		d.AddPage()
+		d.section(title)
+		header()
+	}
 	for _, row := range rows {
 		values := row.Cells
 		lines := make([][]textLine, len(values))
@@ -553,11 +595,19 @@ func (d *document) reportTable(title, note string, widths []float64, labels []st
 			lines[i] = d.wrap(value, widths[i]-3)
 			height = max(height, len(lines[i]))
 		}
+		// Keep ranked entries together whenever possible. Oversized entries
+		// continue under their rank so a detached page still identifies the row.
+		rowHeight := float64(height) * lineHeight
+		freshPageY := pageContentTop + 4 + 6.5 + float64(headerHeight)*lineHeight
+		if urgentColumn >= 0 && d.GetY()+rowHeight > d.bottom && freshPageY+rowHeight <= d.bottom {
+			nextPage()
+		}
 		for n := 0; n < height; n++ {
 			if d.GetY()+lineHeight > d.bottom {
-				d.AddPage()
-				d.section(title)
-				header()
+				nextPage()
+				if urgentColumn >= 0 && n > 0 {
+					d.write(d.label("Order", "順位")+" "+values[0]+d.label(" (continued)", "（續）"), lineHeight)
+				}
 			}
 			for i := range values {
 				var value textLine
@@ -634,7 +684,7 @@ func (d *document) vulnerabilityDetails(components []reportComponent, assessment
 				d.field("LEV", d.label("Unavailable or unverified", "未取得或未驗證"))
 			}
 			kev, kevIDs := vulnerability.KEVEvidence()
-			d.field(d.label("Exploitation signal", "綜合利用指標"), d.exploitationValue(vulnerability.ExploitationSignal(kev, source)))
+			d.field(d.label("Exploitation signal", "綜合利用指標"), d.rankingSignal(vulnerability, vulnerability.ExploitationSignal(kev, source), source))
 			switch kev {
 			case ssbom.KEVListed:
 				d.field("KEV", d.label("Listed in CISA catalog", "已列入 CISA 清單")+" · "+strings.Join(kevIDs, ", "))

@@ -325,6 +325,54 @@ func TestGenerateSearchableMultilingualPDF(t *testing.T) {
 	}
 }
 
+func TestReportEvidenceAndRescanGuidance(t *testing.T) {
+	extract, err := exec.LookPath("pdftotext")
+	if err != nil {
+		t.Skip("pdftotext is required to read the generated report")
+	}
+	retrieved := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	queried := retrieved.Add(24 * time.Hour)
+	generated := queried.Add(24 * time.Hour)
+	const cve = "CVE-2024-1000"
+	for _, lang := range []string{English, TraditionalChinese} {
+		d := &document{language: lang}
+		for _, saved := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s/saved-%t", lang, saved), func(t *testing.T) {
+				bom := ssbom.FormattedSBOM{ComponentInfo: map[string]ssbom.Component{
+					"a": {Vulns: []ssbom.Vuln{{ID: cve, CVSSScore: "8"}}},
+					"b": {Vulns: []ssbom.Vuln{{ID: "GHSA-example", CVEIDs: []string{cve}, CVSSScore: "7"}}},
+				}}
+				if saved {
+					bom.ReportSource = &ssbom.ReportSource{Status: ssbom.QueryPartial, QueriedAt: &queried, KEVCatalogVersion: "v42", KEVCheckedAt: &retrieved}
+				}
+				var out bytes.Buffer
+				require.NoError(t, Generate(&out, Report{Language: lang, SBOM: bom, GeneratedAt: generated}))
+				cmd := exec.Command(extract, "-enc", "UTF-8", "-layout", "-", "-")
+				cmd.Stdin = &out
+				raw, err := cmd.Output()
+				require.NoError(t, err)
+				text := strings.Join(strings.Fields(string(raw)), " ")
+				unrecorded := d.label("Not recorded", "未記錄")
+				catalog, catalogTime, queryTime := unrecorded, unrecorded, unrecorded
+				if saved {
+					catalog, catalogTime, queryTime = "v42", "2026-01-02 03:04:05", "2026-01-03 03:04:05"
+				}
+				for _, expected := range []string{
+					d.label("CISA KEV catalog version", "CISA KEV 目錄版本") + " | " + catalog,
+					d.label("KEV catalog retrieved at (UTC)", "KEV 目錄取得時間（UTC）") + " | " + catalogTime,
+					d.label("Vulnerability query time (UTC)", "弱點查詢時間（UTC）") + " | " + queryTime,
+					d.label("Generated at (UTC)", "產製時間（UTC）") + " | 2026-01-04 03:04:05",
+					d.label("Distinct CVEs identified in stored findings", "已儲存紀錄中可識別的不重複 CVE 數") + " | 1",
+					d.label("Counts cover stored findings only.", "件數僅涵蓋已儲存的紀錄"),
+					d.label("If the component is absent", "若新版 SBOM 未列出該元件"),
+				} {
+					require.Contains(t, text, expected)
+				}
+			})
+		}
+	}
+}
+
 func TestFormatReportFileName(t *testing.T) {
 	created := time.Date(2026, 11, 22, 10, 23, 42, 0, time.UTC)
 	require.Equal(t, "正式版_1_2_report_20261122_102342.pdf", FileName("正式版/1\n2", created))

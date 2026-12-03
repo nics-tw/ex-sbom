@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"ex-sbom/client/cisa"
+	"ex-sbom/client/first"
 	ssbom "ex-sbom/internal/service/sbom"
 )
 
@@ -159,7 +160,7 @@ func (d *document) remediationSummary(entries []ssbom.ComponentAssessment, level
 		d.textCell(d.width, lineHeight, line, 1)
 	}
 	d.section(d.label("Priority action", "優先交辦項目"))
-	d.remediationEntry(1, entries[0], levels, evidenceComplete)
+	d.remediationEntry(1, entries[0], levels, source, evidenceComplete)
 	return continuationLink
 }
 
@@ -167,13 +168,13 @@ func (d *document) remediationContinuation(entries []ssbom.ComponentAssessment, 
 	d.AddPage()
 	d.SetLink(link, d.GetY(), d.PageNo())
 	d.reportTable(d.label("Remediation order", "修補順序表"),
-		d.remediationOrderNote(), []float64{13, d.width - 119, 21, 30, 28, 27},
-		d.remediationHeaders(), d.remediationRows(entries, bom.ComponentInfo), 4)
+		d.remediationOrderNote(), []float64{12, d.width - 140, 24, 57, 25, 22},
+		d.remediationHeaders(), d.remediationRows(entries, bom), 4)
 	if len(entries) > 1 {
 		d.section(d.label("Remediation priorities (continued)", "修補處理順序（續）"))
 	}
 	for i := 1; i < len(entries); i++ {
-		d.remediationEntry(i+1, entries[i], bom.ComponentToLevel, evidenceComplete)
+		d.remediationEntry(i+1, entries[i], bom.ComponentToLevel, bom.ReportSource, evidenceComplete)
 	}
 }
 
@@ -187,28 +188,43 @@ func (d *document) remediationOrderNote() string {
 func (d *document) remediationHeaders() []string {
 	return []string{
 		d.label("Order", "順位"), d.label("Component and version", "元件與版本"), d.label("Max CVSS", "最高 CVSS"),
-		d.label("Exploit signal", "綜合利用指標"), d.label("Action", "處理建議"), d.label("Test version", "建議驗測版本"),
+		d.label("Reason for order", "順位依據"), d.label("Action", "處理建議"), d.label("Test ver.", "驗測版本"),
 	}
 }
 
-func (d *document) remediationRows(entries []ssbom.ComponentAssessment, components map[string]ssbom.Component) []reportTableRow {
+func (d *document) remediationRows(entries []ssbom.ComponentAssessment, bom ssbom.FormattedSBOM) []reportTableRow {
 	rows := make([]reportTableRow, 0, len(entries))
 	for i, entry := range entries {
 		cvss := d.label("Unscored", "未評分")
 		highest := -1.0
-		for _, finding := range components[entry.Key].Vulns {
+		for _, finding := range bom.ComponentInfo[entry.Key].Vulns {
 			score, err := strconv.ParseFloat(finding.CVSSScore, 64)
 			if err == nil && score > highest && score >= 0 && score <= 10 {
 				highest, cvss = score, finding.CVSSScore
+				if finding.ID != entry.Driver.Finding.ID {
+					cvss += "\n" + finding.ID
+				}
 			}
 		}
 		version := entry.Upgrade
+		action := d.remediationPriorityLabel(entry.Driver.Priority)
+		switch {
+		case entry.KEVVersionPending:
+			action += "\n" + d.label("Confirm installed version", "確認部署版本")
+		case version == "":
+			action += "\n" + d.label("Check advisory candidates", "查證公告候選版本")
+		default:
+			action += "\n" + d.label("Test and rescan", "驗測後複掃")
+			if n := len(entry.ResidualUrgentCVEs); n > 0 {
+				action += fmt.Sprintf(d.label("\n%d KEV CVE(s) still pending", "\n另有 %d 筆 KEV 弱點待處理"), n)
+			}
+		}
 		if version == "" {
 			version = d.label("Pending", "待確認")
 		}
 		rows = append(rows, reportTableRow{
 			Cells: []string{strconv.Itoa(i + 1), strings.TrimSpace(entry.Name + " " + entry.Version), cvss,
-				d.exploitationValue(entry.Driver.Signal), d.remediationPriorityLabel(entry.Driver.Priority), version},
+				d.rankingBasis(entry.Driver, bom.ReportSource, false), action, version},
 			Urgent: entry.Driver.Priority == ssbom.RemediationUrgent,
 		})
 	}
@@ -241,9 +257,8 @@ func (d *document) remediationKEVList(ids []string, homepage bool) string {
 	)
 }
 
-func (d *document) remediationEntry(rank int, entry ssbom.ComponentAssessment, levels map[string]int, evidenceComplete bool) {
+func (d *document) remediationEntry(rank int, entry ssbom.ComponentAssessment, levels map[string]int, source *ssbom.ReportSource, evidenceComplete bool) {
 	d.ensureSpace(3 * lineHeight)
-	finding := entry.Driver.Finding
 	homepage := rank == 1
 	urgent := entry.Driver.Priority == ssbom.RemediationUrgent
 	field := d.field
@@ -279,15 +294,7 @@ func (d *document) remediationEntry(rank int, entry ssbom.ComponentAssessment, l
 	if entry.Package != "" {
 		field(d.label("Package identity", "套件識別"), entry.Ecosystem+" · "+entry.Package)
 	}
-	score := finding.CVSSScore
-	if !entry.Driver.HasCVSS {
-		score = d.label("Unavailable", "未取得")
-	}
-	signal := d.exploitationValue(entry.Driver.Signal)
-	if homepage && urgent {
-		signal = d.label("Known exploitation (CISA KEV)", "已知遭利用（CISA KEV）")
-	}
-	field(d.label("Basis", "依據"), finding.ID+" · CVSS "+score+" · "+signal)
+	field(d.label("Basis", "依據"), d.rankingBasis(entry.Driver, source, homepage))
 	if len(entry.KEVCVEs) > 0 {
 		field(d.label("Listed by CISA KEV", "列入 CISA KEV"), d.remediationKEVList(entry.KEVCVEs, homepage))
 	}
@@ -386,8 +393,73 @@ func (d *document) repairVersionPolicy() string {
 
 func (d *document) exploitationMethod() string {
 	return d.label(
-		"Following NIST CSWP 41, the exploitation signal is max(EPSS, LEV, KEV) for each vulnerability. A CISA KEV match contributes 1. A successful check with no match contributes 0. Missing inputs are unknown. “At least” is a lower bound. If it reaches the signal threshold, the known data suffice for that threshold. If it falls below, verify missing inputs before deferring work. The signal ranks vulnerabilities. Actual exposure depends on the deployment. Confirm it with the operations team.",
-		"參考 NIST CSWP 41，每筆弱點的綜合利用指標取 max(EPSS, LEV, KEV)。CISA KEV 命中取 1，查核成功且未列入取 0，缺項記為未知。「至少」表示已知下限。下限已達利用指標門檻時，即可判定此條件成立。下限低於門檻時，請先查證缺項，再決定是否延後。此指標用於排序，實際曝險請由維運單位依部署情形確認。")
+		"NIST CSWP 41, section 3.4, Table 3, Eq. 7 (doi:10.6028/NIST.CSWP.41). EPSS estimates exploitation in the next 30 days. LEV uses historical EPSS to estimate a lower bound for previously observed exploitation (section 4.1). For ranking, the exploitation signal is max(EPSS, LEV, KEV) for each vulnerability. A CISA KEV match contributes 1. A successful check with no match contributes 0. Missing inputs are unknown. “At least” is a lower bound. If it reaches the signal threshold, the known data suffice for that threshold. If it falls below, verify missing inputs before deferring work. The signal ranks vulnerabilities. Actual exposure depends on the deployment. Confirm it with the operations team.",
+		"參考 NIST CSWP 41 第 3.4 節表 3、式 7（doi:10.6028/NIST.CSWP.41）。EPSS 估計未來 30 天遭利用的機率。LEV 依歷史 EPSS 推估過去曾觀察到利用的機率下界（第 4.1 節）。每筆弱點的綜合利用指標取 max(EPSS, LEV, KEV)。CISA KEV 命中取 1，查核成功且未列入取 0，缺項記為未知。「至少」表示已知下限。下限已達利用指標門檻時，即可判定此條件成立。下限低於門檻時，請先查證缺項，再決定是否延後。此指標用於排序，實際曝險請由維運單位依部署情形確認。")
+}
+
+// rankingBasis uses the finding that set this component's priority.
+func (d *document) rankingBasis(driver ssbom.FindingAssessment, source *ssbom.ReportSource, homepage bool) string {
+	v := driver.Finding
+	score := d.label("Unscored", "未評分")
+	if driver.HasCVSS {
+		score = "CVSS " + v.CVSSScore
+		if v.CVSSVersion != "" {
+			score += " (v" + v.CVSSVersion + ")"
+		}
+	}
+	return v.ID + " · " + score + " · " + d.rankingSignalForPage(v, driver.Signal, source, homepage)
+}
+
+func (d *document) rankingSignal(v ssbom.Vuln, signal ssbom.ExploitationSignal, source *ssbom.ReportSource) string {
+	return d.rankingSignalForPage(v, signal, source, false)
+}
+
+func (d *document) rankingSignalForPage(v ssbom.Vuln, signal ssbom.ExploitationSignal, source *ssbom.ReportSource, homepage bool) string {
+	kev, ids := v.KEVEvidence()
+	value := d.exploitationValue(signal)
+	if kev == ssbom.KEVListed {
+		value = d.label("Known exploitation (CISA KEV)", "已知遭利用（CISA KEV）")
+		if len(ids) > 1 || ids[0] != v.ID {
+			value += " · " + d.remediationKEVList(ids, homepage)
+		}
+		for _, name := range signal.Sources {
+			if name != "KEV" {
+				value += " · " + name
+			}
+		}
+	}
+	missing := []string{}
+	if _, ok := first.ParseProbability(v.EPSS); !ok || v.EPSSPartial {
+		missing = append(missing, "EPSS")
+	}
+	if source.LEVDisabled() {
+		if kev != ssbom.KEVListed && signal.Available {
+			value = d.label("Enabled-source maximum: ", "已啟用來源最大值：") + value
+		}
+		value += d.label(" (LEV disabled)", "（LEV 停用）")
+	} else if _, ok := v.VerifiedLEV(); !ok || v.LEVPartial {
+		missing = append(missing, "LEV")
+	}
+	// An advisory can have several CVE aliases. Preserve the matching input's identity.
+	if slices.Contains(signal.Sources, "EPSS") && v.EPSSCVE != "" && v.EPSSCVE != v.ID {
+		value += " · EPSS " + v.EPSSCVE
+	}
+	if slices.Contains(signal.Sources, "LEV") && v.LEVCVE != "" && v.LEVCVE != v.ID {
+		value += " · LEV " + v.LEVCVE
+	}
+	if kev == ssbom.KEVUnlisted {
+		value += d.label(" · Not listed in KEV", " · KEV 未列入")
+	} else if kev == ssbom.KEVUnknown {
+		if len(v.CVEIDs) == 0 && !cisa.IsCVE(v.ID) {
+			value += d.label(" · KEV unknown (no CVE to check)", " · KEV 未知（無 CVE 可比對）")
+		} else {
+			missing = append(missing, "KEV")
+		}
+	}
+	if len(missing) > 0 {
+		value += d.label(" · Check: ", " · 待查：") + strings.Join(missing, ", ")
+	}
+	return value
 }
 
 func (d *document) exploitationValue(signal ssbom.ExploitationSignal) string {
