@@ -34,6 +34,7 @@ type ReportSource struct {
 const (
 	LEVArchiveDisabled   = "disabled"
 	LEVArchiveConfigured = "configured"
+	LEVRecentEPSS        = "recent_epss"
 )
 
 func (source *ReportSource) LEVDisabled() bool {

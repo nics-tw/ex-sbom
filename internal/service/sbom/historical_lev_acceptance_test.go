@@ -95,7 +95,7 @@ func TestHistoricalLEVOfficialArchiveAcceptance(t *testing.T) {
 	require.Equal(t, reference, indexed)
 
 	expected := FormattedSBOM{ComponentInfo: map[string]Component{"archive": {Vulns: findings}}}
-	setHistoricalLEV(&expected, reference)
+	setHistoricalLEV(&expected, reference, first.LEVMethod)
 	require.Equal(t, expected.ComponentInfo, sample.ComponentInfo)
 
 	var partial int

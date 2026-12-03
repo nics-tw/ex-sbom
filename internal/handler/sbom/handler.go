@@ -313,13 +313,14 @@ func (h *Handler) Preview(c *gin.Context) {
 		goAdvisories[key] = candidates
 	}
 	c.JSON(http.StatusOK, gin.H{msg.RespData: gin.H{
-		"bom_result":       bomResult,
-		"go_advisories":    goAdvisories,
-		"sha256":           sha256Hash,
-		"bom_timestamp":    bomTimestamp,
-		"preview_token":    previewToken,
-		"filename":         baseName,
-		"existing_version": existingVersion,
+		"remediation_by_component": bomResult.RemediationByComponent(),
+		"bom_result":               bomResult,
+		"go_advisories":            goAdvisories,
+		"sha256":                   sha256Hash,
+		"bom_timestamp":            bomTimestamp,
+		"preview_token":            previewToken,
+		"filename":                 baseName,
+		"existing_version":         existingVersion,
 		"summary": gin.H{
 			"component_count": len(bomResult.Components),
 			"vuln_count":      countVulns(bomResult),

@@ -95,7 +95,7 @@ func TestApplyHistoricalLEVUsesIndependentReservationDates(t *testing.T) {
 	t.Setenv("CVE_RESERVATIONS_FILE", reservations)
 	t.Setenv("EPSS_ARCHIVE_DIR", "")
 	applyHistoricalLEV(context.Background(), &bom)
-	require.Equal(t, LEVArchiveDisabled, bom.ReportSource.LEVArchiveStatus)
+	require.Equal(t, LEVRecentEPSS, bom.ReportSource.LEVArchiveStatus)
 	require.Empty(t, bom.ComponentInfo["test"].Vulns[0].LEV)
 
 	t.Setenv("EPSS_ARCHIVE_DIR", dir)

@@ -115,8 +115,34 @@
           severity: "Severity",
           summary: "Summary",
           details: "Details",
-          fixVersion: "Suggest Fix Version",
-          otherFixVersions: "Other Available Fix Versions",
+          remediationUrgent: "Update immediately",
+          remediationElevated: "Prioritize fix assessment",
+          remediationAttention: "Schedule assessment",
+          remediationReview: "Assess next",
+          remediationRoutine: "Routine maintenance",
+          upgradeToTest: "Upgrade to test",
+          noVerifiedVersion: "No verified version",
+          confirmFix: "How to confirm the fix",
+          verifyWithScan: "Test the upgrade, then import the updated SBOM and rescan.",
+          reviewAdvisory: "Review each advisory for a fix or mitigation.",
+          confirmInstalled: "Confirm the installed version, then rescan with an updated SBOM.",
+          expectedCoverage: "Expected coverage: {0}/{1} findings",
+          residualKEV: "KEV findings without confirmed coverage: {0}",
+          priorityReason: "Why this priority?",
+          priorityFinding: "Finding used for ranking: {0}",
+          exploitationSignal: "Exploitation signal",
+          enabledMaximum: "Enabled-source maximum (LEV disabled)",
+          knownExploitation: "Known exploitation (CISA KEV)",
+          checkDeployment: "Confirm actual deployment and exposure.",
+          checkParent: "Identify the parent dependency and check its upgrade or lockfile. Confirm with a new SBOM scan.",
+          scoreUnavailable: "Unavailable",
+          atLeast: "At least {0}",
+          componentKEV: "Component KEV status",
+          kevListed: "Listed by CISA KEV",
+          kevUnlisted: "Not listed in CISA KEV",
+          kevUnknown: "KEV unknown",
+          fixVersion: "Advisory fix candidate",
+          otherFixVersions: "Other advisory fix candidates",
           close: "Close",
           loading: "Loading...",
           tutorialBtn: "Tutorial",
@@ -124,9 +150,6 @@
           dependencyVulnPaths: "Dependency Vulnerability Paths",
           vulnerablePath: "Vulnerability Path {0}",
           vulnerableComponent: "(Vulnerable)",
-          suggestUpgradeTo: "Suggest upgrade to version {0}",
-          breakingChangeWarning: "Warning: Updating to version {0} includes breaking changes that may require code modifications.",
-          severeVulnWarning: "This component contains security vulnerabilities with a CVSS score of 7.0 or higher. The suggested fix version is based on these vulnerabilities.",
           project: "Project",
           newProject: "New project name",
           projectSwitch: "Switch",
@@ -136,7 +159,6 @@
           projectDeleteConfirm: "Delete this project from the app? Its SBOMs will remain in the database.",
           projectNameRequired: "Enter a new project name.",
           epssLowerBound: "At least {0} (missing alias scores)",
-          levLowerBound: "At least {0} (historical gaps)",
           levUnavailable: "Unavailable or unverified",
           levDisabled: "LEV was disabled at scan time.",
           diffFiles: "Diff Files",
@@ -266,8 +288,34 @@
           severity: "嚴重程度",
           summary: "摘要",
           details: "詳細資訊",
-          fixVersion: "建議修復版本",
-          otherFixVersions: "其他可用修復版本",
+          remediationUrgent: "立即更新",
+          remediationElevated: "優先評估修補",
+          remediationAttention: "安排評估",
+          remediationReview: "待評估",
+          remediationRoutine: "例行維護",
+          upgradeToTest: "建議驗測版本",
+          noVerifiedVersion: "無已驗證版本",
+          confirmFix: "如何確認完成",
+          verifyWithScan: "驗測後匯入新版 SBOM，再複掃確認。",
+          reviewAdvisory: "參閱各筆公告的修補或緩解措施。",
+          confirmInstalled: "確認實際安裝版本，再匯入新版 SBOM 複掃。",
+          expectedCoverage: "預計涵蓋 {0}/{1} 筆弱點紀錄",
+          residualKEV: "尚未確認涵蓋的 KEV 弱點：{0}",
+          priorityReason: "為什麼列為這個順位？",
+          priorityFinding: "決定順位的弱點：{0}",
+          exploitationSignal: "綜合利用指標",
+          enabledMaximum: "已啟用來源最大值（LEV 停用）",
+          knownExploitation: "已知遭利用（CISA KEV）",
+          checkDeployment: "確認實際部署與曝險。",
+          checkParent: "確認上游相依元件，檢查其升級方式或鎖定檔，再以新版 SBOM 複掃確認。",
+          scoreUnavailable: "無可用資料",
+          atLeast: "至少 {0}",
+          componentKEV: "元件的 KEV 查核結果",
+          kevListed: "列入 CISA KEV",
+          kevUnlisted: "未列入 CISA KEV",
+          kevUnknown: "KEV 未知",
+          fixVersion: "公告所列的候選修補版本",
+          otherFixVersions: "公告所列的其他候選版本",
           close: "關閉",
           loading: "載入中...",
           tutorialBtn: "使用教學",
@@ -275,9 +323,6 @@
           dependencyVulnPaths: "相依性漏洞路徑",
           vulnerablePath: "漏洞路徑 {0}",
           vulnerableComponent: "(有漏洞)",
-          suggestUpgradeTo: "建議升級到版本 {0}",
-          breakingChangeWarning: "警告：升級到版本 {0} 包含破壞性改動，請依個別情況判斷是否需調整相關程式碼。",
-          severeVulnWarning: "此元件內包含 CVSS 評分為 7.0 或以上之資安漏洞，建議修正版本為基於此漏洞計算而來",
           project: "專案",
           newProject: "輸入新專案名稱",
           projectSwitch: "切換",
@@ -287,7 +332,6 @@
           projectDeleteConfirm: "確定從應用程式刪除此專案？SBOM 資料仍保留在資料庫。",
           projectNameRequired: "請輸入新專案名稱。",
           epssLowerBound: "至少 {0}（別名分數未齊）",
-          levLowerBound: "至少 {0}（歷史資料有缺口）",
           levUnavailable: "未取得或未驗證",
           levDisabled: "掃描時未啟用 LEV。",
           diffFiles: "Diff 檔案",
@@ -971,11 +1015,7 @@
         this._details.cancel();
         this._open(compInfo.name || compKey, trigger);
 
-        // Compute suggested_fix_version from first vuln that has one
         const vulns = compInfo.vulns || [];
-        const suggestedFix = vulns.find(v => v.suggest_fix_version)?.suggest_fix_version || "";
-        const hasSevere = vulns.some(v => parseFloat(v.cvss_score) >= 7);
-
         // Compute vuln dep paths from local dependency map
         const vulnComps = Object.entries(bomResult.ComponentInfo || {})
           .filter(([, info]) => (info.vuln_number || 0) > 0)
@@ -988,22 +1028,72 @@
           vuln_number: compInfo.vuln_number || 0,
           vulns,
           licences: compInfo.licences,
-          suggested_fix_version: suggestedFix,
-          is_breaking_change: false,
-          has_severe_vuln: hasSevere,
+          remediation: compInfo.remediation,
           lev_archive_status: bomResult.report_source?.lev_archive_status,
         }, paths);
       },
 
+      _renderRemediation({ name, version, remediation: r }) {
+        const priority = {
+          urgent: "remediationUrgent", elevated: "remediationElevated", attention: "remediationAttention",
+          review: "remediationReview", routine: "remediationRoutine",
+        };
+        const percent = new Intl.NumberFormat(State.language, {
+          style: "percent", maximumFractionDigits: 2, roundingMode: "trunc",
+        });
+        function probability(score, partial, cve) {
+          if (score == null) return t("scoreUnavailable");
+          const value = percent.format(score);
+          return (partial ? t("atLeast", value) : value) + (cve ? ` (${cve})` : "");
+        }
+        function kev(status, ids) {
+          if (status === "listed") return [t("kevListed"), ...(ids || [])].join(" · ");
+          return t(status === "unlisted" ? "kevUnlisted" : "kevUnknown");
+        }
+        let nextStep = t(r.upgrade ? "verifyWithScan" : "reviewAdvisory");
+        if (r.indirect) nextStep = t("checkParent");
+        if (r.priority === "urgent") nextStep = t("checkDeployment") + " " + nextStep;
+        if (r.kev_status === "listed" && !r.installed_confirmed) nextStep = t("confirmInstalled");
+        const current = r.installed_version || version;
+        const scores = [
+          "CVSS: " + (r.cvss ?? t("scoreUnavailable")),
+          "EPSS: " + probability(r.epss, r.epss_partial, r.epss_cve),
+        ];
+        if (!r.lev_disabled) scores.push("LEV: " + probability(r.lev, r.lev_partial, r.lev_cve));
+        if (r.driver_kev_status === "listed") {
+          scores.push(t("knownExploitation"));
+        } else {
+          scores.push(t(r.lev_disabled ? "enabledMaximum" : "exploitationSignal") + ": " + probability(r.likelihood, !r.likelihood_complete));
+        }
+        const driverKEV = kev(r.driver_kev_status, r.driver_kev_ids);
+        const componentKEV = kev(r.kev_status, r.kev_ids);
+        const target = r.upgrade ? `${current} → ${r.upgrade}` : [current, t("noVerifiedVersion")].filter(Boolean).join(" · ");
+        return `<section aria-labelledby="remediation-action" class="mb-6 pb-6 border-b border-gray-200 break-words">
+          <h3 id="remediation-action" class="text-lg font-medium ${r.priority === "urgent" ? "text-red-800" : ""}">${t(priority[r.priority] || "remediationReview")}</h3>
+          <h4 class="mt-2 text-sm font-medium">${t("upgradeToTest")}</h4>
+          <p>${esc(r.display_name || name)} · ${esc(target)}</p>
+          ${r.upgrade ? `<p>${esc(t("expectedCoverage", r.covered, r.total))}</p>` : ""}
+          ${r.residual_kev?.length ? `<p>${esc(t("residualKEV", r.residual_kev.join(", ")))}</p>` : ""}
+          <h4 class="mt-2 text-sm font-medium">${t("confirmFix")}</h4>
+          <p>${nextStep}</p>
+          <h4 class="mt-2 text-sm font-medium">${t("priorityReason")}</h4>
+          ${r.driver_id ? `<p>${esc(t("priorityFinding", r.driver_id))}</p>` : ""}
+          <p>${esc(driverKEV)}</p>
+          <p>${esc(scores.join(" · "))}</p>
+          ${componentKEV !== driverKEV ? `<p>${t("componentKEV")} · ${esc(componentKEV)}</p>` : ""}
+        </section>`;
+      },
+
       _renderDetails(comp, vulnDepPaths = []) {
         const { name, version, vuln_number = 0, vulns: _vulns = [],
-                suggested_fix_version, is_breaking_change, has_severe_vuln, licences, lev_archive_status } = comp;
+                remediation, licences, lev_archive_status } = comp;
         const levDisabled = lev_archive_status === "disabled";
         const vulns = _vulns ?? [];
 
         const warnIcon = (color) => _warnSVG(color, "", "h-5 w-5 mr-1 flex-shrink-0 mt-0.5");
 
         let html = `
+          ${remediation ? this._renderRemediation(comp) : ""}
           <div class="mb-6 pb-6 border-b border-gray-200">
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-4">
               <div>
@@ -1019,22 +1109,7 @@
               <h3 class="text-sm font-medium text-gray-500">${t("componentVersion")}</h3>
               <div class="mt-2 flex items-center flex-wrap">
                 <span class="text-lg">${esc(version) || "—"}</span>
-                ${suggested_fix_version ? `
-                  <div class="ml-3 flex items-center">
-                    <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-[#006b6b] mr-1" viewBox="0 0 20 20" fill="currentColor">
-                      <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-8.707l-3-3a1 1 0 00-1.414 0l-3 3a1 1 0 001.414 1.414L9 9.414V13a1 1 0 102 0V9.414l1.293 1.293a1 1 0 001.414-1.414z" clip-rule="evenodd" />
-                    </svg>
-                    <span class="text-[#006b6b] font-medium">${t("suggestUpgradeTo", esc(suggested_fix_version))}</span>
-                  </div>` : ""}
               </div>
-              ${is_breaking_change && suggested_fix_version ? `
-                <div class="mt-2 p-2 bg-yellow-50 border border-yellow-200 rounded text-sm flex items-start">
-                  ${warnIcon("yellow")}<span class="text-yellow-700">${t("breakingChangeWarning", esc(suggested_fix_version))}</span>
-                </div>` : ""}
-              ${has_severe_vuln ? `
-                <div class="mt-2 p-2 bg-red-50 border border-red-200 rounded text-sm flex items-start">
-                  ${warnIcon("red")}<span class="text-red-700">${t("severeVulnWarning")}</span>
-                </div>` : ""}
             </div>
           </div>`;
 
@@ -1083,7 +1158,7 @@
                   <span class="flex flex-wrap items-center gap-y-1">
                     ${vuln.cvss_score ? `<span class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800 mr-2">CVSS: ${esc(vuln.cvss_score)}</span>` : ""}
                     ${vuln.epss       ? `<span class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800 mr-2">EPSS: ${vuln.epss_partial ? esc(t("epssLowerBound", vuln.epss)) : esc(vuln.epss)}</span>` : ""}
-                    ${levDisabled ? "" : `<span class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800 mr-2">LEV: ${vuln.lev ? (vuln.lev_partial ? esc(t("levLowerBound", vuln.lev)) : esc(vuln.lev)) : t("levUnavailable")}</span>`}
+                    ${levDisabled ? "" : `<span class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800 mr-2">LEV: ${vuln.lev ? (vuln.lev_partial ? esc(t("atLeast", vuln.lev)) : esc(vuln.lev)) : t("levUnavailable")}</span>`}
                     <span class="px-2.5 py-0.5 rounded-full text-xs font-medium ${sevClass}">${t("severity" + severity)}</span>
                     <svg aria-hidden="true" id="vuln-chevron-${i}" xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 ml-2 transform motion-safe:transition-transform duration-200" viewBox="0 0 20 20" fill="currentColor">
                       <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
@@ -1709,7 +1784,7 @@
               <span class="text-gray-500">${t("uploadComponentCount")} <strong class="text-gray-800">${data.summary.component_count}</strong></span>
               <span class="text-gray-500">${t("uploadVulnCount")} <strong class="${data.summary.vuln_count > 0 ? 'text-red-700' : 'text-green-700'}">${data.summary.vuln_count}</strong></span>
             </div>`;
-      this._renderPreviewTopology(summary, data.bom_result, data.go_advisories);
+      this._renderPreviewTopology(summary, data.bom_result, data.go_advisories, data.remediation_by_component);
 
           const displayName = data.filename || req.file.name;
           document.getElementById("sbom-preview-title").innerHTML =
@@ -1811,7 +1886,7 @@
         }
       },
 
-      _renderPreviewTopology(container, bomResult, goAdvisories = {}) {
+      _renderPreviewTopology(container, bomResult, goAdvisories = {}, remediationByComponent = {}) {
         const depLevel = bomResult?.DependencyLevel || {};
         const compInfo = bomResult?.ComponentInfo || {};
         const levels = Object.entries(depLevel).map(([lvlStr, components]) => {
@@ -1831,12 +1906,12 @@
         if (levels.length === 0) {
           wrap.innerHTML = `<div class="text-gray-400 italic text-sm">無元件資料</div>`;
         } else {
-          levels.forEach(lvl => wrap.appendChild(this._buildPreviewLevelPanel(lvl, compInfo, bomResult, goAdvisories)));
+          levels.forEach(lvl => wrap.appendChild(this._buildPreviewLevelPanel(lvl, compInfo, bomResult, goAdvisories, remediationByComponent)));
         }
         container.appendChild(wrap);
       },
 
-      _buildPreviewLevelPanel(level, compInfo, bomResult, goAdvisories) {
+      _buildPreviewLevelPanel(level, compInfo, bomResult, goAdvisories, remediationByComponent) {
         const panel = document.createElement("div");
         panel.className = "mb-4 border border-gray-200 rounded-md overflow-hidden";
 
@@ -1866,9 +1941,11 @@
         body.appendChild(Sbom._buildTopologyList(level, level.components, (comp, trigger) => {
           const info = Object.hasOwn(compInfo, comp) ? compInfo[comp] : {};
           const candidates = Object.hasOwn(goAdvisories, comp) ? goAdvisories[comp] : null;
-          const details = candidates
-            ? { ...info, vulns: info.vulns.map((vuln, i) => ({ ...vuln, ...candidates[i] })) }
-            : info;
+          const details = {
+            ...info,
+            remediation: Object.hasOwn(remediationByComponent, comp) ? remediationByComponent[comp] : null,
+            vulns: candidates ? info.vulns.map((vuln, i) => ({ ...vuln, ...candidates[i] })) : info.vulns,
+          };
           ComponentModal.showFromLocal(comp, details, bomResult, trigger);
         }));
         panel.appendChild(body);
