@@ -4,6 +4,7 @@ package ssbom
 
 import (
 	"log/slog"
+	"os"
 	"slices"
 	"time"
 
@@ -28,6 +29,18 @@ func applyEPSS(components map[string]Component) {
 		return
 	}
 	setEPSS(components, scores)
+	// Prefer the separately verified archive when configured. Its absence
+	// still allows the same FIRST response to supply a recent lower bound.
+	if os.Getenv("EPSS_ARCHIVE_DIR") == "" {
+		history := make(map[string]first.HistoricalLEV)
+		for id, record := range scores {
+			if score, ok := first.RecentLEV(record); ok {
+				history[id] = score
+			}
+		}
+		bom := FormattedSBOM{ComponentInfo: components}
+		setHistoricalLEV(&bom, history, first.RecentLEVMethod)
+	}
 }
 
 func setEPSS(components map[string]Component, scores map[string]first.EPSS) {

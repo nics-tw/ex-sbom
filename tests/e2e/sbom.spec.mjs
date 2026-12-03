@@ -751,7 +751,7 @@ test("preserves KEV while conflicting installed versions await confirmation", as
   await page.goto(service.url);
   await selectProject(page, project, projectName);
   for (const [version, priority, count, path] of [
-    [pending, /Prioritize fix assessment[\s\S]*?fixture-remediation/i, "Pending", "pending.pdf"],
+    [pending, /Prioritize fix assessment[\s\S]*?fixture-remediation/i, "Unknown", "pending.pdf"],
     [confirmed, /Update immediately[\s\S]*?fixture-remediation/i, "1", "confirmed.pdf"],
   ]) {
     const response = await page.request.get(new URL(
@@ -775,8 +775,8 @@ test("preserves KEV while conflicting installed versions await confirmation", as
     expect(text).toContain("CVE-2025-99999");
     if (version === pending) {
       expect(text).toContain("Confirm the installed version");
-      expect(text).toContain("Upgrade to test Pending");
-      expect(text).toMatch(/Coverage (?:is )?pending/);
+      expect(text).toContain("Upgrade to test No verified version");
+      expect(text).toMatch(/Coverage (?:is )?unverified/);
     }
   }
 });
@@ -790,7 +790,7 @@ test("keeps remediation findings and PDF download available when risk feeds fail
     upload(page, sbom("fixture-remediation", "1.0.0"), "Offline risk evidence"),
   ]);
   const previewBOM = (await preview.json()).data.bom_result;
-  expect(previewBOM.report_source.lev_archive_status).toBe("disabled");
+  expect(previewBOM.report_source.lev_archive_status).toBe("recent_epss");
   const finding = previewBOM.ComponentInfo["fixture-remediation"].vulns.find(vuln => vuln.id === "CVE-2025-99999");
   expect(finding).toMatchObject({ id: "CVE-2025-99999", cvss_score: "9.8" });
   expect(finding.epss).toBeUndefined();
@@ -819,7 +819,7 @@ test("keeps remediation findings and PDF download available when risk feeds fail
   expect(text).toMatch(/KEV\s*(?:\|\s*)?尚未查核/);
   expect(text).toMatch(/EPSS\s*(?:\|\s*)?未記錄/);
   expect(text).toMatch(/綜合利用指標\s*(?:\|\s*)?資料不足/);
-  expect(text).toMatch(/LEV\s*(?:\|\s*)?掃描時未啟用/);
+  expect(text).toMatch(/LEV\s*(?:\|\s*)?未取得或未驗證/);
   expect(text).toContain("CVE-2025-99999");
 });
 

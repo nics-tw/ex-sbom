@@ -25,7 +25,7 @@ func applyHistoricalLEV(ctx context.Context, bom *FormattedSBOM) {
 	}
 	dir := os.Getenv("EPSS_ARCHIVE_DIR")
 	if dir == "" {
-		bom.ReportSource.LEVArchiveStatus = LEVArchiveDisabled
+		bom.ReportSource.LEVArchiveStatus = LEVRecentEPSS
 		return
 	}
 	bom.ReportSource.LEVArchiveStatus = LEVArchiveConfigured
@@ -52,7 +52,7 @@ func applyHistoricalLEV(ctx context.Context, bom *FormattedSBOM) {
 			return nil
 		}
 		enriched := FormattedSBOM{ComponentInfo: components}
-		setHistoricalLEV(&enriched, scores)
+		setHistoricalLEV(&enriched, scores, first.LEVMethod)
 		return enriched.ComponentInfo
 	})
 	if ready && result != nil {
@@ -153,7 +153,7 @@ func lookupHistoricalScores(
 	return scores
 }
 
-func setHistoricalLEV(bom *FormattedSBOM, scores map[string]first.HistoricalLEV) {
+func setHistoricalLEV(bom *FormattedSBOM, scores map[string]first.HistoricalLEV, method string) {
 	for _, component := range bom.ComponentInfo {
 		for i := range component.Vulns {
 			finding := &component.Vulns[i]
@@ -173,7 +173,7 @@ func setHistoricalLEV(bom *FormattedSBOM, scores map[string]first.HistoricalLEV)
 				continue
 			}
 			finding.LEV = strconv.FormatFloat(best.Score, 'f', -1, 64)
-			finding.LEVMethod = first.LEVMethod
+			finding.LEVMethod = method
 			finding.LEVFirst = best.First
 			finding.LEVAsOf = best.AsOf
 			finding.LEVPartial = partial

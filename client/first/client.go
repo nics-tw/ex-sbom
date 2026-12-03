@@ -93,5 +93,6 @@ func composeParam(cves []string) string {
 		p.WriteString(cve)
 	}
 
+	p.WriteString("&scope=time-series&limit=100")
 	return p.String()
 }

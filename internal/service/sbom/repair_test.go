@@ -41,6 +41,16 @@ func TestVerifiedRepair(t *testing.T) {
 	require.Empty(t, bom.RemediationAssessments(nil)[0].Upgrade)
 }
 
+func TestVerifiedRepairWithoutHighSeverityIncludesScoredAndUnscored(t *testing.T) {
+	findings := []FindingAssessment{
+		{Finding: Vuln{RepairEvidence: &RepairEvidence{Ecosystem: "npm", Package: "test", Installed: "1.0.0", Ranges: []RepairInterval{{Start: "0", Fixed: "1.0.1"}}}}},
+		{HasCVSS: true, CVSS: 6.9, Finding: Vuln{RepairEvidence: &RepairEvidence{Ecosystem: "npm", Package: "test", Installed: "1.0.0", Ranges: []RepairInterval{{Start: "0", Fixed: "1.0.2"}}}}},
+	}
+	version, covered := verifiedRepair("1.0.0", findings)
+	require.Equal(t, "1.0.2", version)
+	require.Len(t, covered, 2)
+}
+
 func TestRepairCoverageUsesConfirmedInstalledEvidence(t *testing.T) {
 	for _, kev := range []KEVStatus{KEVUnlisted, KEVUnknown} {
 		for _, tc := range []struct {

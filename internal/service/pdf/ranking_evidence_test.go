@@ -36,7 +36,7 @@ func TestRankingSignalUsesStoredEvidence(t *testing.T) {
 	}{
 		{"confirmed exploit", catalog, nil, "Known exploitation (CISA KEV) · " + cve, "已知遭利用（CISA KEV） · " + cve, "CVE-2025-0002"},
 		{"checked unlisted", complete, nil, "38% · LEV · Not listed in KEV", "38% · LEV · KEV 未列入", "100%"},
-		{"catalog unavailable", unknown, nil, "At least 38% (incomplete data) · LEV · Check: KEV", "至少 38%（資料未齊） · LEV · 待查：KEV", "100%"},
+		{"catalog unavailable", unknown, nil, "At least 38% (incomplete data) · LEV · No complete data: KEV", "至少 38%（資料未齊） · LEV · 資料不足：KEV", "100%"},
 		{"tie", tied, nil, "38% · EPSS, LEV", "38% · EPSS, LEV", "KEV, EPSS"},
 		{"zero", zero, nil, "0% · Not listed in KEV", "0% · KEV 未列入", "100%"},
 		{"disabled", disabled, &ssbom.ReportSource{LEVArchiveStatus: ssbom.LEVArchiveDisabled}, "Enabled-source maximum: 12% · EPSS (LEV disabled)", "已啟用來源最大值：12% · EPSS（LEV 停用）", "100%"},
@@ -111,5 +111,20 @@ func TestRankingHomepageBoundsAliasesOfSingleFinding(t *testing.T) {
 				require.Contains(t, details, id)
 			}
 		})
+	}
+}
+
+func TestRankingBasisIncludesInputsBelowKEVMaximum(t *testing.T) {
+	const id = "CVE-2025-0001"
+	v := ssbom.Vuln{ID: id, CVEIDs: []string{id}, KEV: ssbom.KEVListed, KEVCVEs: []string{id}, EPSS: "0.12", LEV: "0.38", LEVMethod: first.LEVMethod, LEVPartial: true}
+	driver := ssbom.FindingAssessment{Finding: v, Signal: v.ExploitationSignal(ssbom.KEVListed, nil)}
+	for _, lang := range []string{English, TraditionalChinese} {
+		d := &document{language: lang}
+		for _, homepage := range []bool{true, false} {
+			basis := d.rankingBasis(driver, nil, homepage)
+			require.Contains(t, basis, d.label("Known exploitation (CISA KEV)", "已知遭利用（CISA KEV）"))
+			require.Contains(t, basis, "EPSS 12%")
+			require.Contains(t, basis, d.label("LEV at least 38%", "LEV 至少 38%"))
+		}
 	}
 }

@@ -676,7 +676,11 @@ func (d *document) vulnerabilityDetails(components []reportComponent, assessment
 				if vulnerability.LEVCVE != "" && vulnerability.LEVCVE != vulnerability.ID {
 					d.field(d.label("LEV source CVE", "LEV 來源 CVE"), vulnerability.LEVCVE)
 				}
-				d.field(d.label("LEV calculation method", "LEV 計算方法"), vulnerability.LEVMethod)
+				method := vulnerability.LEVMethod
+				if method == first.RecentLEVMethod {
+					method = d.label("Lower bound from 30 days of EPSS history", "依最近 30 天 EPSS 推估的下限")
+				}
+				d.field(d.label("LEV calculation method", "LEV 計算方法"), method)
 				if vulnerability.LEVFirst != "" && vulnerability.LEVAsOf != "" {
 					d.field(d.label("LEV period (UTC)", "LEV 歷史期間（UTC）"), vulnerability.LEVFirst+" – "+vulnerability.LEVAsOf)
 				}

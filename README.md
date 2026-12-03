@@ -102,6 +102,8 @@ The following environment variables can be used to configure the tool:
 
 ### Historical EPSS and LEV
 
+With no local archive, new scans request recent EPSS history from FIRST. When all 30 daily scores are available, ex-sbom reports a conservative LEV lower bound derived from the possible final windows of NIST CSWP 41 Eq. 10. Shorter histories yield no value. The archive can support a lifetime estimate when the first score date and required windows are verified.
+
 The optional index is useful when a fresh import needs historical LEV from many years of daily EPSS files. An operator prepares it offline with the same executable used to serve reports.
 
 ```bash

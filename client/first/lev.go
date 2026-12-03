@@ -13,6 +13,69 @@ import (
 // LEVMethod identifies the calculation used for persisted LEV values.
 const LEVMethod = "nist-cswp41-eq10-v1"
 
+// RecentLEVMethod identifies a conservative bound with an unknown first EPSS date.
+const RecentLEVMethod = "epss-30d-eq10-phase-min-v1"
+
+// RecentLEV bounds the historical Eq. 10 result when FIRST supplies a full
+// recent month but the first EPSS date is unknown. One of the 30 phases
+// starts the final Eq. 10 window. For each phase, retained window scores
+// cannot exceed the lifetime result when omitted windows contribute zero. Take the
+// smallest possible contribution; never treat consecutive forecasts as
+// independent. First and AsOf describe observed coverage, not the CVE's age.
+func RecentLEV(record EPSS) (HistoricalLEV, bool) {
+	end, err := time.Parse(time.DateOnly, record.Date)
+	if err != nil {
+		return HistoricalLEV{}, false
+	}
+	// FIRST returns the current score and up to 30 previous daily scores.
+	start := end.AddDate(0, 0, -levWindowDays)
+	var scores [levWindowDays + 1]float64
+	var seen [levWindowDays + 1]bool
+	add := func(day, raw string) bool {
+		date, err := time.Parse(time.DateOnly, day)
+		if err != nil {
+			return false
+		}
+		if date.Before(start) || date.After(end) {
+			return true
+		}
+		i := int(date.Sub(start) / (24 * time.Hour))
+		p, valid := ParseProbability(raw)
+		if !valid || seen[i] && scores[i] != p {
+			return false
+		}
+		scores[i], seen[i] = p, true
+		return true
+	}
+	if !add(record.Date, record.EPSS) {
+		return HistoricalLEV{}, false
+	}
+	for _, day := range record.TimeSeries {
+		if !add(day.Date, day.EPSS) {
+			return HistoricalLEV{}, false
+		}
+	}
+	var logSurvival [levWindowDays]float64
+	for i, p := range scores {
+		if !seen[i] {
+			if i == 0 { // The earliest day is optional when only 30 days are returned.
+				continue
+			}
+			return HistoricalLEV{}, false
+		}
+		remaining := time.Duration(len(scores)-i) * 24 * time.Hour
+		logSurvival[i%levWindowDays] += levWindowSurvival(p, remaining)
+	}
+	bound := 1.0
+	for _, survival := range logSurvival {
+		bound = min(bound, levFromSurvival(survival))
+	}
+	if !seen[0] {
+		start = start.AddDate(0, 0, 1)
+	}
+	return HistoricalLEV{Score: bound, First: start.Format(time.DateOnly), AsOf: record.Date, Partial: true}, true
+}
+
 const (
 	levWindowDays = 30
 	levWindow     = levWindowDays * 24 * time.Hour

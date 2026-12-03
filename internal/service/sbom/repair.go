@@ -168,12 +168,14 @@ func verifiedRepair(displayedVersion string, findings []FindingAssessment) (stri
 		return "", nil
 	}
 	var targets []FindingAssessment
+	hasHighSeverity := false
 	for _, item := range findings {
 		if !item.HasCVSS || item.CVSS >= CVSSThreshold {
 			targets = append(targets, item)
+			hasHighSeverity = hasHighSeverity || item.HasCVSS
 		}
 	}
-	if len(targets) == 0 {
+	if !hasHighSeverity {
 		targets = findings
 	}
 	var candidates []string

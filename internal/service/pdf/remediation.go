@@ -102,16 +102,13 @@ func (d *document) urgencyCount(count int, evidenceComplete bool) string {
 		return value
 	}
 	if count == 0 {
-		return d.label("Pending", "待查證")
+		return d.label("Unknown", "資料不足")
 	}
 	return d.label("At least ", "至少 ") + value
 }
 
 func (d *document) pendingRemediationCoverage() string {
-	return d.label(
-		"Coverage is pending. Test a fix and rescan to confirm what it addresses.",
-		"涵蓋範圍待確認。需驗測修補版本並複掃後，才能確認處理結果。",
-	)
+	return d.label("Coverage unverified. Test and rescan.", "驗測並複掃後確認修補範圍。")
 }
 
 func (d *document) remediationSummary(entries []ssbom.ComponentAssessment, levels map[string]int, source *ssbom.ReportSource, kevCount string, evidenceComplete bool) int {
@@ -131,7 +128,7 @@ func (d *document) remediationSummary(entries []ssbom.ComponentAssessment, level
 	if !evidenceComplete {
 		d.write(d.label(
 			"Evidence incomplete. Review the analysis summary and KEV status before deciding what work can wait.",
-			"部分資料仍待確認。決定哪些工作可延後前，請先核對分析摘要與 KEV 查核狀態。"), lineHeight)
+			"資料不完整；延後修補前，請核對 KEV 涵蓋範圍。"), lineHeight)
 	}
 
 	urgent, review := 0, 0
@@ -212,15 +209,15 @@ func (d *document) remediationRows(entries []ssbom.ComponentAssessment, bom ssbo
 		case entry.KEVVersionPending:
 			action += "\n" + d.label("Confirm installed version", "確認部署版本")
 		case version == "":
-			action += "\n" + d.label("Check advisory candidates", "查證公告候選版本")
+			action += "\n" + d.label("Review advisory fixes", "參閱公告修補方式")
 		default:
-			action += "\n" + d.label("Test and rescan", "驗測後複掃")
+			action += fmt.Sprintf(d.label("\nTest and rescan (%d/%d findings covered)", "\n驗測後複掃（預計涵蓋 %d/%d 筆）"), entry.Covered, len(bom.ComponentInfo[entry.Key].Vulns))
 			if n := len(entry.ResidualUrgentCVEs); n > 0 {
 				action += fmt.Sprintf(d.label("\n%d KEV CVE(s) still pending", "\n另有 %d 筆 KEV 弱點待處理"), n)
 			}
 		}
 		if version == "" {
-			version = d.label("Pending", "待確認")
+			version = d.label("No verified version", "無已驗證版本")
 		}
 		rows = append(rows, reportTableRow{
 			Cells: []string{strconv.Itoa(i + 1), strings.TrimSpace(entry.Name + " " + entry.Version), cvss,
@@ -291,15 +288,8 @@ func (d *document) remediationEntry(rank int, entry ssbom.ComponentAssessment, l
 	}
 	d.SetFont(reportFont, "", 9)
 	d.SetTextColor(24, 37, 42)
-	if entry.Package != "" {
-		field(d.label("Package identity", "套件識別"), entry.Ecosystem+" · "+entry.Package)
-	}
-	field(d.label("Basis", "依據"), d.rankingBasis(entry.Driver, source, homepage))
-	if len(entry.KEVCVEs) > 0 {
-		field(d.label("Listed by CISA KEV", "列入 CISA KEV"), d.remediationKEVList(entry.KEVCVEs, homepage))
-	}
 	if entry.Upgrade != "" {
-		field(d.label("Upgrade to test", "建議驗測版本"), entry.Upgrade)
+		field(d.label("Upgrade to test", "建議驗測版本"), entry.Version+" → "+entry.Upgrade)
 		var coveredKEV []string
 		for _, id := range entry.UrgentCVEs {
 			if !slices.Contains(entry.ResidualUrgentCVEs, id) {
@@ -310,7 +300,7 @@ func (d *document) remediationEntry(rank int, entry ssbom.ComponentAssessment, l
 			field(d.label("KEV findings expected to be addressed", "預計涵蓋的 KEV 弱點"), d.remediationKEVList(coveredKEV, homepage))
 		}
 	} else if entry.KEVVersionPending {
-		field(d.label("Upgrade to test", "建議驗測版本"), d.label("Pending", "待確認"))
+		field(d.label("Upgrade to test", "建議驗測版本"), d.label("No verified version", "無已驗證版本"))
 	} else {
 		field(d.label("Common fix version", "共同修補版本"),
 			d.label("Unverified. See individual advisory candidates in the details.", "尚未驗證，個別公告候選請見弱點明細。"))
@@ -324,7 +314,7 @@ func (d *document) remediationEntry(rank int, entry ssbom.ComponentAssessment, l
 		field(label, d.remediationKEVList(entry.ResidualUrgentCVEs, homepage))
 		d.SetTextColor(24, 37, 42)
 	}
-	action := d.label("Check advisory candidates and assess mitigations.", "查證公告候選版本，並評估緩解措施。")
+	action := d.label("Review advisory fixes or mitigations.", "參閱公告的修補或緩解措施。")
 	if entry.Upgrade != "" {
 		action = d.label("Test the candidate, then confirm coverage with a new SBOM scan.", "驗測候選版本，再以新版 SBOM 複掃確認。")
 	}
@@ -341,6 +331,13 @@ func (d *document) remediationEntry(rank int, entry ssbom.ComponentAssessment, l
 		}
 	}
 	field(d.label("Next action", "下一步"), action)
+	if entry.Package != "" {
+		field(d.label("Package identity", "套件識別"), entry.Ecosystem+" · "+entry.Package)
+	}
+	field(d.label("Basis", "依據"), d.rankingBasis(entry.Driver, source, homepage))
+	if len(entry.KEVCVEs) > 0 {
+		field(d.label("Listed by CISA KEV", "列入 CISA KEV"), d.remediationKEVList(entry.KEVCVEs, homepage))
+	}
 	if homepage {
 		if d.PageNo() == cardPage {
 			height := d.GetY() - cardTop + 2
@@ -386,9 +383,8 @@ func (d *document) remediationPolicy() string {
 
 func (d *document) repairVersionPolicy() string {
 	return fmt.Sprintf(d.label(
-		"For npm, Go and crates.io, select the lowest stable upgrade that addresses the advisories found in this scan for findings with CVSS ≥ %.1f or missing severity. When all findings score below %.1f, consider all findings in this scan. Keep the same major version, or the same minor series for 0.x. Check remaining findings and rescan after testing the upgrade.",
-		"支援 npm、Go 與 crates.io。優先查核本次掃描中 CVSS ≥ %.1f 或缺少分數的弱點。若所有弱點都低於 %.1f，則查核本次掃描的全部弱點。依本次查到的公告選擇可涵蓋查核目標的最低穩定版本。升級限同一主要版本，0.x 限同一次要版本。請檢查其餘弱點，並於驗測後複掃。"),
-		ssbom.CVSSThreshold, ssbom.CVSSThreshold)
+		"For npm, Go and crates.io, choose the lowest known stable, compatible fix for the targets. With any CVSS ≥ %.1f, target high-scoring and unscored findings; otherwise target all findings. Stay within the major version (minor for 0.x). Test and rescan.",
+		"npm、Go 與 crates.io 採用能涵蓋目標弱點的最低已知穩定相容版本。有 CVSS ≥ %.1f 時，涵蓋高分與未評分弱點；無高分時，涵蓋所有弱點。維持相同主版，0.x 維持相同次版。更新後請驗測並複掃。"), ssbom.CVSSThreshold)
 }
 
 func (d *document) exploitationMethod() string {
@@ -407,7 +403,22 @@ func (d *document) rankingBasis(driver ssbom.FindingAssessment, source *ssbom.Re
 			score += " (v" + v.CVSSVersion + ")"
 		}
 	}
-	return v.ID + " · " + score + " · " + d.rankingSignalForPage(v, driver.Signal, source, homepage)
+	basis := v.ID + " · " + score + " · " + d.rankingSignalForPage(v, driver.Signal, source, homepage)
+	// Keep valid inputs visible even when another source determines the maximum.
+	input := func(name string, value float64, partial bool) string {
+		percent := probabilityPercent(value)
+		if partial {
+			percent = d.label("at least ", "至少 ") + percent
+		}
+		return " · " + name + " " + percent
+	}
+	if epss, ok := first.ParseProbability(v.EPSS); ok {
+		basis += input("EPSS", epss, v.EPSSPartial)
+	}
+	if lev, ok := v.VerifiedLEV(); ok && !source.LEVDisabled() {
+		basis += input("LEV", lev, v.LEVPartial)
+	}
+	return basis
 }
 
 func (d *document) rankingSignal(v ssbom.Vuln, signal ssbom.ExploitationSignal, source *ssbom.ReportSource) string {
@@ -429,7 +440,7 @@ func (d *document) rankingSignalForPage(v ssbom.Vuln, signal ssbom.ExploitationS
 		}
 	}
 	missing := []string{}
-	if _, ok := first.ParseProbability(v.EPSS); !ok || v.EPSSPartial {
+	if _, ok := first.ParseProbability(v.EPSS); !ok {
 		missing = append(missing, "EPSS")
 	}
 	if source.LEVDisabled() {
@@ -437,7 +448,7 @@ func (d *document) rankingSignalForPage(v ssbom.Vuln, signal ssbom.ExploitationS
 			value = d.label("Enabled-source maximum: ", "已啟用來源最大值：") + value
 		}
 		value += d.label(" (LEV disabled)", "（LEV 停用）")
-	} else if _, ok := v.VerifiedLEV(); !ok || v.LEVPartial {
+	} else if _, ok := v.VerifiedLEV(); !ok {
 		missing = append(missing, "LEV")
 	}
 	// An advisory can have several CVE aliases. Preserve the matching input's identity.
@@ -457,7 +468,7 @@ func (d *document) rankingSignalForPage(v ssbom.Vuln, signal ssbom.ExploitationS
 		}
 	}
 	if len(missing) > 0 {
-		value += d.label(" · Check: ", " · 待查：") + strings.Join(missing, ", ")
+		value += d.label(" · No complete data: ", " · 資料不足：") + strings.Join(missing, ", ")
 	}
 	return value
 }

@@ -19,7 +19,7 @@ const (
 )
 
 const (
-	RemediationPolicyVersion = "3"
+	RemediationPolicyVersion = "4"
 	RemediationThreshold     = 0.10
 )
 

@@ -192,9 +192,9 @@ func TestRemediationHomepageKEVEvidence(t *testing.T) {
 		confirmed bool
 		kevCount  string
 	}{
-		{"legacy CVE", []ssbom.Vuln{legacy}, nil, "Pending", false, "Pending"},
+		{"legacy CVE", []ssbom.Vuln{legacy}, nil, "Unknown", false, "Unknown"},
 		{"legacy CVE alongside checked CVE", []ssbom.Vuln{legacy, listed}, &checked, "At least 1", true, "At least 1"},
-		{"KEV with legacy display version", []ssbom.Vuln{listed}, &checked, "Pending", false, "1"},
+		{"KEV with legacy display version", []ssbom.Vuln{listed}, &checked, "Unknown", false, "1"},
 		{"checked CVE and finding without CVE", []ssbom.Vuln{unlisted, {ID: "GHSA-test"}}, &checked, "0", false, "0"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -219,9 +219,9 @@ func TestRemediationHomepageKEVEvidence(t *testing.T) {
 			require.Contains(t, text, "Components to update immediately "+tc.count)
 			require.Contains(t, text, "CVEs listed in CISA KEV "+tc.kevCount)
 			if tc.name == "KEV with legacy display version" {
-				require.Contains(t, text, "Upgrade to test Pending")
+				require.Contains(t, text, "Upgrade to test No verified version")
 				require.Contains(t, text, "Confirm the installed version")
-				require.Contains(t, text, "Coverage is pending")
+				require.Contains(t, text, "Coverage unverified")
 			}
 		})
 	}
@@ -275,6 +275,8 @@ func TestGenerateSearchableMultilingualPDF(t *testing.T) {
 				for _, label := range []string{
 					doc.label("Remediation summary", "修補摘要"),
 					doc.label("Priority action", "優先交辦項目"),
+					doc.label("Upgrade to test", "建議驗測版本"),
+					doc.label("Next action", "下一步"),
 					doc.label("Known exploitation (CISA KEV)", "已知遭利用（CISA KEV）"),
 					doc.label("If only action 1 is completed", "若本輪只完成第 1 項"),
 				} {
@@ -284,7 +286,7 @@ func TestGenerateSearchableMultilingualPDF(t *testing.T) {
 				}
 				require.Contains(t, text[len(firstPage):], doc.label("Ranking policy", "排序規則"))
 				if tc.language == TraditionalChinese {
-					require.Contains(t, firstPage, "部分資料仍待確認")
+					require.Contains(t, firstPage, "資料不完整")
 					require.Contains(t, text, "共同修補版本 | 尚未驗證")
 					require.Contains(t, text, "此弱點的公告修補候選 | 9.9.9")
 				} else {
@@ -297,9 +299,9 @@ func TestGenerateSearchableMultilingualPDF(t *testing.T) {
 				if tc.language == TraditionalChinese {
 					require.Contains(t, strings.Split(text, "\f")[0], "1. 立即更新 | urgent-package 1.0.0")
 					require.Contains(t, strings.Split(text, "\f")[0], "確認上游相依元件")
-					require.Regexp(t, `建議驗測版本[ \t]+1[.]2[.]3`, firstPage)
+					require.Regexp(t, `建議驗測版本[ \t]+[^\n]+?→[ \t]+1[.]2[.]3`, firstPage)
 					require.Contains(t, strings.Split(text, "\f")[0], "累計預計處理的元件弱點紀錄 | 1")
-					require.Regexp(t, `建議驗測版本[ \t]+1[.]2[.]3\s+預計涵蓋的 KEV 弱點[ \t]+CVE-2024-0001\s+此版本未確認涵蓋的 KEV 弱點[ \t]+CVE-2024-0002`, firstPage)
+					require.Regexp(t, `建議驗測版本[ \t]+[^\n]+?→[ \t]+1[.]2[.]3\s+預計涵蓋的 KEV 弱點[ \t]+CVE-2024-0001\s+此版本未確認涵蓋的 KEV 弱點[ \t]+CVE-2024-0002`, firstPage)
 					require.Contains(t, text, "LEV | 未取得或未驗證")
 					require.Contains(t, text, "至少 2%（資料未齊）")
 					require.Contains(t, text, "建議升級的涵蓋情形 | 1.2.3 · 預計可處理此弱點")
@@ -307,9 +309,9 @@ func TestGenerateSearchableMultilingualPDF(t *testing.T) {
 				} else {
 					require.Contains(t, strings.Split(text, "\f")[0], "1. Update immediately | urgent-package 1.0.0")
 					require.Regexp(t, `Identify the parent\s+dependency`, firstPage)
-					require.Regexp(t, `Upgrade to test[ \t]+1[.]2[.]3`, firstPage)
+					require.Regexp(t, `Upgrade to test[ \t]+[^\n]+?→[ \t]+1[.]2[.]3`, firstPage)
 					require.Contains(t, strings.Split(text, "\f")[0], "Cumulative findings expected to be addressed | 1")
-					require.Regexp(t, `Upgrade to test[ \t]+1[.]2[.]3\s+KEV findings expected to be[ \t]+CVE-2024-0001\s+addressed\s+KEV findings without confirmed[ \t]+CVE-2024-0002\s+coverage in this version`, firstPage)
+					require.Regexp(t, `Upgrade to test[ \t]+[^\n]+?→[ \t]+1[.]2[.]3\s+KEV findings expected to be[ \t]+CVE-2024-0001\s+addressed\s+KEV findings without confirmed[ \t]+CVE-2024-0002\s+coverage in this version`, firstPage)
 					require.Contains(t, text, "LEV | Unavailable or unverified")
 					require.Contains(t, text, "At least 2% (incomplete data)")
 					require.Contains(t, text, "Coverage of proposed upgrade | 1.2.3 · Expected to address this finding")
