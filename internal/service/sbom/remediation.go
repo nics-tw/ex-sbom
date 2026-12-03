@@ -64,18 +64,19 @@ func (bom FormattedSBOM) RemediationAssessments(threshold *float64) []ComponentA
 	remainingByCVE := make(map[string]int)
 	displayCounts := make(map[[2]string]int)
 	for _, component := range bom.ComponentInfo {
-		displayCounts[[2]string{component.Name, component.Version}]++
+		version := cmp.Or(component.ConfirmedInstalledVersion(), component.Version)
+		displayCounts[[2]string{component.Name, version}]++
 	}
 	for key, component := range bom.ComponentInfo {
 		if len(component.Vulns) == 0 {
 			continue
 		}
-		entry := ComponentAssessment{Key: key, Name: component.Name, Version: component.Version}
-		if displayCounts[[2]string{component.Name, component.Version}] > 1 && key != "" {
+		confirmedVersion := component.ConfirmedInstalledVersion()
+		entry := ComponentAssessment{Key: key, Name: component.Name, Version: cmp.Or(confirmedVersion, component.Version)}
+		if displayCounts[[2]string{entry.Name, entry.Version}] > 1 && key != "" {
 			entry.Name += " (" + key + ")"
 		}
 		findings := make([]FindingAssessment, 0, len(component.Vulns))
-		confirmedVersion := component.ConfirmedInstalledVersion()
 		for i, finding := range component.Vulns {
 			item := assessFinding(finding, confirmedVersion, threshold, bom.ReportSource)
 			item.index = i

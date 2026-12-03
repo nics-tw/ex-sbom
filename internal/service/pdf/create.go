@@ -204,7 +204,7 @@ func generateUntagged(w io.Writer, report Report) error {
 	var findings, direct, transitive, unknown, affected, directAffected, transitiveAffected int
 	knownCVEs := make(map[string]struct{})
 	var severities [6]int
-	var epssBands, levBands [3]int
+	var epssBands, levBands, indeterminateLEV [3]int
 	var unavailableLEV int
 	for _, component := range components {
 		findings += len(component.sbom.Vulns)
@@ -221,11 +221,20 @@ func generateUntagged(w io.Writer, report Report) error {
 				}
 			}
 			severities[severity(vuln.CVSSScore)]++
-			countRiskThresholds(&epssBands, vuln.EPSS)
-			if _, valid := vuln.VerifiedLEV(); valid {
-				countRiskThresholds(&levBands, vuln.LEV)
-			} else {
+			epss, hasEPSS := first.ParseProbability(vuln.EPSS)
+			lev, hasLEV := vuln.VerifiedLEV()
+			if !hasLEV {
 				unavailableLEV++
+			}
+			for i, threshold := range [...]float64{0.1, 0.5, 0.9} {
+				if hasEPSS && epss >= threshold {
+					epssBands[i]++
+				}
+				if hasLEV && lev >= threshold {
+					levBands[i]++
+				} else if hasLEV && vuln.LEVPartial {
+					indeterminateLEV[i]++
+				}
 			}
 		}
 		switch component.scope {
@@ -263,7 +272,10 @@ func generateUntagged(w io.Writer, report Report) error {
 	if source.LEVDisabled() {
 		doc.field("LEV", doc.label("Disabled at scan time", "掃描時未啟用"))
 	} else {
-		doc.field("LEV ≥ 10% / 50% / 90%", fmt.Sprintf("%d / %d / %d", levBands[0], levBands[1], levBands[2]))
+		doc.field(doc.label("LEV confirmed ≥ 10% / 50% / 90%", "LEV 已達 10%／50%／90%"), fmt.Sprintf("%d / %d / %d", levBands[0], levBands[1], levBands[2]))
+		if indeterminateLEV != [3]int{} {
+			doc.field(doc.label("LEV lower bound inconclusive at 10% / 50% / 90%", "LEV 下限尚無法判定是否達 10%／50%／90%"), fmt.Sprintf("%d / %d / %d", indeterminateLEV[0], indeterminateLEV[1], indeterminateLEV[2]))
+		}
 		if unavailableLEV > 0 {
 			doc.field(doc.label("LEV unavailable or unverified", "LEV 未取得或未驗證"), strconv.Itoa(unavailableLEV))
 		}
@@ -330,19 +342,6 @@ func sortedComponents(bom ssbom.FormattedSBOM) []reportComponent {
 		result = append(result, reportComponent{key: key, sbom: list[key], scope: scope})
 	}
 	return result
-}
-
-// Each threshold counts all findings at or above that probability.
-func countRiskThresholds(counts *[3]int, value string) {
-	score, err := strconv.ParseFloat(value, 64)
-	if err != nil || score > 1 {
-		return
-	}
-	for index, threshold := range [3]float64{0.1, 0.5, 0.9} {
-		if score >= threshold {
-			counts[index]++
-		}
-	}
 }
 
 func severity(value string) int {

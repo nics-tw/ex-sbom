@@ -402,18 +402,21 @@ func (d *document) rankingBasis(driver ssbom.FindingAssessment, source *ssbom.Re
 	}
 	basis := v.ID + " · " + score + " · " + d.rankingSignalForPage(v, driver.Signal, source, homepage)
 	// Keep valid inputs visible even when another source determines the maximum.
-	input := func(name string, value float64, partial bool) string {
+	input := func(name string, value float64, partial bool, cve string) string {
 		percent := probabilityPercent(value)
 		if partial {
 			percent = d.label("at least ", "至少 ") + percent
 		}
+		if cve != "" && (cve != v.ID || len(v.CVEIDs) > 1) {
+			percent += " (" + cve + ")"
+		}
 		return " · " + name + " " + percent
 	}
 	if epss, ok := first.ParseProbability(v.EPSS); ok {
-		basis += input("EPSS", epss, v.EPSSPartial)
+		basis += input("EPSS", epss, v.EPSSPartial, v.EPSSCVE)
 	}
 	if lev, ok := v.VerifiedLEV(); ok && !source.LEVDisabled() {
-		basis += input("LEV", lev, v.LEVPartial)
+		basis += input("LEV", lev, v.LEVPartial, v.LEVCVE)
 	}
 	return basis
 }
@@ -447,13 +450,6 @@ func (d *document) rankingSignalForPage(v ssbom.Vuln, signal ssbom.ExploitationS
 		value += d.label(" (LEV disabled)", "（LEV 停用）")
 	} else if _, ok := v.VerifiedLEV(); !ok {
 		missing = append(missing, "LEV")
-	}
-	// An advisory can have several CVE aliases. Preserve the matching input's identity.
-	if slices.Contains(signal.Sources, "EPSS") && v.EPSSCVE != "" && v.EPSSCVE != v.ID {
-		value += " · EPSS " + v.EPSSCVE
-	}
-	if slices.Contains(signal.Sources, "LEV") && v.LEVCVE != "" && v.LEVCVE != v.ID {
-		value += " · LEV " + v.LEVCVE
 	}
 	if kev == ssbom.KEVUnlisted {
 		value += d.label(" · Not listed in KEV", " · KEV 未列入")
