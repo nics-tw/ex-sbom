@@ -50,11 +50,11 @@ func (d *document) remediationGroups(entries []ssbom.ComponentAssessment, bom ss
 		g.title = strings.TrimSpace(name + " " + g.Version)
 		switch {
 		case len(g.keys) > 1 && len(g.keys) < totals[identity]:
-			g.title += fmt.Sprintf(d.label(" (instances %d–%d)", "（實例 %d–%d）"), seen[identity]+1, seen[identity]+len(g.keys))
+			g.title += fmt.Sprintf(d.label(" (instances %d–%d)", "（第 %d–%d 個元件）"), seen[identity]+1, seen[identity]+len(g.keys))
 		case len(g.keys) > 1:
-			g.title += fmt.Sprintf(d.label(" (%d instances)", "（%d 個實例）"), len(g.keys))
+			g.title += fmt.Sprintf(d.label(" (%d instances)", "（共 %d 個元件）"), len(g.keys))
 		case totals[identity] > 1:
-			g.title += fmt.Sprintf(d.label(" (instance %d)", "（實例 %d）"), seen[identity]+1)
+			g.title += fmt.Sprintf(d.label(" (instance %d)", "（第 %d 個元件）"), seen[identity]+1)
 		}
 		seen[identity] += len(g.keys)
 	}

@@ -187,7 +187,7 @@ func generateUntagged(w io.Writer, report Report) error {
 	levels := pdfLevels(report.SBOM)
 	groups := doc.remediationGroups(assessments, report.SBOM, levels)
 	components := sortedComponents(report.SBOM)
-	continuationLink := doc.remediationSummary(groups, assessments, report.SBOM.ComponentInfo, len(components), levels, source, doc.urgencyCount(kevCount, kevComplete), evidenceComplete)
+	continuationLink := doc.remediationSummary(groups, assessments, report.SBOM.ComponentInfo, len(components), source, doc.urgencyCount(kevCount, kevComplete), evidenceComplete)
 	if continuationLink != 0 {
 		doc.remediationContinuation(groups, report.SBOM, levels, continuationLink, evidenceComplete)
 	}
@@ -414,11 +414,13 @@ func joinTextLine(characters []textLine) textLine {
 }
 
 type reportTableRow struct {
-	Cells  []string `json:"cells"`
-	Urgent bool     `json:"urgent"`
+	Cells       []string
+	Priority    ssbom.RemediationPriority
+	HasUpgrade  bool
+	HasFollowUp bool
 }
 
-func (d *document) reportTable(title, note string, widths []float64, labels []string, rows []reportTableRow, urgentColumn int) {
+func (d *document) reportTable(title, note string, widths []float64, labels []string, rows []reportTableRow, priorityColumn int) {
 	headerLines, headerHeight := d.tableLines(labels, widths)
 	firstHeight := 1
 	if len(rows) > 0 {
@@ -453,12 +455,14 @@ func (d *document) reportTable(title, note string, widths []float64, labels []st
 		for n := 0; n < height; n++ {
 			if d.GetY()+lineHeight > d.bottom {
 				nextPage()
-				if urgentColumn >= 0 && n > 0 {
+				if priorityColumn >= 0 && n > 0 {
 					rank, _, _ := strings.Cut(row.Cells[0], "\n")
-					d.write(d.label("Order", "順位")+" "+rank+d.label(" (continued)", "（續）"), lineHeight)
+					d.setPriorityColor(row.Priority)
+					d.write(d.label("Order", "順位")+" "+rank+d.label(" (continued)", "（續）")+" · "+d.remediationPriorityLabel(row.Priority), lineHeight)
+					d.setPriorityColor(ssbom.RemediationRoutine)
 				}
 			}
-			d.drawTableLine(lines, widths, n, urgentColumn, row.Urgent)
+			d.drawTableLine(lines, widths, n, priorityColumn, row)
 		}
 		d.SetDrawColor(227, 233, 236)
 		d.Line(margin, d.GetY(), margin+d.width, d.GetY())
@@ -481,23 +485,27 @@ func (d *document) drawTableHeader(lines [][]textLine, widths []float64, height 
 	d.SetFillColor(227, 239, 242)
 	d.Rect(margin, d.GetY(), d.width, float64(height)*lineHeight, "F")
 	for n := 0; n < height; n++ {
-		d.drawTableLine(lines, widths, n, -1, false)
+		d.drawTableLine(lines, widths, n, -1, reportTableRow{})
 	}
 	d.SetTextColor(24, 37, 42)
 }
 
-func (d *document) drawTableLine(columns [][]textLine, widths []float64, n, urgentColumn int, urgent bool) {
+func (d *document) drawTableLine(columns [][]textLine, widths []float64, n, priorityColumn int, row reportTableRow) {
 	for i, lines := range columns {
 		var line textLine
 		if n < len(lines) {
 			line = lines[n]
 		}
-		if i == urgentColumn && urgent {
-			d.SetTextColor(128, 26, 36)
+		if i == priorityColumn && n > 0 {
+			d.setPriorityColor(row.Priority)
+		}
+		if (i == 2 && row.HasUpgrade || i == 3 && row.HasFollowUp) && n < len(lines) {
+			d.SetFillColor(238, 242, 243)
+			d.Rect(d.GetX(), d.GetY(), widths[i]-2, lineHeight, "F")
 		}
 		d.textCell(widths[i], lineHeight, line, 0)
-		if i == urgentColumn && urgent {
-			d.SetTextColor(24, 37, 42)
+		if i == priorityColumn && n > 0 {
+			d.setPriorityColor(ssbom.RemediationRoutine)
 		}
 	}
 	d.Ln(lineHeight)

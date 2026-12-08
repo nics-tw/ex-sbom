@@ -713,7 +713,11 @@ test("downloads verified remediation findings after storing and reopening an SBO
     const continuous = content.replace(/\s+/g, " ");
     expect(continuous).toContain(lang === "en" ? "Update immediately" : "立即更新");
     expect(continuous).toMatch(/1\.0\.0\s*→\s*1\.3\.1/);
-    const [, rankingPage] = content.split("\f");
+    const [summaryPage, rankingPage] = content.split("\f");
+    const summary = summaryPage.replace(/\s+/g, " ");
+    expect(summary).toContain(lang === "en" ? "Remediation tasks | 1" : "修補工作項數 | 1");
+    expect(summary).toContain(lang === "en" ? "Findings expected to be addressed | 3 / 3" : "建議版本預計涵蓋的弱點紀錄 | 3 / 3");
+    expect(summary).not.toMatch(/If only action 1 is completed|若本輪只完成第 1 項/);
     const ranking = rankingPage.replace(/\s+/g, " ");
     expect(ranking).toContain(lang === "en" ? "Ranking factors" : "排序依據");
     expect(ranking).toContain(lang === "en" ? "fixture-remediation 1.0.0 1.3.1 All 3 findings" : "fixture-remediation 1.0.0 1.3.1 全部 3 筆");
@@ -842,7 +846,7 @@ test("preserves KEV while conflicting installed versions await confirmation", as
     expect(text).toContain("CVE-2025-99999");
     if (version === pending) {
       expect(text).toContain("Confirm the installed version");
-      expect(text).toContain("Upgrade to test No verified version");
+      expect(text).toContain("Upgrade to test | No verified version");
       expect(text).toMatch(/Coverage (?:is )?unverified/);
     }
   }
@@ -893,7 +897,7 @@ test("keeps remediation findings and PDF download available when risk feeds fail
   }
   text = text.replaceAll("\u200b", "");
   expect(text).toMatch(/1\. 排程處理\s*\|\s*fixture-remediation 1\.0\.0/);
-  expect(text).toMatch(/下一步\s+測試升級至 1\.3\.1/);
+  expect(text).toMatch(/下一步\s*\|\s*測試升級至 1\.3\.1/);
   expect(text).toContain("全部 3 筆");
   expect(text).toContain("EPSS：未取得");
   expect(text).toContain("LEV：未取得");

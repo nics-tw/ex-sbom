@@ -16,7 +16,7 @@ import (
 
 // remediationMetrics shows component and CVE counts separately. The count
 // follows its label in the document's text order.
-func (d *document) remediationMetrics(urgent, kev string) {
+func (d *document) remediationMetrics(urgent, kev string, hasUrgent bool) {
 	const gap, padding, height = 4.0, 2.0, 11.0
 	d.ensureSpace(height + 2)
 	width := (d.width - gap) / 2
@@ -35,37 +35,27 @@ func (d *document) remediationMetrics(urgent, kev string) {
 		d.SetXY(x+padding, y+padding)
 		d.CellFormat(width-2*padding, 6, metric.label, "", 0, "L", false, 0, "")
 		d.SetFont(reportFont, "", 11)
+		if i == 0 && hasUrgent {
+			d.setPriorityColor(ssbom.RemediationUrgent)
+		}
 		d.SetXY(x+padding, y+padding)
 		d.CellFormat(width-2*padding, 6, metric.count, "", 0, "R", false, 0, "")
+		d.setPriorityColor(ssbom.RemediationRoutine)
 	}
 	d.SetFont(reportFont, "", 9)
 	d.SetXY(margin, y+height+2)
 }
 
-// remediationCardField keeps labels and values aligned in the first action.
-// A very long row can use the normal page-aware writer.
-func (d *document) remediationCardField(label, value string) {
-	const padding, labelWidth = 5.0, 57.0
-	if value == "" {
-		value = d.label("Not recorded", "未記錄")
+// Keep the two priority accents consistent everywhere the PDF names an action.
+func (d *document) setPriorityColor(priority ssbom.RemediationPriority) {
+	switch priority {
+	case ssbom.RemediationUrgent:
+		d.SetTextColor(128, 26, 36)
+	case ssbom.RemediationElevated:
+		d.SetTextColor(117, 71, 0)
+	default:
+		d.SetTextColor(24, 37, 42)
 	}
-	labels := d.wrap(label, labelWidth-3)
-	values := d.wrap(value, d.width-labelWidth-2*padding-2)
-	height := float64(max(len(labels), len(values))) * lineHeight
-	if d.GetY()+height+3 > d.bottom {
-		d.field(label, value)
-		return
-	}
-	y := d.GetY()
-	for i, line := range labels {
-		d.SetXY(margin+padding, y+float64(i)*lineHeight)
-		d.textCell(labelWidth, lineHeight, line, 0)
-	}
-	for i, line := range values {
-		d.SetXY(margin+padding+labelWidth, y+float64(i)*lineHeight)
-		d.textCell(d.width-labelWidth-2*padding, lineHeight, line, 0)
-	}
-	d.SetXY(margin, y+height+1)
 }
 
 func remediationEvidence(source *ssbom.ReportSource, components map[string]ssbom.Component) (kevCount int, kevComplete, urgencyComplete bool) {
@@ -111,11 +101,11 @@ func (d *document) pendingRemediationCoverage() string {
 	return d.label("Coverage unverified. Test and rescan.", "驗測並複掃後確認修補範圍。")
 }
 
-func (d *document) remediationSummary(groups []remediationGroup, entries []ssbom.ComponentAssessment, components map[string]ssbom.Component, total int, levels map[string]int, source *ssbom.ReportSource, kevCount string, evidenceComplete bool) int {
+func (d *document) remediationSummary(groups []remediationGroup, entries []ssbom.ComponentAssessment, components map[string]ssbom.Component, total int, source *ssbom.ReportSource, kevCount string, evidenceComplete bool) int {
 	d.section(d.label("Remediation summary", "修補摘要"))
 	if len(entries) == 0 {
 		if source.Status == ssbom.QueryCompleted {
-			d.remediationCounts(entries, components, total, 0, kevCount, evidenceComplete)
+			d.remediationCounts(groups, entries, components, total, kevCount, evidenceComplete)
 			d.write(d.label("No remediation items for this query. See Component inventory for the packages in scope.",
 				"本次無修補項目。元件與版本請見「元件清單」。"), lineHeight)
 		} else {
@@ -127,7 +117,10 @@ func (d *document) remediationSummary(groups []remediationGroup, entries []ssbom
 	if !evidenceComplete {
 		d.write(d.label("Evidence incomplete. Check KEV coverage before deferring work.", "資料不完整；延後修補前，請核對 KEV 涵蓋範圍。"), lineHeight)
 	}
-	d.remediationCounts(entries, components, total, len(groups[0].keys), kevCount, evidenceComplete)
+	if source.Status != ssbom.QueryCompleted {
+		d.write(d.label("Coverage counts include only recorded findings.", "涵蓋數僅計已取得的弱點紀錄。"), lineHeight)
+	}
+	d.remediationCounts(groups, entries, components, total, kevCount, evidenceComplete)
 	link := d.AddLink()
 	for _, line := range d.wrap(d.label("View remediation order", "查看修補順序表"), d.width) {
 		d.ensureSpace(lineHeight)
@@ -135,19 +128,19 @@ func (d *document) remediationSummary(groups []remediationGroup, entries []ssbom
 		d.Link(d.GetX(), d.GetY(), d.GetStringWidth(line.display), lineHeight, link)
 		d.textCell(d.width, lineHeight, line, 1)
 	}
-	d.section(d.label("First remediation task", "第一項修補工作"))
-	d.remediationEntry(1, groups[0], levels, source, evidenceComplete, components)
+	d.setPriorityColor(ssbom.RemediationRoutine)
 	return link
 }
 
-func (d *document) remediationCounts(entries []ssbom.ComponentAssessment, components map[string]ssbom.Component, total, firstGroupSize int, kevCount string, complete bool) {
+func (d *document) remediationCounts(groups []remediationGroup, entries []ssbom.ComponentAssessment, components map[string]ssbom.Component, total int, kevCount string, complete bool) {
 	counts := make(map[ssbom.RemediationPriority]int)
-	high, pending := 0, 0
+	high, pending, known := 0, 0, 0
 	for _, entry := range entries {
 		counts[entry.Driver.Priority]++
 		if entry.NeedsReview > 0 {
 			pending++
 		}
+		known += len(components[entry.Key].Vulns)
 		for _, v := range components[entry.Key].Vulns {
 			if severity(v.CVSSScore) >= 4 {
 				high++
@@ -155,8 +148,19 @@ func (d *document) remediationCounts(entries []ssbom.ComponentAssessment, compon
 		}
 	}
 	urgent := counts[ssbom.RemediationUrgent]
-	d.remediationMetrics(d.urgencyCount(urgent, complete), kevCount)
-	d.summaryCountField(d.label("Components with findings / total", "有弱點紀錄的元件實例／全部實例"), fmt.Sprintf("%d / %d", len(entries), total))
+	d.remediationMetrics(d.urgencyCount(urgent, complete), kevCount, urgent > 0)
+	d.summaryCountField(d.label("Components with findings / total", "有弱點的元件／全部元件"), fmt.Sprintf("%d / %d", len(entries), total))
+	if len(groups) > 0 {
+		covered := groups[len(groups)-1].CumulativeCovered
+		d.field(d.label("Remediation tasks", "修補工作項數"), strconv.Itoa(len(groups)))
+		d.field(d.label("Findings expected to be addressed", "建議版本預計涵蓋的弱點紀錄"), fmt.Sprintf("%d / %d", covered, known))
+		if known > covered {
+			d.ensureSpace(lineHeight)
+			d.SetFillColor(238, 242, 243)
+			d.Rect(margin, d.GetY(), d.width, lineHeight, "F")
+		}
+		d.field(d.label("Findings to follow up", "仍需追蹤的弱點紀錄"), strconv.Itoa(known-covered))
+	}
 	d.summaryCountField(d.label("Findings with CVSS ≥ 7.0", "CVSS ≥ 7.0 的元件弱點紀錄"), strconv.Itoa(high))
 	if !complete {
 		d.write(d.label("Assigned priorities for recorded findings", "目前紀錄的分級件數"), lineHeight)
@@ -165,9 +169,6 @@ func (d *document) remediationCounts(entries []ssbom.ComponentAssessment, compon
 	if pending > 0 {
 		d.field(d.label("Components with findings needing more data", "含需補齊資料弱點的元件"), strconv.Itoa(pending))
 	}
-	if additional := urgent - firstGroupSize; additional > 0 {
-		d.field(d.label("Additional components to update immediately", "另有需立即更新的元件"), d.urgencyCount(additional, complete))
-	}
 }
 
 func (d *document) summaryCountField(label, value string) {
@@ -175,7 +176,6 @@ func (d *document) summaryCountField(label, value string) {
 	d.SetX(margin)
 	d.CellFormat(d.width*0.75, lineHeight, label, "", 0, "L", false, 0, "")
 	d.CellFormat(d.width*0.25, lineHeight, value, "", 1, "R", false, 0, "")
-
 }
 
 // Show the assigned priorities of recorded findings, including empty tiers.
@@ -189,15 +189,23 @@ func (d *document) priorityCounts(counts map[ssbom.RemediationPriority]int) {
 		x := margin + float64(ssbom.RemediationUrgent-priority)*width
 		lines := d.wrap(d.remediationPriorityLabel(priority), width-2)
 		height = max(height, float64(len(lines))*4)
+		if counts[priority] > 0 {
+			d.setPriorityColor(priority)
+		}
 		for i, line := range lines {
 			d.SetXY(x+1, y+float64(i)*4)
 			d.textCell(width-2, 4, line, 0)
 		}
+		d.setPriorityColor(ssbom.RemediationRoutine)
 	}
 	for priority := ssbom.RemediationUrgent; priority >= ssbom.RemediationRoutine; priority-- {
 		x := margin + float64(ssbom.RemediationUrgent-priority)*width
+		if counts[priority] > 0 {
+			d.setPriorityColor(priority)
+		}
 		d.SetXY(x, y+height)
 		d.CellFormat(width-1, 4.5, strconv.Itoa(counts[priority]), "", 0, "R", false, 0, "")
+		d.setPriorityColor(ssbom.RemediationRoutine)
 	}
 	d.SetXY(margin, y+height+5)
 	d.SetFont(reportFont, "", 9)
@@ -209,12 +217,12 @@ func (d *document) remediationContinuation(groups []remediationGroup, bom ssbom.
 	d.reportTable(d.label("Remediation order", "修補順序表"),
 		d.remediationOrderNote(), []float64{28, d.width - 126, 25, 37, 36},
 		d.remediationHeaders(), d.remediationRows(groups, bom), 0)
-	if len(groups) > 1 {
-		d.sectionWithContent(d.label("Remediation priorities (continued)", "修補處理順序（續）"), 5*lineHeight)
+	if len(groups) > 0 {
+		d.sectionWithContent(d.label("Remediation details", "修補交辦明細"), 5*lineHeight)
 		d.write(d.defaultUpgradeAction(), lineHeight)
 	}
-	for i := 1; i < len(groups); i++ {
-		d.remediationEntry(i+1, groups[i], levels, bom.ReportSource, evidenceComplete, bom.ComponentInfo)
+	for i, group := range groups {
+		d.remediationEntry(i+1, group, levels, bom.ReportSource, evidenceComplete, bom.ComponentInfo)
 	}
 }
 
@@ -255,7 +263,9 @@ func (d *document) remediationRows(entries []remediationGroup, bom ssbom.Formatt
 		rows = append(rows, reportTableRow{
 			Cells: []string{fmt.Sprintf("%d\n%s", i+1, d.remediationPriorityLabel(entry.Driver.Priority)),
 				entry.title, version, coverage, d.rankingFactors(entry.Driver, bom.ReportSource)},
-			Urgent: entry.Driver.Priority == ssbom.RemediationUrgent,
+			Priority:    entry.Driver.Priority,
+			HasUpgrade:  entry.Upgrade != "",
+			HasFollowUp: entry.Upgrade == "" || entry.Covered < len(component.Vulns),
 		})
 	}
 	return rows
@@ -323,80 +333,43 @@ func (d *document) remediationKEVList(ids []string, homepage bool) string {
 
 func (d *document) remediationEntry(rank int, entry remediationGroup, levels map[string]int, source *ssbom.ReportSource, complete bool, components map[string]ssbom.Component) {
 	d.ensureSpace(3 * lineHeight)
-	homepage := rank == 1
+	first := rank == 1
 	field := d.field
-	cardPage, cardTop := d.PageNo(), d.GetY()
-	if homepage {
-		field = d.remediationCardField
-		d.Ln(3)
+	d.setPriorityColor(entry.Driver.Priority)
+	d.field(fmt.Sprintf("%d. %s", rank, d.remediationPriorityLabel(entry.Driver.Priority)), entry.title)
+	d.setPriorityColor(ssbom.RemediationRoutine)
+	if first || entry.Upgrade == "" || len(entry.KEVCVEs) > 0 {
+		d.remediationTarget(entry, field)
 	}
-	d.remediationTitle(rank, entry, homepage)
-	if homepage || entry.Upgrade == "" || len(entry.KEVCVEs) > 0 {
-		d.remediationTarget(entry, homepage, field)
-	}
-	if entry.KEVVersionPending && !homepage {
+	if entry.KEVVersionPending {
 		field(d.label("Fix coverage", "修補涵蓋範圍"), d.pendingRemediationCoverage())
 	}
 	action := d.fixAction(entry, components[entry.Key])
-	if homepage && entry.Upgrade != "" {
+	if first && entry.Upgrade != "" {
 		action += d.label(", then rescan the updated SBOM.", "，再以新版 SBOM 複掃。")
 	}
 	if levels[entry.Key] > 0 {
 		action += d.label(" Identify the parent dependency and check its upgrade or lockfile.", " 確認上游相依元件，檢查其升級方式或鎖定檔。")
 	}
-	if homepage && entry.Driver.Priority == ssbom.RemediationUrgent {
+	if first && entry.Driver.Priority == ssbom.RemediationUrgent {
 		action = d.label("Confirm actual deployment and exposure. ", "確認實際部署與曝險。") + action
 	}
-	if homepage || entry.Upgrade == "" || levels[entry.Key] > 0 {
+	if first || entry.Upgrade == "" || levels[entry.Key] > 0 {
 		field(d.label("Next action", "下一步"), action)
 	}
-	if entry.Package != "" && (homepage || entry.Package != entry.Name || entry.distinguish) {
+	if entry.Package != "" && (first || entry.Package != entry.Name || entry.distinguish) {
 		field(d.label("Package identity", "套件識別"), entry.Ecosystem+" · "+entry.Package)
 	}
-	if homepage {
-		field(d.label("Why this priority?", "為什麼優先"), d.rankingBasis(entry.Driver, source, true))
+	if first {
+		field(d.label("Why this priority?", "為什麼優先"), d.rankingBasis(entry.Driver, source, false))
 	}
 	if len(entry.KEVCVEs) > 0 {
-		field(d.label("Listed by CISA KEV", "列入 CISA KEV"), d.remediationKEVList(entry.KEVCVEs, homepage))
+		field(d.label("Listed by CISA KEV", "列入 CISA KEV"), d.remediationKEVList(entry.KEVCVEs, false))
 	}
-	if homepage {
-		d.remediationCheckpoint(entry, cardPage, cardTop)
-	}
-	d.remediationProgress(entry, homepage, complete)
+	d.remediationProgress(entry, complete)
 }
 
-func (d *document) remediationTitle(rank int, entry remediationGroup, homepage bool) {
-	label := d.remediationPriorityLabel(entry.Driver.Priority)
-	switch entry.Driver.Priority {
-	case ssbom.RemediationUrgent:
-		d.SetTextColor(128, 26, 36)
-	case ssbom.RemediationElevated:
-		d.SetTextColor(117, 71, 0)
-	}
-	if homepage {
-		d.SetFont(reportFont, "", 11)
-	}
-	title := entry.title
-	if homepage {
-		const padding = 5.0
-		lines := d.wrap(fmt.Sprintf("%d. %s | %s", rank, label, title), d.width-2*padding)
-		if len(lines) > 2 {
-			lines = append(lines[:2], d.wrap(d.label("Full name in remediation order", "完整名稱請見修補順序表"), d.width-2*padding)...)
-		}
-		for _, line := range lines {
-			d.ensureSpace(lineHeight)
-			d.SetX(margin + padding)
-			d.textCell(d.width-2*padding, lineHeight, line, 1)
-		}
-		d.Ln(2)
-	} else {
-		d.field(fmt.Sprintf("%d. %s", rank, label), title)
-	}
-	d.SetFont(reportFont, "", 9)
-	d.SetTextColor(24, 37, 42)
-}
-
-func (d *document) remediationTarget(entry remediationGroup, homepage bool, field func(string, string)) {
+func (d *document) remediationTarget(entry remediationGroup, field func(string, string)) {
 	if entry.Upgrade != "" {
 		field(d.label("Upgrade to test", "建議驗測版本"), entry.Version+" → "+entry.Upgrade)
 		var coveredKEV []string
@@ -406,55 +379,23 @@ func (d *document) remediationTarget(entry remediationGroup, homepage bool, fiel
 			}
 		}
 		if len(coveredKEV) != 0 {
-			field(d.label("KEV findings expected to be addressed", "預計涵蓋的 KEV 弱點"), d.remediationKEVList(coveredKEV, homepage))
+			field(d.label("KEV findings expected to be addressed", "預計涵蓋的 KEV 弱點"), d.remediationKEVList(coveredKEV, false))
 		}
 	} else {
 		field(d.label("Upgrade to test", "建議驗測版本"), d.label("No verified version", "無已驗證版本"))
 	}
 	if len(entry.ResidualUrgentCVEs) > 0 {
-		d.SetTextColor(128, 26, 36)
 		label := d.label("KEV findings still to address", "仍待處理的 KEV 弱點")
 		if entry.Upgrade != "" {
 			label = d.label("KEV findings without confirmed coverage in this version", "此版本未確認涵蓋的 KEV 弱點")
 		}
-		field(label, d.remediationKEVList(entry.ResidualUrgentCVEs, homepage))
-		d.SetTextColor(24, 37, 42)
+		field(label, d.remediationKEVList(entry.ResidualUrgentCVEs, false))
 	}
 }
 
-func (d *document) remediationCheckpoint(entry remediationGroup, cardPage int, cardTop float64) {
-	urgent := entry.Driver.Priority == ssbom.RemediationUrgent
-	if d.PageNo() == cardPage {
-		height := d.GetY() - cardTop + 2
-		d.SetDrawColor(186, 197, 203)
-		if urgent {
-			d.SetDrawColor(215, 177, 182)
-		}
-		d.Rect(margin, cardTop, d.width, height, "D")
-		if urgent {
-			d.SetFillColor(128, 26, 36)
-			d.Rect(margin, cardTop, 1.2, height, "F")
-		}
-	}
-	d.Ln(2)
-	d.ensureSpace(4 + 6.5 + 5*lineHeight)
-	d.section(d.label("If only action 1 is completed", "若本輪只完成第 1 項"))
-	if entry.Upgrade == "" {
-		d.write(d.pendingRemediationCoverage(), lineHeight)
-	}
-	d.SetFillColor(238, 242, 243)
-	d.Rect(margin, d.GetY(), d.width, 3*lineHeight+4, "F")
-	d.Ln(2)
-}
-
-func (d *document) remediationProgress(entry remediationGroup, homepage, complete bool) {
-	if homepage {
-		d.field(d.label("Cumulative findings expected to be addressed", "累計預計處理的元件弱點紀錄"), strconv.Itoa(entry.CumulativeCovered))
-		d.field(d.label("CVEs expected to be addressed across all known affected components", "已知受影響元件均有方案的 CVE 數"), strconv.Itoa(entry.CumulativeFullyCoveredCVEs))
-	} else {
-		d.field(d.label("Cumulative coverage", "累計預計涵蓋"), fmt.Sprintf(d.label("%d findings · %d CVEs across all known affected components", "%d 筆元件弱點紀錄，%d 個 CVE 的已知受影響元件均有方案"), entry.CumulativeCovered, entry.CumulativeFullyCoveredCVEs))
-	}
-	if homepage || !complete || entry.RemainingUrgent > 0 || len(entry.KEVCVEs) > 0 {
+func (d *document) remediationProgress(entry remediationGroup, complete bool) {
+	d.field(d.label("Cumulative coverage", "累計預計涵蓋"), fmt.Sprintf(d.label("%d findings · %d CVEs across all known affected components", "%d 筆元件弱點紀錄，%d 個 CVE 的已知受影響元件均有方案"), entry.CumulativeCovered, entry.CumulativeFullyCoveredCVEs))
+	if !complete || entry.RemainingUrgent > 0 || len(entry.KEVCVEs) > 0 {
 		d.field(d.label("Components still requiring immediate updates", "仍需立即更新的元件"), d.urgencyCount(entry.RemainingUrgent, complete))
 	}
 }

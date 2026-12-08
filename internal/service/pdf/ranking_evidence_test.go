@@ -75,7 +75,7 @@ func TestRankingRowSeparatesComponentAndDriverCVSS(t *testing.T) {
 	}
 }
 
-func TestRankingHomepageBoundsAliasesOfSingleFinding(t *testing.T) {
+func TestRankingSummaryKeepsAliasesInDetails(t *testing.T) {
 	extract, err := exec.LookPath("pdftotext")
 	if err != nil {
 		t.Skip("pdftotext required to verify PDF pagination")
@@ -99,15 +99,9 @@ func TestRankingHomepageBoundsAliasesOfSingleFinding(t *testing.T) {
 			first, details, found := strings.Cut(string(text), "\f")
 			require.True(t, found)
 			d := document{language: lang}
-			require.Contains(t, first, d.label("Next action", "下一步"))
-			require.Contains(t, first, d.label("If only action 1 is completed", "若本輪只完成第 1 項"))
-			for _, id := range ids[:4] {
-				require.Contains(t, first, id)
-			}
-			for _, id := range ids[4:] {
-				require.NotContains(t, first, id)
-			}
+			require.Contains(t, details, d.label("Next action", "下一步"))
 			for _, id := range ids {
+				require.NotContains(t, first, id)
 				require.Contains(t, details, id)
 			}
 		})

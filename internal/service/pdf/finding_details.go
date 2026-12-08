@@ -14,6 +14,11 @@ func (d *document) findingDetails(name string, v ssbom.Vuln, a ssbom.ComponentAs
 	d.ensureSpace(3 * lineHeight)
 	d.Ln(2)
 	d.write(name+"  ·  "+v.ID, lineHeight)
+	if i == a.DriverIndex() {
+		d.setPriorityColor(a.Driver.Priority)
+		d.field(d.label("Component priority", "元件處理等級"), d.remediationPriorityLabel(a.Driver.Priority))
+		d.setPriorityColor(ssbom.RemediationRoutine)
+	}
 	if summary := d.advisoryText(v.Summary); summary != "" {
 		d.write(summary, lineHeight)
 	}

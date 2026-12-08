@@ -6,6 +6,7 @@ package pdf
 
 import (
 	"bytes"
+	"os/exec"
 	"regexp"
 	"strings"
 	"testing"
@@ -103,4 +104,22 @@ func TestMoveSectionHeadingAndFirstContentToSamePage(t *testing.T) {
 	var buf bytes.Buffer
 	require.NoError(t, d.Output(&buf))
 	require.Equal(t, 1, bytes.Count(buf.Bytes(), []byte("/Dest [")))
+}
+
+func TestOversizedRemediationRowRepeatsPriorityOnContinuation(t *testing.T) {
+	extract, err := exec.LookPath("pdftotext")
+	if err != nil {
+		t.Skip("pdftotext is required to verify continued rows")
+	}
+	d := layoutDoc(t)
+	d.language = English
+	d.reportTable("Order", "", []float64{28, d.width - 28}, []string{"Priority", "Component"},
+		[]reportTableRow{{Cells: []string{"1\nUpdate immediately", strings.Repeat("Long label\n", 75)}, Priority: ssbom.RemediationUrgent}}, 0)
+	var out bytes.Buffer
+	require.NoError(t, d.Output(&out))
+	cmd := exec.Command(extract, "-f", "2", "-l", "2", "-layout", "-", "-")
+	cmd.Stdin = &out
+	page, err := cmd.Output()
+	require.NoError(t, err)
+	require.Contains(t, string(page), "Order 1 (continued) · Update immediately")
 }

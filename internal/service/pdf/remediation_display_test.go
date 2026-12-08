@@ -24,7 +24,7 @@ func TestPDFRemediationGroupsKeepEvidenceAndCumulativeCounts(t *testing.T) {
 		groups := d.remediationGroups(raw, bom, nil)
 		require.Len(t, groups, 1)
 		require.Len(t, groups[0].keys, 2)
-		require.Contains(t, groups[0].title, d.label("2 instances", "2 個實例"))
+		require.Contains(t, groups[0].title, d.label("2 instances", "共 2 個元件"))
 		require.NotContains(t, groups[0].title, "Package-npm-")
 		require.Equal(t, 2, groups[0].CumulativeCovered)
 		require.Equal(t, 1, groups[0].CumulativeFullyCoveredCVEs)
