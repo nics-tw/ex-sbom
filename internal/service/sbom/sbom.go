@@ -59,8 +59,11 @@ type (
 
 	// Vuln is a struct that contains the information of the vulnerability within the component(if existing)
 	Vuln struct {
-		ID      string `json:"id"`
-		Summary string `json:"summary"`
+		ID          string   `json:"id"`
+		Summary     string   `json:"summary"`
+		Aliases     []string `json:"aliases,omitempty"`
+		Published   string   `json:"published,omitempty"`
+		AdvisoryURL string   `json:"advisory_url,omitempty"`
 		// Details is the description of the vulnerability, which is in markdown format, including root cause and patch information
 		Details     string `json:"details"`
 		CVSSScore   string `json:"cvss_score"`
@@ -172,6 +175,7 @@ func compareVulns(a, b Vuln) int {
 		slices.Compare(a.KEVCVEs, b.KEVCVEs),
 		slices.Compare(a.FixVersions, b.FixVersions),
 		compareRepairEvidence(a.RepairEvidence, b.RepairEvidence),
+		slices.Compare(a.Aliases, b.Aliases), cmp.Compare(a.Published, b.Published), cmp.Compare(a.AdvisoryURL, b.AdvisoryURL),
 	)
 }
 
@@ -457,7 +461,9 @@ func buildVulns(pkg models.PackageVulns, version string, identity *file.PackageV
 			fallback := groupFallbacks[v.Id]
 			cvss, standard = fallback.score, fallback.version
 		}
+		aliases, published, link := advisoryReference(v, identifier)
 		vulns = append(vulns, Vuln{
+			Aliases: aliases, Published: published, AdvisoryURL: link,
 			ID:                identifier,
 			CVEIDs:            findingCVEs(v.Id, v.Aliases),
 			Summary:           v.Summary,

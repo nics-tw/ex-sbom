@@ -35,11 +35,11 @@ func TestRankingSignalUsesStoredEvidence(t *testing.T) {
 		en, zh, absent string
 	}{
 		{"confirmed exploit", catalog, nil, "Known exploitation (CISA KEV) · " + cve, "已知遭利用（CISA KEV） · " + cve, "CVE-2025-0002"},
-		{"checked unlisted", complete, nil, "38% · LEV · Not listed in KEV", "38% · LEV · KEV 未列入", "100%"},
-		{"catalog unavailable", unknown, nil, "At least 38% (incomplete data) · LEV · No complete data: KEV", "至少 38%（資料未齊） · LEV · 資料不足：KEV", "100%"},
-		{"tie", tied, nil, "38% · EPSS, LEV", "38% · EPSS, LEV", "KEV, EPSS"},
+		{"checked unlisted", complete, nil, "38% (from LEV) · Not listed in KEV", "38%（取自 LEV） · KEV 未列入", "100%"},
+		{"catalog unavailable", unknown, nil, "At least 38% (from LEV) · No complete data: KEV", "至少 38%（取自 LEV） · 資料不足：KEV", "100%"},
+		{"tie", tied, nil, "38% (from EPSS, LEV)", "38%（取自 EPSS, LEV）", "KEV, EPSS"},
 		{"zero", zero, nil, "0% · Not listed in KEV", "0% · KEV 未列入", "100%"},
-		{"disabled", disabled, &ssbom.ReportSource{LEVArchiveStatus: ssbom.LEVArchiveDisabled}, "Enabled-source maximum: 12% · EPSS (LEV disabled)", "已啟用來源最大值：12% · EPSS（LEV 停用）", "100%"},
+		{"disabled", disabled, &ssbom.ReportSource{LEVArchiveStatus: ssbom.LEVArchiveDisabled}, "Enabled-source maximum: 12% (from EPSS) (LEV disabled)", "已啟用來源最大值：12%（取自 EPSS）（LEV 停用）", "100%"},
 		{"no aliases", ssbom.Vuln{ID: "OSV-id"}, nil, "KEV unknown (no CVE to check)", "KEV 未知（無 CVE 可比對）", "0%"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -64,13 +64,13 @@ func TestRankingRowSeparatesComponentAndDriverCVSS(t *testing.T) {
 	threshold := ssbom.RemediationThreshold
 	for _, lang := range []string{TraditionalChinese, English} {
 		doc := document{language: lang}
-		rows := doc.remediationRows(bom.RemediationAssessments(&threshold), bom)
+		rows := doc.remediationRows(doc.remediationGroups(bom.RemediationAssessments(&threshold), bom, nil), bom)
 		require.Len(t, rows, 1)
 		cells := rows[0].Cells
 		require.Equal(t, "9.8\nGHSA-severe", cells[2])
 		require.Contains(t, cells[3], "GHSA-driver · CVSS 7.5 (v3.1)")
 		require.Contains(t, cells[3], cve)
-		require.Contains(t, cells[4], doc.label("Confirm installed version", "確認部署版本"))
+		require.Contains(t, cells[5], doc.label("Confirm the installed version", "確認已安裝版本"))
 		require.NotContains(t, cells[3], "9.8")
 	}
 }

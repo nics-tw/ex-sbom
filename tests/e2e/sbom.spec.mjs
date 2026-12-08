@@ -715,11 +715,11 @@ test("downloads verified remediation findings after storing and reopening an SBO
     expect(continuous).toMatch(/1\.0\.0\s*→\s*1\.2\.3/);
     expect(continuous).toContain("2/3");
     expect(continuous).toMatch(/(?:KEV findings without confirmed coverage in this version|此版本未確認涵蓋的 KEV 弱點)\s*(?:\|\s*)?CVE-2025-99997/);
-    const findingHeading = /^(?:CVE-2025-99999 · fixture-remediation 1\.0\.0|(?:Component|元件)\s*\|\s*fixture-remediation\n(?:Version|版本)\s*\|\s*1\.0\.0\n(?:Vulnerability ID|弱點識別碼)\s*\|\s*CVE-2025-99999)$/m;
+    const findingHeading = /^(?:Order|順位) 1 · fixture-remediation 1\.0\.0 · CVE-2025-99999$/m;
     expect(content).toMatch(findingHeading);
-    const findingText = content.split(findingHeading)[1].split(/^(?:CVE-\d{4}-\d+ · |(?:Component|元件)\s*\|)/m)[0];
-    expect(findingText).toMatch(/^LEV[ \t]+(?:\|[ \t]+)?37%$/m);
-    expect(content).not.toMatch(/^LEV[ \t]+(?:\|[ \t]+)?41%$/m);
+    const findingText = content.split(findingHeading)[1].split(/^(?:Order|順位) \d+ · /m)[0];
+    expect(findingText).toMatch(/\bLEV\s*\|\s*37% · nist-cswp41-eq10-v1/);
+    expect(content).not.toMatch(/\bLEV\s*\|\s*41%/);
   }
 });
 
@@ -814,8 +814,8 @@ test("preserves KEV while conflicting installed versions await confirmation", as
   await page.goto(service.url);
   await selectProject(page, project, projectName);
   for (const [version, priority, count, path] of [
-    [pending, /Prioritize fix assessment[\s\S]*?fixture-remediation/i, "Unknown", "pending.pdf"],
-    [confirmed, /Update immediately[\s\S]*?fixture-remediation/i, "1", "confirmed.pdf"],
+    [pending, /1\. Prioritize remediation \| fixture-remediation 1\.0\.0\b/, "Unknown", "pending.pdf"],
+    [confirmed, /1\. Update immediately \| fixture-remediation 1\.0\.0\b/, "1", "confirmed.pdf"],
   ]) {
     const response = await page.request.get(new URL(
       `/projects/${project}/sboms/${encodeURIComponent(version)}/report?lang=en`, service.url,
@@ -888,12 +888,14 @@ test("keeps remediation findings and PDF download available when risk feeds fail
     return;
   }
   text = text.replaceAll("\u200b", "");
-  expect(text).toMatch(/安排評估\s*\|\s*fixture-remediation/);
-  expect(text).toMatch(/KEV\s*(?:\|\s*)?尚未查核/);
-  expect(text).toMatch(/EPSS\s*(?:\|\s*)?未記錄/);
-  expect(text).toMatch(/綜合利用指標\s*(?:\|\s*)?資料不足/);
-  expect(text).toMatch(/LEV\s*(?:\|\s*)?未取得或未驗證/);
-  expect(text).toContain("CVE-2025-99999");
+  expect(text).toMatch(/1\. 排程處理\s*\|\s*fixture-remediation 1\.0\.0/);
+  expect(text).toMatch(/下一步\s+測試升級至 1\.2\.3/);
+  const findingHeading = /^順位 1 · fixture-remediation 1\.0\.0 · CVE-2025-99999$/m;
+  expect(text).toMatch(findingHeading);
+  const findingText = text.split(findingHeading)[1].split(/^順位 \d+ · /m)[0];
+  expect(findingText).toMatch(/EPSS\s+未取得/);
+  expect(findingText).toMatch(/LEV\s*\|\s*未取得或未驗證/);
+  expect(findingText).toContain("資料不足：EPSS, LEV, KEV");
 });
 
 test("explains a blank project name and lets the user correct it", async ({ page, service }) => {
