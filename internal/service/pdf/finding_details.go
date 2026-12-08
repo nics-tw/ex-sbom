@@ -61,11 +61,11 @@ func (d *document) findingDetails(name string, v ssbom.Vuln, a ssbom.ComponentAs
 		d.writeAdvisoryLink(link)
 	}
 	if strings.TrimSpace(v.Details) != "" {
-		excerpt := strings.Join(strings.Fields(d.advisoryText(v.Details)), " ")
-		key := [2]string{v.ID, excerpt}
+		key := [2]string{v.ID, v.Details}
 		if first, seen := descriptions[key]; seen && v.ID != "" {
 			d.write(d.label("See description under ", "說明同前，見 ")+first+" · "+v.ID, lineHeight)
 		} else {
+			excerpt := strings.Join(strings.Fields(d.advisoryText(v.Details)), " ")
 			d.write(excerpt, lineHeight)
 			descriptions[key] = name
 		}

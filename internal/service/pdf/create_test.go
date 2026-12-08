@@ -127,12 +127,16 @@ func TestRemediationHomepageLinksToAllUrgentFindings(t *testing.T) {
 }
 
 func TestGroupedUrgentHomepageCountsTasksAndInstances(t *testing.T) {
+	extract, err := exec.LookPath("pdftotext")
+	if err != nil {
+		t.Skip("pdftotext is required to verify the PDF homepage")
+	}
 	checked := time.Now()
 	c := ssbom.Component{Name: "pkg", Version: "1", InstalledVersion: pdfConfirmedVersion("pkg", "1"), Vulns: []ssbom.Vuln{{ID: "CVE-2025-0001", CVEIDs: []string{"CVE-2025-0001"}, KEV: ssbom.KEVListed, KEVCVE: "CVE-2025-0001"}}}
 	bom := ssbom.FormattedSBOM{ReportSource: &ssbom.ReportSource{Status: ssbom.QueryCompleted, KEVCheckedAt: &checked}, ComponentInfo: map[string]ssbom.Component{"first": c, "second": c}}
 	var out bytes.Buffer
 	require.NoError(t, Generate(&out, Report{Language: English, SBOM: bom}))
-	cmd := exec.Command("pdftotext", "-f", "1", "-l", "1", "-layout", "-", "-")
+	cmd := exec.Command(extract, "-f", "1", "-l", "1", "-layout", "-", "-")
 	cmd.Stdin = &out
 	page, err := cmd.Output()
 	require.NoError(t, err)
