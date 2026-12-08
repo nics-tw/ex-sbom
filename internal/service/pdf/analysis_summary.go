@@ -68,7 +68,6 @@ type analysisCounts struct {
 	cves                                           map[string]bool
 	severity                                       [6]int
 	epss, lev, indeterminate                       [3]int
-	recent                                         bool
 }
 
 func (s *analysisCounts) finding(v ssbom.Vuln) {
@@ -87,9 +86,6 @@ func (s *analysisCounts) finding(v ssbom.Vuln) {
 	if !hasLEV {
 		s.missingLEV++
 	}
-	if hasLEV && v.LEVMethod == first.RecentLEVMethod {
-		s.recent = true
-	}
 	for i, t := range [...]float64{0.1, 0.5, 0.9} {
 		if hasEPSS && epss >= t {
 			s.epss[i]++
@@ -102,7 +98,7 @@ func (s *analysisCounts) finding(v ssbom.Vuln) {
 	}
 }
 
-func (d *document) analysisSummary(cs []reportComponent, source *ssbom.ReportSource, edges bool) {
+func (d *document) analysisSummary(cs []reportComponent, source *ssbom.ReportSource, edges bool, kevCount string) {
 	s := analysisCounts{scopes: map[string]int{}, affectedScopes: map[string]int{}, cves: map[string]bool{}}
 	for _, c := range cs {
 		s.scopes[c.scope]++
@@ -139,6 +135,8 @@ func (d *document) analysisSummary(cs []reportComponent, source *ssbom.ReportSou
 		return
 	}
 	d.field(d.label("CVSS critical / high / medium / low / none / unavailable", "CVSS 極高／高／中／低／無／未提供"), fmt.Sprintf("%d / %d / %d / %d / %d / %d", s.severity[5], s.severity[4], s.severity[3], s.severity[2], s.severity[1], s.severity[0]))
+	d.field(d.label("Findings with CVSS ≥ 7.0", "CVSS ≥ 7.0 的元件弱點紀錄"), strconv.Itoa(s.severity[4]+s.severity[5]))
+	d.field(d.label("CVEs listed in CISA KEV", "列入 CISA KEV 的弱點"), kevCount)
 	d.field("EPSS ≥ 10% / 50% / 90%", fmt.Sprintf("%d / %d / %d", s.epss[0], s.epss[1], s.epss[2]))
 	d.levThresholds(s, source)
 }
@@ -152,15 +150,8 @@ func (d *document) levThresholds(s analysisCounts, source *ssbom.ReportSource) {
 	for i, t := range [...]string{"10%", "50%", "90%"} {
 		rows = append(rows, reportTableRow{Cells: []string{t, strconv.Itoa(s.lev[i]), strconv.Itoa(s.indeterminate[i])}})
 	}
-	note := ""
-	if s.indeterminate != [3]int{} {
-		note = d.label("When the lower bound falls below a threshold, the actual value may be higher.", "下限低於門檻，實際值可能更高。")
-	}
-	d.reportTable(d.label("LEV thresholds", "LEV 門檻統計"), note, []float64{d.width * .2, d.width * .3, d.width * .5}, []string{d.label("Threshold", "門檻"), d.label("Confirmed at or above", "確認達標"), d.label("Inconclusive lower bound", "僅憑下限無法判定")}, rows, -1)
+	d.reportTable(d.label("LEV thresholds", "LEV 門檻統計"), "", []float64{d.width * .2, d.width * .3, d.width * .5}, []string{d.label("Threshold", "門檻"), d.label("Confirmed at or above", "確認達標"), d.label("Inconclusive lower bound", "僅憑下限無法判定")}, rows, -1)
 	if s.missingLEV > 0 {
 		d.field(d.label("LEV unavailable or unverified", "LEV 未取得或未驗證"), strconv.Itoa(s.missingLEV))
-	}
-	if s.recent {
-		d.field(d.label("Interpreting the lower bound", "下限解讀"), d.label("LEV derived from the last 30 days of EPSS history is a lower bound. The combined signal therefore says “at least”. For a longer history, configure EPSS_ARCHIVE_DIR, build the index with ex-sbom lev-index build, and import again. Coverage depends on the available records.", "近期 LEV 僅依最近 30 天 EPSS 資料計算，是下限值，因此綜合利用指標標示「至少」。可設定 EPSS_ARCHIVE_DIR，以 ex-sbom lev-index build 建立索引後重新匯入；能否取得完整值取決於歷史資料涵蓋範圍。"))
 	}
 }

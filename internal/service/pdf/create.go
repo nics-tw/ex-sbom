@@ -112,6 +112,7 @@ type document struct {
 	glyphs            map[rune]bool
 	width, bottom     float64
 	repeatHeading     string
+	repeatContext     string
 	usedGlyphFallback bool
 }
 
@@ -187,9 +188,9 @@ func generateUntagged(w io.Writer, report Report) error {
 	levels := pdfLevels(report.SBOM)
 	groups := doc.remediationGroups(assessments, report.SBOM, levels)
 	components := sortedComponents(report.SBOM)
-	continuationLink := doc.remediationSummary(groups, assessments, report.SBOM.ComponentInfo, len(components), source, doc.urgencyCount(kevCount, kevComplete), evidenceComplete)
+	continuationLink := doc.remediationSummary(groups, assessments, report.SBOM.ComponentInfo, len(components), source, evidenceComplete)
 	if continuationLink != 0 {
-		doc.remediationContinuation(groups, report.SBOM, levels, continuationLink, evidenceComplete)
+		doc.remediationContinuation(groups, report.SBOM, levels, continuationLink)
 	}
 
 	doc.section(doc.label("Report information", "報告資訊"))
@@ -202,20 +203,27 @@ func generateUntagged(w io.Writer, report Report) error {
 	doc.field(doc.label("CISA KEV catalog version", "CISA KEV 目錄版本"), source.KEVCatalogVersion)
 	doc.field(doc.label("KEV catalog retrieved at (UTC)", "KEV 目錄取得時間（UTC）"), recordedUTC(source.KEVCheckedAt))
 
-	doc.analysisSummary(components, source, hasComponentEdge(report.SBOM))
+	doc.analysisSummary(components, source, hasComponentEdge(report.SBOM), doc.urgencyCount(kevCount, kevComplete))
+	if len(assessments) != 0 {
+		doc.remediationPriorityCounts(assessments, evidenceComplete)
+	}
 	doc.field(doc.label("Analysis scope", "分析範圍"), doc.label(
 		"Findings are the records stored for this SBOM version. A finding shared by multiple components is counted for each component.",
 		"本報告呈現此 SBOM 版本儲存的弱點紀錄。同一弱點涉及多個元件時，按元件分別計入。"))
 
+	doc.vulnerabilityDetails(components, groups, source)
+	doc.componentTable(components)
+	doc.section(doc.label("Ranking method and data limitations", "排序方法與資料限制"))
 	if len(assessments) != 0 {
 		doc.field(doc.label("Ranking policy", "排序規則"), doc.remediationPolicy())
 		doc.field(doc.label("Repair version policy", "修補版本選擇"), doc.repairVersionPolicy())
 		doc.field(doc.label("Exploitation signal calculation", "綜合利用指標算法"), doc.exploitationMethod())
+		doc.field(doc.label("Interpreting the lower bound", "下限解讀"), doc.label(
+			"“At least” indicates the known lower bound. A lower bound at or above the threshold confirms that it is met. A lower bound below it is inconclusive. Recent LEV uses 30 days of EPSS history. To use a longer history, configure EPSS_ARCHIVE_DIR, build the index with ex-sbom lev-index build, and import again.",
+			"「至少」表示已知下限。下限達到門檻，即可判定達標。下限低於門檻時，單靠下限無法判定。近期 LEV 使用近 30 天的 EPSS 資料。若需使用較長的歷史資料，請設定 EPSS_ARCHIVE_DIR、執行 ex-sbom lev-index build 建立索引，再重新匯入。"))
 	}
 	doc.field(doc.label("Review notes", "查核說明"), doc.reviewNotes())
 
-	doc.componentTable(components)
-	doc.vulnerabilityDetails(components, groups, source)
 	if doc.usedGlyphFallback {
 		doc.section(doc.label("Text display note", "文字顯示說明"))
 		doc.write(doc.label(
@@ -341,9 +349,24 @@ func (d *document) ensureSpace(height float64) {
 	if d.GetY()+height <= d.bottom {
 		return
 	}
+	fontSize, _ := d.GetFontSize()
+	r, g, b := d.GetTextColor()
 	d.AddPage()
 	if d.repeatHeading != "" {
 		d.sectionHeading(d.repeatHeading)
+		if d.repeatContext != "" {
+			d.textCell(d.width, lineHeight, textLine{display: d.label("Finding continued", "弱點明細（續）")}, 1)
+			context := []rune(d.repeatContext)
+			if len(context) > 160 {
+				context = append(context[:159], '…')
+			}
+			lines := d.wrap(string(context), d.width)
+			for _, line := range lines[:min(2, len(lines))] {
+				d.textCell(d.width, lineHeight, line, 1)
+			}
+		}
+		d.SetFontSize(fontSize)
+		d.SetTextColor(r, g, b)
 	}
 }
 
@@ -458,7 +481,11 @@ func (d *document) reportTable(title, note string, widths []float64, labels []st
 				if priorityColumn >= 0 && n > 0 {
 					rank, _, _ := strings.Cut(row.Cells[0], "\n")
 					d.setPriorityColor(row.Priority)
-					d.write(d.label("Order", "順位")+" "+rank+d.label(" (continued)", "（續）")+" · "+d.remediationPriorityLabel(row.Priority), lineHeight)
+					continued := d.label("Order", "順位") + " " + rank + d.label(" (continued)", "（續）")
+					if row.Priority != ssbom.RemediationReview {
+						continued += " · " + d.remediationPriorityLabel(row.Priority)
+					}
+					d.write(continued, lineHeight)
 					d.setPriorityColor(ssbom.RemediationRoutine)
 				}
 			}
@@ -533,11 +560,39 @@ func (d *document) vulnerabilityDetails(components []reportComponent, groups []r
 		component := byKey[group.Key]
 		assessment := group.ComponentAssessment
 		isGo := ssbom.IsGoComponent(source, component.key, component.sbom)
-		name := fmt.Sprintf(d.label("Order %d · %s", "順位 %d · %s"), rank+1, group.title)
+		rankLabel := fmt.Sprintf(d.label("Order %d", "順位 %d"), rank+1)
+		name := rankLabel + " · " + group.title
 		maxScore, maxIndex := -1.0, -1
 		for i, finding := range component.sbom.Vulns {
 			if score, err := strconv.ParseFloat(finding.CVSSScore, 64); err == nil && score > maxScore && score >= 0 && score <= 10 {
 				maxScore, maxIndex = score, i
+			}
+		}
+		d.ensureSpace(7 * lineHeight)
+		d.sectionHeading(name)
+		d.repeatContext = rankLabel
+		if assessment.Package != "" {
+			d.field(d.label("Package identity", "套件識別"), assessment.Ecosystem+" · "+assessment.Package)
+		}
+		d.setPriorityColor(assessment.Driver.Priority)
+		d.field(d.label("Component priority", "元件處理等級"), d.remediationPriorityLabel(assessment.Driver.Priority))
+		d.setPriorityColor(ssbom.RemediationRoutine)
+		if assessment.KEVVersionPending {
+			d.field(d.label("Fix coverage", "修補涵蓋範圍"), d.pendingRemediationCoverage())
+		}
+		if len(assessment.KEVCVEs) > 0 {
+			d.field(d.label("Listed by CISA KEV", "列入 CISA KEV"), strings.Join(assessment.KEVCVEs, ", "))
+			var covered []string
+			for _, id := range assessment.UrgentCVEs {
+				if !slices.Contains(assessment.ResidualUrgentCVEs, id) {
+					covered = append(covered, id)
+				}
+			}
+			if len(covered) > 0 && assessment.Upgrade != "" {
+				d.field(d.label("KEV findings expected to be addressed", "預計涵蓋的 KEV 弱點"), strings.Join(covered, ", "))
+			}
+			if len(assessment.ResidualUrgentCVEs) > 0 {
+				d.field(d.label("KEV findings without confirmed coverage", "未確認涵蓋的 KEV 弱點"), strings.Join(assessment.ResidualUrgentCVEs, ", "))
 			}
 		}
 		for i, vulnerability := range component.sbom.Vulns {
@@ -545,8 +600,10 @@ func (d *document) vulnerabilityDetails(components []reportComponent, groups []r
 				vulnerability = vulnerability.GoAdvisoryDisplay()
 			}
 			count++
-			d.findingDetails(name, vulnerability, assessment, i, i == maxIndex, source, descriptions)
+			d.findingDetails(name, rankLabel, vulnerability, assessment, i, i == maxIndex, source, descriptions)
+			d.repeatContext = rankLabel
 		}
+		d.repeatContext = ""
 	}
 	if count == 0 {
 		d.write(d.label("No vulnerability records stored for this version.", "此版本未儲存弱點紀錄"), lineHeight)

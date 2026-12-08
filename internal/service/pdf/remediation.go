@@ -5,7 +5,6 @@ package pdf
 import (
 	"fmt"
 	"math"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -14,33 +13,37 @@ import (
 	ssbom "ex-sbom/internal/service/sbom"
 )
 
-// remediationMetrics shows component and CVE counts separately. The count
-// follows its label in the document's text order.
-func (d *document) remediationMetrics(urgent, kev string, hasUrgent bool) {
-	const gap, padding, height = 4.0, 2.0, 11.0
-	d.ensureSpace(height + 2)
-	width := (d.width - gap) / 2
-	y := d.GetY()
-	for i, metric := range []struct {
+func (d *document) remediationMetrics(tasks, covered, findings int) {
+	const gap, padding = 3.0, 2.0
+	metrics := []struct {
 		label string
-		count string
+		value string
 	}{
-		{d.label("Components to update immediately", "需立即更新的元件"), urgent},
-		{d.label("CVEs listed in CISA KEV", "列入 CISA KEV 的弱點"), kev},
-	} {
+		{d.label("Remediation tasks", "修補工作項數"), strconv.Itoa(tasks)},
+		{d.label("Findings expected to be addressed", "建議版本預計涵蓋的弱點紀錄"), fmt.Sprintf("%d / %d", covered, findings)},
+		{d.label("Findings to follow up", "仍需追蹤的弱點紀錄"), strconv.Itoa(findings - covered)},
+	}
+	width := (d.width - 2*gap) / 3
+	d.SetFont(reportFont, "", 9)
+	height := 0.0
+	for _, metric := range metrics {
+		height = max(height, float64(len(d.wrap(metric.label, width-2*padding)))*lineHeight)
+	}
+	height += 2*padding + 8
+	d.ensureSpace(height + 2)
+	y := d.GetY()
+	for i, metric := range metrics {
 		x := margin + float64(i)*(width+gap)
 		d.SetFillColor(238, 242, 243)
 		d.Rect(x, y, width, height, "F")
 		d.SetFont(reportFont, "", 9)
-		d.SetXY(x+padding, y+padding)
-		d.CellFormat(width-2*padding, 6, metric.label, "", 0, "L", false, 0, "")
-		d.SetFont(reportFont, "", 11)
-		if i == 0 && hasUrgent {
-			d.setPriorityColor(ssbom.RemediationUrgent)
+		for n, line := range d.wrap(metric.label, width-2*padding) {
+			d.SetXY(x+padding, y+padding+float64(n)*lineHeight)
+			d.textCell(width-2*padding, lineHeight, line, 0)
 		}
-		d.SetXY(x+padding, y+padding)
-		d.CellFormat(width-2*padding, 6, metric.count, "", 0, "R", false, 0, "")
-		d.setPriorityColor(ssbom.RemediationRoutine)
+		d.SetFont(reportFont, "", 15)
+		d.SetXY(x+padding, y+height-padding-8)
+		d.CellFormat(width-2*padding, 8, metric.value, "", 0, "L", false, 0, "")
 	}
 	d.SetFont(reportFont, "", 9)
 	d.SetXY(margin, y+height+2)
@@ -98,14 +101,14 @@ func (d *document) urgencyCount(count int, evidenceComplete bool) string {
 }
 
 func (d *document) pendingRemediationCoverage() string {
-	return d.label("Coverage unverified. Test and rescan.", "驗測並複掃後確認修補範圍。")
+	return d.label("Coverage unverified. Confirm the installed version first.", "尚未確認修補範圍。請先確認已安裝版本。")
 }
 
-func (d *document) remediationSummary(groups []remediationGroup, entries []ssbom.ComponentAssessment, components map[string]ssbom.Component, total int, source *ssbom.ReportSource, kevCount string, evidenceComplete bool) int {
+func (d *document) remediationSummary(groups []remediationGroup, entries []ssbom.ComponentAssessment, components map[string]ssbom.Component, total int, source *ssbom.ReportSource, evidenceComplete bool) int {
 	d.section(d.label("Remediation summary", "修補摘要"))
 	if len(entries) == 0 {
 		if source.Status == ssbom.QueryCompleted {
-			d.remediationCounts(groups, entries, components, total, kevCount, evidenceComplete)
+			d.remediationCounts(groups, entries, components, total, evidenceComplete)
 			d.write(d.label("No remediation items for this query. See Component inventory for the packages in scope.",
 				"本次無修補項目。元件與版本請見「元件清單」。"), lineHeight)
 		} else {
@@ -115,12 +118,12 @@ func (d *document) remediationSummary(groups []remediationGroup, entries []ssbom
 		return 0
 	}
 	if !evidenceComplete {
-		d.write(d.label("Evidence incomplete. Check KEV coverage before deferring work.", "資料不完整；延後修補前，請核對 KEV 涵蓋範圍。"), lineHeight)
+		d.write(d.label("Evidence incomplete. Check KEV coverage before deferring work.", "資料不完整。延後修補前，請核對 KEV 涵蓋範圍。"), lineHeight)
 	}
 	if source.Status != ssbom.QueryCompleted {
 		d.write(d.label("Coverage counts include only recorded findings.", "涵蓋數僅計已取得的弱點紀錄。"), lineHeight)
 	}
-	d.remediationCounts(groups, entries, components, total, kevCount, evidenceComplete)
+	d.remediationCounts(groups, entries, components, total, evidenceComplete)
 	link := d.AddLink()
 	for _, line := range d.wrap(d.label("View remediation order", "查看修補順序表"), d.width) {
 		d.ensureSpace(lineHeight)
@@ -132,50 +135,39 @@ func (d *document) remediationSummary(groups []remediationGroup, entries []ssbom
 	return link
 }
 
-func (d *document) remediationCounts(groups []remediationGroup, entries []ssbom.ComponentAssessment, components map[string]ssbom.Component, total int, kevCount string, complete bool) {
-	counts := make(map[ssbom.RemediationPriority]int)
-	high, pending, known := 0, 0, 0
+func (d *document) remediationCounts(groups []remediationGroup, entries []ssbom.ComponentAssessment, components map[string]ssbom.Component, total int, complete bool) {
+	urgent, known, covered := 0, 0, 0
 	for _, entry := range entries {
-		counts[entry.Driver.Priority]++
-		if entry.NeedsReview > 0 {
-			pending++
+		if entry.Driver.Priority == ssbom.RemediationUrgent {
+			urgent++
 		}
 		known += len(components[entry.Key].Vulns)
-		for _, v := range components[entry.Key].Vulns {
-			if severity(v.CVSSScore) >= 4 {
-				high++
-			}
-		}
 	}
-	urgent := counts[ssbom.RemediationUrgent]
-	d.remediationMetrics(d.urgencyCount(urgent, complete), kevCount, urgent > 0)
-	d.summaryCountField(d.label("Components with findings / total", "有弱點的元件／全部元件"), fmt.Sprintf("%d / %d", len(entries), total))
 	if len(groups) > 0 {
-		covered := groups[len(groups)-1].CumulativeCovered
-		d.field(d.label("Remediation tasks", "修補工作項數"), strconv.Itoa(len(groups)))
-		d.field(d.label("Findings expected to be addressed", "建議版本預計涵蓋的弱點紀錄"), fmt.Sprintf("%d / %d", covered, known))
-		if known > covered {
-			d.ensureSpace(lineHeight)
-			d.SetFillColor(238, 242, 243)
-			d.Rect(margin, d.GetY(), d.width, lineHeight, "F")
-		}
-		d.field(d.label("Findings to follow up", "仍需追蹤的弱點紀錄"), strconv.Itoa(known-covered))
+		covered = groups[len(groups)-1].CumulativeCovered
 	}
-	d.summaryCountField(d.label("Findings with CVSS ≥ 7.0", "CVSS ≥ 7.0 的元件弱點紀錄"), strconv.Itoa(high))
-	if !complete {
-		d.write(d.label("Assigned priorities for recorded findings", "目前紀錄的分級件數"), lineHeight)
+	if urgent > 0 {
+		d.setPriorityColor(ssbom.RemediationUrgent)
 	}
-	d.priorityCounts(counts)
-	if pending > 0 {
-		d.field(d.label("Components with findings needing more data", "含需補齊資料弱點的元件"), strconv.Itoa(pending))
-	}
+	d.field(d.label("Components to update immediately", "需立即更新的元件"), d.urgencyCount(urgent, complete))
+	d.setPriorityColor(ssbom.RemediationRoutine)
+	d.Ln(2)
+	d.remediationMetrics(len(groups), covered, known)
+	d.field(d.label("Components with findings / total", "有弱點的元件／全部元件"), fmt.Sprintf("%d / %d", len(entries), total))
 }
 
-func (d *document) summaryCountField(label, value string) {
-	d.ensureSpace(lineHeight)
-	d.SetX(margin)
-	d.CellFormat(d.width*0.75, lineHeight, label, "", 0, "L", false, 0, "")
-	d.CellFormat(d.width*0.25, lineHeight, value, "", 1, "R", false, 0, "")
+func (d *document) remediationPriorityCounts(entries []ssbom.ComponentAssessment, complete bool) {
+	counts := make(map[ssbom.RemediationPriority]int)
+	for _, entry := range entries {
+		counts[entry.Driver.Priority]++
+	}
+	heading := d.label("Remediation priorities", "修補分級")
+	if !complete {
+		heading = d.label("Assigned priorities for recorded findings", "目前紀錄的分級件數")
+	}
+	d.ensureSpace(5 * lineHeight)
+	d.write(heading, lineHeight)
+	d.priorityCounts(counts)
 }
 
 // Show the assigned priorities of recorded findings, including empty tiers.
@@ -211,37 +203,30 @@ func (d *document) priorityCounts(counts map[ssbom.RemediationPriority]int) {
 	d.SetFont(reportFont, "", 9)
 }
 
-func (d *document) remediationContinuation(groups []remediationGroup, bom ssbom.FormattedSBOM, levels map[string]int, link int, evidenceComplete bool) {
+func (d *document) remediationContinuation(groups []remediationGroup, bom ssbom.FormattedSBOM, levels map[string]int, link int) {
 	d.AddPage()
 	d.SetLink(link, d.GetY(), d.PageNo())
 	d.reportTable(d.label("Remediation order", "修補順序表"),
-		d.remediationOrderNote(), []float64{28, d.width - 126, 25, 37, 36},
-		d.remediationHeaders(), d.remediationRows(groups, bom), 0)
-	if len(groups) > 0 {
-		d.sectionWithContent(d.label("Remediation details", "修補交辦明細"), 5*lineHeight)
-		d.write(d.defaultUpgradeAction(), lineHeight)
-	}
-	for i, group := range groups {
-		d.remediationEntry(i+1, group, levels, bom.ReportSource, evidenceComplete, bom.ComponentInfo)
-	}
+		d.remediationOrderNote(), []float64{28, d.width - 133, 24, 43, 38},
+		d.remediationHeaders(), d.remediationRows(groups, bom, levels), 0)
 }
 
 func (d *document) remediationOrderNote() string {
 	return d.label(
-		"Each row shows the finding that determined its order. Severity uses CVSS. Ranking uses the higher of EPSS and LEV and accounts for CISA KEV. Test the recommended version, then rescan with an updated SBOM.",
-		"各列顯示決定順位的弱點。嚴重度採 CVSS，利用指標取 EPSS 與 LEV 的較高值，另參考 CISA KEV 收錄狀態。請先測試建議版本，更新後以新版 SBOM 複掃。",
+		"Test the recommended version. After updating, import a new SBOM and rescan. A dash means no fix version could be verified.",
+		"測試建議版本。更新後，匯入新版 SBOM 複掃。破折號表示尚無可確認版本。",
 	)
 }
 
 func (d *document) remediationHeaders() []string {
 	return []string{
 		d.label("Order and priority", "順位與等級"), d.label("Component and current version", "元件與目前版本"),
-		d.label("Target version", "建議升級版本"), d.label("Expected fixes", "預計修補"),
+		d.label("Target version", "建議升級版本"), d.label("Expected fixes and next action", "預計修補與下一步"),
 		d.label("Ranking factors", "排序依據"),
 	}
 }
 
-func (d *document) remediationRows(entries []remediationGroup, bom ssbom.FormattedSBOM) []reportTableRow {
+func (d *document) remediationRows(entries []remediationGroup, bom ssbom.FormattedSBOM, levels map[string]int) []reportTableRow {
 	rows := make([]reportTableRow, 0, len(entries))
 	for i, entry := range entries {
 		component := bom.ComponentInfo[entry.Key]
@@ -257,15 +242,38 @@ func (d *document) remediationRows(entries []remediationGroup, bom ssbom.Formatt
 				coverage = d.label("1 of 1 finding", "全部 1 筆")
 			}
 		} else {
-			coverage = fmt.Sprintf(d.label("%d expected fixes\n%d to follow up", "可確認修補 %d 筆\n另有 %d 筆需追蹤"),
+			coverage = fmt.Sprintf(d.label("Expected fixes: %d\nFollow-up findings: %d", "預計修補 %d 筆\n另有 %d 筆需追蹤"),
 				entry.Covered*instances, (len(component.Vulns)-entry.Covered)*instances)
 		}
+		details := []string{coverage}
+		if entry.Driver.Priority == ssbom.RemediationUrgent {
+			details = append(details, d.label("Confirm deployment and exposure.", "確認實際部署與曝險。"))
+		}
+		if levels[entry.Key] > 0 {
+			details = append(details, d.label("Confirm the parent dependency and available version.", "確認上游相依元件與可用版本。"))
+		}
+		if len(entry.ResidualUrgentCVEs) > 0 {
+			details = append(details, d.label("Follow up on remaining KEV findings.", "繼續追蹤尚未確認涵蓋的 KEV 弱點。"))
+		}
+		rank := strconv.Itoa(i + 1)
+		if entry.Driver.Priority != ssbom.RemediationReview {
+			rank += "\n" + d.remediationPriorityLabel(entry.Driver.Priority)
+		}
+		name := entry.Name
+		if name == "" {
+			name = d.label("Unnamed component", "未具名元件")
+		}
+		title := entry.title
+		if entry.Version != "" {
+			if suffix, ok := strings.CutPrefix(title, name+" "+entry.Version); ok {
+				title = name + "\n" + strings.TrimSpace(entry.Version+suffix)
+			}
+		}
 		rows = append(rows, reportTableRow{
-			Cells: []string{fmt.Sprintf("%d\n%s", i+1, d.remediationPriorityLabel(entry.Driver.Priority)),
-				entry.title, version, coverage, d.rankingFactors(entry.Driver, bom.ReportSource)},
+			Cells:       []string{rank, title, version, strings.Join(details, "\n"), d.rankingFactors(entry.Driver, bom.ReportSource)},
 			Priority:    entry.Driver.Priority,
 			HasUpgrade:  entry.Upgrade != "",
-			HasFollowUp: entry.Upgrade == "" || entry.Covered < len(component.Vulns),
+			HasFollowUp: entry.Upgrade == "" || entry.Covered < len(component.Vulns) || len(entry.ResidualUrgentCVEs) > 0,
 		})
 	}
 	return rows
@@ -320,104 +328,17 @@ func (d *document) remediationPriorityLabel(priority ssbom.RemediationPriority) 
 	}
 }
 
-func (d *document) remediationKEVList(ids []string, homepage bool) string {
-	const homepageLimit = 4
-	if !homepage || len(ids) <= homepageLimit {
-		return strings.Join(ids, ", ")
-	}
-	return strings.Join(ids[:homepageLimit], ", ") + fmt.Sprintf(
-		d.label(" · %d more in vulnerability details", "，另有 %d 筆見弱點明細"),
-		len(ids)-homepageLimit,
-	)
-}
-
-func (d *document) remediationEntry(rank int, entry remediationGroup, levels map[string]int, source *ssbom.ReportSource, complete bool, components map[string]ssbom.Component) {
-	d.ensureSpace(3 * lineHeight)
-	first := rank == 1
-	field := d.field
-	d.setPriorityColor(entry.Driver.Priority)
-	d.field(fmt.Sprintf("%d. %s", rank, d.remediationPriorityLabel(entry.Driver.Priority)), entry.title)
-	d.setPriorityColor(ssbom.RemediationRoutine)
-	if first || entry.Upgrade == "" || len(entry.KEVCVEs) > 0 {
-		d.remediationTarget(entry, field)
-	}
-	if entry.KEVVersionPending {
-		field(d.label("Fix coverage", "修補涵蓋範圍"), d.pendingRemediationCoverage())
-	}
-	action := d.fixAction(entry, components[entry.Key])
-	if first && entry.Upgrade != "" {
-		action += d.label(", then rescan the updated SBOM.", "，再以新版 SBOM 複掃。")
-	}
-	if levels[entry.Key] > 0 {
-		action += d.label(" Identify the parent dependency and check its upgrade or lockfile.", " 確認上游相依元件，檢查其升級方式或鎖定檔。")
-	}
-	if first && entry.Driver.Priority == ssbom.RemediationUrgent {
-		action = d.label("Confirm actual deployment and exposure. ", "確認實際部署與曝險。") + action
-	}
-	if first || entry.Upgrade == "" || levels[entry.Key] > 0 {
-		field(d.label("Next action", "下一步"), action)
-	}
-	if entry.Package != "" && (first || entry.Package != entry.Name || entry.distinguish) {
-		field(d.label("Package identity", "套件識別"), entry.Ecosystem+" · "+entry.Package)
-	}
-	if first {
-		field(d.label("Why this priority?", "為什麼優先"), d.rankingBasis(entry.Driver, source, false))
-	}
-	if len(entry.KEVCVEs) > 0 {
-		field(d.label("Listed by CISA KEV", "列入 CISA KEV"), d.remediationKEVList(entry.KEVCVEs, false))
-	}
-	d.remediationProgress(entry, complete)
-}
-
-func (d *document) remediationTarget(entry remediationGroup, field func(string, string)) {
-	if entry.Upgrade != "" {
-		field(d.label("Upgrade to test", "建議驗測版本"), entry.Version+" → "+entry.Upgrade)
-		var coveredKEV []string
-		for _, id := range entry.UrgentCVEs {
-			if !slices.Contains(entry.ResidualUrgentCVEs, id) {
-				coveredKEV = append(coveredKEV, id)
-			}
-		}
-		if len(coveredKEV) != 0 {
-			field(d.label("KEV findings expected to be addressed", "預計涵蓋的 KEV 弱點"), d.remediationKEVList(coveredKEV, false))
-		}
-	} else {
-		field(d.label("Upgrade to test", "建議驗測版本"), d.label("No verified version", "無已驗證版本"))
-	}
-	if len(entry.ResidualUrgentCVEs) > 0 {
-		label := d.label("KEV findings still to address", "仍待處理的 KEV 弱點")
-		if entry.Upgrade != "" {
-			label = d.label("KEV findings without confirmed coverage in this version", "此版本未確認涵蓋的 KEV 弱點")
-		}
-		field(label, d.remediationKEVList(entry.ResidualUrgentCVEs, false))
-	}
-}
-
-func (d *document) remediationProgress(entry remediationGroup, complete bool) {
-	d.field(d.label("Cumulative coverage", "累計預計涵蓋"), fmt.Sprintf(d.label("%d findings · %d CVEs across all known affected components", "%d 筆元件弱點紀錄，%d 個 CVE 的已知受影響元件均有方案"), entry.CumulativeCovered, entry.CumulativeFullyCoveredCVEs))
-	if !complete || entry.RemainingUrgent > 0 || len(entry.KEVCVEs) > 0 {
-		d.field(d.label("Components still requiring immediate updates", "仍需立即更新的元件"), d.urgencyCount(entry.RemainingUrgent, complete))
-	}
-}
-
-func (d *document) defaultUpgradeAction() string {
-	return d.label("Test the candidate, then confirm coverage with a new SBOM scan.", "驗測候選版本，再以新版 SBOM 複掃確認。")
-}
-
 func (d *document) fixAction(entry remediationGroup, comp ssbom.Component) string {
-	if entry.Upgrade != "" {
-		return d.label("Test the upgrade to ", "測試升級至 ") + entry.Upgrade
-	}
 	if entry.KEVVersionPending || comp.ConfirmedInstalledVersion() == "" {
 		return d.confirmInstalledVersionAction()
 	}
-	return d.label("Confirm a fix version or mitigations with the supplier.", "向供應者確認修補版本或緩解措施。")
+	return d.label("Request a fix version from the supplier. If unavailable, request mitigations.", "向供應者確認修補版本。若無版本，請提供緩解措施。")
 }
 
 func (d *document) confirmInstalledVersionAction() string {
 	return d.label(
-		"Confirm the installed version and exposure manually before selecting a fix.",
-		"請先人工確認已安裝版本與曝險情形，再選擇修補版本。",
+		"Confirm the installed version and exposure.",
+		"確認已安裝版本與曝險情形。",
 	)
 }
 
@@ -436,57 +357,17 @@ func (d *document) repairVersionPolicy() string {
 
 func (d *document) exploitationMethod() string {
 	return d.label(
-		"NIST CSWP 41, section 3.4, Table 3, Eq. 7 (doi:10.6028/NIST.CSWP.41). EPSS estimates exploitation in the next 30 days. LEV uses historical EPSS to estimate a lower bound for previously observed exploitation (section 4.1). For ranking, the exploitation signal is max(EPSS, LEV, KEV) for each vulnerability. A CISA KEV match contributes 1. A successful check with no match contributes 0. Missing inputs are unknown. “At least” is a lower bound. If it reaches the signal threshold, the known data suffice for that threshold. If it falls below, verify missing inputs before deferring work. The signal ranks vulnerabilities. Actual exposure depends on the deployment. Confirm it with the operations team.",
-		"參考 NIST CSWP 41 第 3.4 節表 3、式 7（doi:10.6028/NIST.CSWP.41）。EPSS 估計未來 30 天遭利用的機率。LEV 依歷史 EPSS 推估過去曾觀察到利用的機率下界（第 4.1 節）。每筆弱點的綜合利用指標取 max(EPSS, LEV, KEV)。CISA KEV 命中取 1，查核成功且未列入取 0，缺項記為未知。「至少」表示已知下限。下限已達利用指標門檻時，即可判定此條件成立。下限低於門檻時，請先查證缺項，再決定是否延後。此指標用於排序，實際曝險請由維運單位依部署情形確認。")
-}
-
-// rankingBasis uses the finding that set this component's priority.
-func (d *document) rankingBasis(driver ssbom.FindingAssessment, source *ssbom.ReportSource, homepage bool) string {
-	v := driver.Finding
-	score := d.label("Unscored", "未評分")
-	if driver.HasCVSS {
-		score = "CVSS " + v.CVSSScore
-		if v.CVSSVersion != "" {
-			score += " (v" + v.CVSSVersion + ")"
-		}
-	}
-	basis := v.ID + " · " + score + " · " + d.rankingSignalForPage(v, driver.Signal, source, homepage)
-	// Keep valid inputs visible even when another source determines the maximum.
-	input := func(name string, value float64, partial bool, cve string) string {
-		percent := probabilityPercent(value)
-		if partial {
-			percent = d.label("at least ", "至少 ") + percent
-		}
-		if cve != "" && (cve != v.ID || len(v.CVEIDs) > 1) {
-			percent += " (" + cve + ")"
-		}
-		return " · " + name + " " + percent
-	}
-	if epss, ok := first.ParseProbability(v.EPSS); ok && showSignalInput(driver.Signal, "EPSS", v.EPSSCVE, v) {
-		basis += input("EPSS", epss, v.EPSSPartial, v.EPSSCVE)
-	}
-	if lev, ok := v.VerifiedLEV(); ok && !source.LEVDisabled() && showSignalInput(driver.Signal, "LEV", v.LEVCVE, v) {
-		basis += input("LEV", lev, v.LEVPartial, v.LEVCVE)
-	}
-	return basis
-}
-
-// A winning input with a different or ambiguous CVE still needs attribution.
-func showSignalInput(signal ssbom.ExploitationSignal, name, cve string, v ssbom.Vuln) bool {
-	return !slices.Contains(signal.Sources, name) || len(v.CVEIDs) > 1 || cve != "" && cve != v.ID
+		"NIST CSWP 41, section 3.4, Table 3, Eq. 7 (doi:10.6028/NIST.CSWP.41). EPSS estimates exploitation in the next 30 days. LEV uses historical EPSS to estimate a lower bound for previously observed exploitation (section 4.1). For ranking, the exploitation signal is max(EPSS, KEV, LEV) for each vulnerability. A CISA KEV match contributes 1. A successful check with no match contributes 0. Missing inputs are unknown. The signal ranks vulnerabilities. Actual exposure depends on the deployment. Confirm it with the operations team.",
+		"參考 NIST CSWP 41 第 3.4 節表 3、式 7（doi:10.6028/NIST.CSWP.41）。EPSS 估計未來 30 天遭利用的機率。LEV 依歷史 EPSS 推估過去曾觀察到利用的機率下界（第 4.1 節）。每筆弱點的綜合利用指標取 max(EPSS, KEV, LEV)。CISA KEV 命中取 1，查核成功且未列入取 0，缺項記為未知。此指標用於排序，實際曝險請由維運單位依部署情形確認。")
 }
 
 func (d *document) rankingSignal(v ssbom.Vuln, signal ssbom.ExploitationSignal, source *ssbom.ReportSource) string {
-	return d.rankingSignalForPage(v, signal, source, false)
-}
-
-func (d *document) rankingSignalForPage(v ssbom.Vuln, signal ssbom.ExploitationSignal, source *ssbom.ReportSource, homepage bool) string {
 	kev, ids := v.KEVEvidence()
 	value := d.exploitationValue(signal)
 	if kev == ssbom.KEVListed {
 		value = d.label("Known exploitation (CISA KEV)", "已知遭利用（CISA KEV）")
 		if len(ids) > 1 || ids[0] != v.ID {
-			value += " · " + d.remediationKEVList(ids, homepage)
+			value += " · " + strings.Join(ids, ", ")
 		}
 		for _, name := range signal.Sources {
 			if name != "KEV" {

@@ -10,14 +10,24 @@ import (
 	ssbom "ex-sbom/internal/service/sbom"
 )
 
-func (d *document) findingDetails(name string, v ssbom.Vuln, a ssbom.ComponentAssessment, i int, highestCVSS bool, source *ssbom.ReportSource, descriptions map[[2]string]string) {
-	d.ensureSpace(3 * lineHeight)
+func (d *document) findingDetails(name, rank string, v ssbom.Vuln, a ssbom.ComponentAssessment, i int, highestCVSS bool, source *ssbom.ReportSource, descriptions map[[2]string]string) {
+	heading := rank + "  ·  " + v.ID
+	d.ensureSpace(float64(len(d.wrap(v.ID, d.width))+3) * lineHeight)
 	d.Ln(2)
-	d.write(name+"  ·  "+v.ID, lineHeight)
-	if i == a.DriverIndex() {
-		d.setPriorityColor(a.Driver.Priority)
-		d.field(d.label("Component priority", "元件處理等級"), d.remediationPriorityLabel(a.Driver.Priority))
-		d.setPriorityColor(ssbom.RemediationRoutine)
+	d.SetFontSize(10.5)
+	d.write(v.ID, lineHeight)
+	d.SetFontSize(9)
+	d.repeatContext = heading
+	if a.Upgrade != "" {
+		coverage := d.label("Coverage not established", "尚未確認涵蓋")
+		if a.CoveredFindings[i] {
+			coverage = d.label("Expected to address this finding", "預計可處理此弱點")
+		} else if a.StillAffectedFindings[i] {
+			coverage = d.label("Advisory still lists this version as affected", "公告顯示此版本仍受影響")
+		}
+		d.field(d.label("Coverage of proposed upgrade", "建議升級的涵蓋情形"), a.Upgrade+" · "+coverage)
+	} else {
+		d.field(d.label("Proposed upgrade", "建議升級版本"), d.label("No verified version", "尚無可確認版本"))
 	}
 	if summary := d.advisoryText(v.Summary); summary != "" {
 		d.write(summary, lineHeight)
@@ -33,15 +43,6 @@ func (d *document) findingDetails(name string, v ssbom.Vuln, a ssbom.ComponentAs
 	kev, _ := v.KEVEvidence()
 	d.write(d.rankingSignal(v, v.ExploitationSignal(kev, source), source), lineHeight)
 	var fixes []string
-	if a.Upgrade != "" {
-		coverage := d.label("Coverage not established", "尚未確認涵蓋")
-		if a.CoveredFindings[i] {
-			coverage = d.label("Expected to address this finding", "預計可處理此弱點")
-		} else if a.StillAffectedFindings[i] {
-			coverage = d.label("Advisory still lists this version as affected", "公告顯示此版本仍受影響")
-		}
-		fixes = append(fixes, d.label("Coverage of proposed upgrade", "建議升級的涵蓋情形")+"  |  "+a.Upgrade+" · "+coverage)
-	}
 	if v.SuggestFixVersion != "" {
 		fixes = append(fixes, d.label("Advisory candidates for this finding", "此弱點的公告修補候選")+"  |  "+v.SuggestFixVersion)
 	}
@@ -61,6 +62,7 @@ func (d *document) findingDetails(name string, v ssbom.Vuln, a ssbom.ComponentAs
 		d.writeAdvisoryLink(link)
 	}
 	if strings.TrimSpace(v.Details) != "" {
+		d.SetTextColor(73, 92, 104)
 		key := [2]string{v.ID, v.Details}
 		if first, seen := descriptions[key]; seen && v.ID != "" {
 			d.write(d.label("See description under ", "說明同前，見 ")+first+" · "+v.ID, lineHeight)
@@ -69,6 +71,7 @@ func (d *document) findingDetails(name string, v ssbom.Vuln, a ssbom.ComponentAs
 			d.write(excerpt, lineHeight)
 			descriptions[key] = name
 		}
+		d.SetTextColor(24, 37, 42)
 	}
 }
 

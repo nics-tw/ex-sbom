@@ -64,7 +64,7 @@ func TestRankingRowSeparatesComponentAndDriverCVSS(t *testing.T) {
 	threshold := ssbom.RemediationThreshold
 	for _, lang := range []string{TraditionalChinese, English} {
 		doc := document{language: lang}
-		rows := doc.remediationRows(doc.remediationGroups(bom.RemediationAssessments(&threshold), bom, nil), bom)
+		rows := doc.remediationRows(doc.remediationGroups(bom.RemediationAssessments(&threshold), bom, nil), bom, nil)
 		require.Len(t, rows, 1)
 		cells := rows[0].Cells
 		require.Equal(t, "—", cells[2])
@@ -99,7 +99,7 @@ func TestRankingSummaryKeepsAliasesInDetails(t *testing.T) {
 			first, details, found := strings.Cut(string(text), "\f")
 			require.True(t, found)
 			d := document{language: lang}
-			require.Contains(t, details, d.label("Next action", "下一步"))
+			require.Contains(t, details, d.label("Expected fixes and next", "預計修補與下一步"))
 			for _, id := range ids {
 				require.NotContains(t, first, id)
 				require.Contains(t, details, id)
@@ -108,17 +108,15 @@ func TestRankingSummaryKeepsAliasesInDetails(t *testing.T) {
 	}
 }
 
-func TestRankingBasisIncludesInputsBelowKEVMaximum(t *testing.T) {
+func TestFindingDetailsKeepInputsBelowKEVMaximum(t *testing.T) {
 	const id = "CVE-2025-0001"
 	v := ssbom.Vuln{ID: id, CVEIDs: []string{id}, KEV: ssbom.KEVListed, KEVCVEs: []string{id}, EPSS: "0.12", LEV: "0.38", LEVMethod: first.LEVMethod, LEVPartial: true}
-	driver := ssbom.FindingAssessment{Finding: v, Signal: v.ExploitationSignal(ssbom.KEVListed, nil)}
 	for _, lang := range []string{English, TraditionalChinese} {
 		d := &document{language: lang}
-		for _, homepage := range []bool{true, false} {
-			basis := d.rankingBasis(driver, nil, homepage)
-			require.Contains(t, basis, d.label("Known exploitation (CISA KEV)", "已知遭利用（CISA KEV）"))
-			require.Contains(t, basis, "EPSS 12%")
-			require.Contains(t, basis, d.label("LEV at least 38%", "LEV 至少 38%"))
-		}
+		signal := d.rankingSignal(v, v.ExploitationSignal(v.KEV, nil), nil)
+		require.Contains(t, signal, d.label("Known exploitation (CISA KEV)", "已知遭利用（CISA KEV）"))
+		scores := d.findingScores(v, nil)
+		require.Contains(t, scores, "EPSS 12%")
+		require.Contains(t, scores, d.label("LEV  |  at least 38%", "LEV  |  至少 38%"))
 	}
 }

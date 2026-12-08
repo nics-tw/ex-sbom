@@ -39,15 +39,14 @@ func TestPDFRemediationUsesAssessedInstalledVersion(t *testing.T) {
 			home, continuation, found := strings.Cut(string(raw), "\f")
 			require.True(t, found)
 			require.NotContains(t, home, "fixture 2.0.0")
-			require.Contains(t, continuation, "2.0.0 → 2.0.1")
 			doc := &document{language: lang}
-			_, details, found := strings.Cut(continuation, doc.label("Remediation details", "修補交辦明細"))
+			table, details, found := strings.Cut(continuation, doc.label("Report information", "報告資訊"))
 			require.True(t, found)
-			firstTask, _, _ := strings.Cut(details, "\n2. ")
-			require.Contains(t, firstTask, doc.label("Next action | Test the upgrade to 2.0.1", "下一步 | 測試升級至 2.0.1"))
-			ranking := strings.Join(strings.Fields(continuation), " ")
-			require.Contains(t, ranking, "1 fixture 2.0.0 2.0.1")
-			require.Contains(t, ranking, "2 legacy 1.5")
+			require.Regexp(t, `(?m)^1 +fixture +2[.]0[.]1 .*[\r\n]+[^\n]*2[.]0[.]0`, table)
+			require.Regexp(t, `(?m)^2 +legacy .*[\r\n]+[^\n]*1[.]5`, table)
+			require.Contains(t, details, "fixture 2.0.0")
+			require.Contains(t, details, doc.label("Coverage of proposed upgrade | 2.0.1", "建議升級的涵蓋情形 | 2.0.1"))
+			require.NotContains(t, continuation, doc.label("Remediation details", "修補交辦明細"))
 		})
 	}
 }

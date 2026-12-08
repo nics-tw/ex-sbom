@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestRankingBasisAttributesEachProbabilityToItsCVE(t *testing.T) {
+func TestFindingScoresAttributeEachProbabilityToItsCVE(t *testing.T) {
 	const listed, forecast, historical = "CVE-2025-1001", "CVE-2025-1002", "CVE-2025-1003"
 	v := ssbom.Vuln{
 		ID: listed, CVEIDs: []string{listed, forecast, historical},
@@ -25,14 +25,11 @@ func TestRankingBasisAttributesEachProbabilityToItsCVE(t *testing.T) {
 		if kev == ssbom.KEVUnlisted {
 			v.KEVCVEs = nil
 		}
-		driver := ssbom.FindingAssessment{Finding: v, Signal: v.ExploitationSignal(kev, nil)}
 		for _, lang := range []string{English, TraditionalChinese} {
 			d := &document{language: lang}
-			for _, homepage := range []bool{true, false} {
-				got := d.rankingBasis(driver, nil, homepage)
-				require.Contains(t, got, "EPSS 42% ("+forecast+")")
-				require.Contains(t, got, d.label("LEV at least 12%", "LEV 至少 12%")+" ("+historical+")")
-			}
+			got := d.findingScores(v, nil)
+			require.Contains(t, got, "EPSS 42% ("+forecast+")")
+			require.Contains(t, got, d.label("LEV  |  at least 12%", "LEV  |  至少 12%")+" ("+historical+")")
 		}
 	}
 }
