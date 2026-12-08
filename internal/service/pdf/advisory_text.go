@@ -5,6 +5,7 @@ package pdf
 import (
 	"regexp"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -55,11 +56,23 @@ func (d *document) advisoryText(markdown string) string {
 	if utf8.RuneCountInString(s) <= maxAdvisoryRunes {
 		return s
 	}
-	excerpt := string([]rune(s)[:maxAdvisoryRunes])
-	if at := strings.LastIndexAny(excerpt, ".?!。？！\n"); at >= 0 {
-		_, size := utf8.DecodeRuneInString(excerpt[at:])
-		excerpt = excerpt[:at+size]
+	runes := []rune(s)
+	end := maxAdvisoryRunes
+	for i := end - 1; i >= 0; i-- {
+		switch runes[i] {
+		case '。', '？', '！', '\n':
+			end = i + 1
+		case '.', '?', '!':
+			if !unicode.IsSpace(runes[i+1]) {
+				continue
+			}
+			end = i + 1
+		default:
+			continue
+		}
+		break
 	}
+	excerpt := string(runes[:end])
 	return strings.TrimSpace(excerpt) + d.label("… (See the original advisory for full details.)", "…（完整內容請見原始公告）")
 }
 

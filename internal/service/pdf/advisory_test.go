@@ -29,6 +29,14 @@ func TestAdvisoryPlainText(t *testing.T) {
 	} {
 		require.Equal(t, c.want, d.advisoryText(c.in))
 	}
+	for _, prefix := range []string{"Versions before 1.2.3 ", "See config.option ", "See https://example.org/advisory "} {
+		source := prefix + strings.Repeat("a", maxAdvisoryRunes)
+		require.Equal(t, source[:maxAdvisoryRunes]+"…（完整內容請見原始公告）", d.advisoryText(source))
+	}
+	sentence := "Update to 1.2.3."
+	require.Equal(t, sentence+"…（完整內容請見原始公告）",
+		d.advisoryText(sentence+" "+strings.Repeat("a", maxAdvisoryRunes)))
+
 	long := strings.Repeat("甲", 580) + "。" + strings.Repeat("乙", 80)
 	require.Equal(t, strings.Repeat("甲", 580)+"。…（完整內容請見原始公告）", d.advisoryText(long))
 	require.Equal(t, maxAdvisoryRunes+utf8.RuneCountInString("…（完整內容請見原始公告）"), utf8.RuneCountInString(d.advisoryText(strings.Repeat("甲", 800))))
