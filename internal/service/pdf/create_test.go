@@ -178,9 +178,11 @@ func TestPDFRemediationOrderListsEveryScoredComponent(t *testing.T) {
 			table, _, found := strings.Cut(remaining, doc.label("Remediation priorities (continued)", "修補處理順序（續）"))
 			require.True(t, found)
 			table = strings.Join(strings.Fields(table), " ")
-			require.Contains(t, table, doc.label("Max CVSS", "最高 CVSS"))
+			require.Contains(t, table, doc.label("Ranking factors", "排序依據"))
 			require.NotContains(t, table, "rank-clean")
-			order := []string{"1 rank-first 2.0 10", "2 rank-second 2.0 9.8", "3 rank-missing 2.0 7.5", "4 rank-zero 2.0 0"}
+			order := []string{"1 rank-first 2.0", "2 rank-second 2.0", "3 rank-missing 2.0", "4 rank-zero 2.0"}
+			require.Contains(t, table, doc.label("CVSS: 0 (None)", "CVSS：0（無）"))
+			require.Contains(t, string(raw), doc.label("Component maximum: CVSS 10", "元件最高 CVSS 10"))
 			last := -1
 			for _, row := range order {
 				position := strings.Index(table, row)
@@ -292,7 +294,7 @@ func TestGenerateSearchableMultilingualPDF(t *testing.T) {
 				previous := -1
 				for _, label := range []string{
 					doc.label("Remediation summary", "修補摘要"),
-					doc.label("Priority action", "優先交辦項目"),
+					doc.label("First remediation task", "第一項修補工作"),
 					doc.label("Upgrade to test", "建議驗測版本"),
 					doc.label("Next action", "下一步"),
 					doc.label("Known exploitation (CISA KEV)", "已知遭利用（CISA KEV）"),

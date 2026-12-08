@@ -19,7 +19,7 @@ const (
 )
 
 const (
-	RemediationPolicyVersion = "4"
+	RemediationPolicyVersion = "5"
 	RemediationThreshold     = 0.10
 )
 
@@ -45,6 +45,7 @@ type ComponentAssessment struct {
 	UrgentCVEs                 []string
 	Upgrade                    string
 	CoveredFindings            []bool
+	StillAffectedFindings      []bool
 	Covered                    int
 	coveredPriority            int
 	Package                    string
@@ -55,6 +56,11 @@ type ComponentAssessment struct {
 	RemainingUrgent            int
 	ResidualUrgentCVEs         []string
 	resolvedUrgent             bool
+}
+
+// DriverIndex locates the selected ranking finding in the original component.
+func (a ComponentAssessment) DriverIndex() int {
+	return a.Driver.index
 }
 
 // RemediationAssessments ranks each stored component/version by its highest
@@ -110,6 +116,15 @@ func (bom FormattedSBOM) RemediationAssessments(threshold *float64) []ComponentA
 		}
 		entry.Covered = len(covered)
 		entry.CoveredFindings = make([]bool, len(findings))
+		entry.StillAffectedFindings = make([]bool, len(findings))
+		if len(covered) > 0 {
+			identity := covered[0].Finding.RepairEvidence
+			for _, item := range findings {
+				if e := item.Finding.RepairEvidence; e.matches(identity) {
+					entry.StillAffectedFindings[item.index] = e.affects(upgrade)
+				}
+			}
+		}
 		for _, item := range covered {
 			entry.CoveredFindings[item.index] = true
 			entry.coveredCVEs = append(entry.coveredCVEs, item.Finding.CVEIDs...)

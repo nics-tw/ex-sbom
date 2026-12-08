@@ -67,11 +67,11 @@ func TestRankingRowSeparatesComponentAndDriverCVSS(t *testing.T) {
 		rows := doc.remediationRows(doc.remediationGroups(bom.RemediationAssessments(&threshold), bom, nil), bom)
 		require.Len(t, rows, 1)
 		cells := rows[0].Cells
-		require.Equal(t, "9.8\nGHSA-severe", cells[2])
-		require.Contains(t, cells[3], "GHSA-driver · CVSS 7.5 (v3.1)")
-		require.Contains(t, cells[3], cve)
-		require.Contains(t, cells[5], doc.label("Confirm the installed version", "確認已安裝版本"))
-		require.NotContains(t, cells[3], "9.8")
+		require.Equal(t, "—", cells[2])
+		require.Contains(t, cells[3], doc.label("Confirm the installed version", "確認已安裝版本"))
+		require.Contains(t, cells[4], doc.label("CVSS: 7.5 (High)", "CVSS：7.5（高）"))
+		require.Contains(t, cells[4], doc.label("Known exploitation (CISA KEV)", "已知遭利用（CISA KEV）"))
+		require.NotContains(t, cells[4], "9.8")
 	}
 }
 

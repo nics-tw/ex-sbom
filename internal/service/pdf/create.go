@@ -454,7 +454,8 @@ func (d *document) reportTable(title, note string, widths []float64, labels []st
 			if d.GetY()+lineHeight > d.bottom {
 				nextPage()
 				if urgentColumn >= 0 && n > 0 {
-					d.write(d.label("Order", "順位")+" "+row.Cells[0]+d.label(" (continued)", "（續）"), lineHeight)
+					rank, _, _ := strings.Cut(row.Cells[0], "\n")
+					d.write(d.label("Order", "順位")+" "+rank+d.label(" (continued)", "（續）"), lineHeight)
 				}
 			}
 			d.drawTableLine(lines, widths, n, urgentColumn, row.Urgent)
@@ -508,7 +509,14 @@ func (d *document) vulnerabilityDetails(components []reportComponent, groups []r
 		byKey[c.key] = c
 	}
 	title := d.label("Vulnerability details", "弱點明細")
-	d.sectionWithContent(title, 3+3*lineHeight)
+	note := d.label(
+		"CVSS uses the highest valid advisory score, then matching-package vectors or the scanner’s alias-group score when needed. A CVSS version is shown when a vector matches.",
+		"CVSS 採公告中有效的最高分。若公告未提供，依序採用相符套件的向量或掃描器的別名群組分數。有相符向量時才標示 CVSS 版本。",
+	)
+	d.sectionWithContent(title, float64(len(d.wrap(note, d.width))+3)*lineHeight+3)
+	if len(groups) > 0 {
+		d.write(note, lineHeight)
+	}
 	d.repeatHeading = title
 	defer func() { d.repeatHeading = "" }()
 	var count int
@@ -518,12 +526,18 @@ func (d *document) vulnerabilityDetails(components []reportComponent, groups []r
 		assessment := group.ComponentAssessment
 		isGo := ssbom.IsGoComponent(source, component.key, component.sbom)
 		name := fmt.Sprintf(d.label("Order %d · %s", "順位 %d · %s"), rank+1, group.title)
+		maxScore, maxIndex := -1.0, -1
+		for i, finding := range component.sbom.Vulns {
+			if score, err := strconv.ParseFloat(finding.CVSSScore, 64); err == nil && score > maxScore && score >= 0 && score <= 10 {
+				maxScore, maxIndex = score, i
+			}
+		}
 		for i, vulnerability := range component.sbom.Vulns {
 			if isGo {
 				vulnerability = vulnerability.GoAdvisoryDisplay()
 			}
 			count++
-			d.findingDetails(name, vulnerability, assessment, i, source, descriptions)
+			d.findingDetails(name, vulnerability, assessment, i, i == maxIndex, source, descriptions)
 		}
 	}
 	if count == 0 {

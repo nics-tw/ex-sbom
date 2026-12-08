@@ -29,7 +29,8 @@ func TestPDFRemediationGroupsKeepEvidenceAndCumulativeCounts(t *testing.T) {
 		require.Equal(t, 2, groups[0].CumulativeCovered)
 		require.Equal(t, 1, groups[0].CumulativeFullyCoveredCVEs)
 		cells := d.remediationRows(groups, bom)[0].Cells
-		require.Contains(t, cells[5], d.label("Test the upgrade to ", "測試升級至 ")+"4.18.0")
+		require.Equal(t, "4.18.0", cells[2])
+		require.Equal(t, d.label("All 2 findings", "全部 2 筆"), cells[3])
 	}
 	// With identical IDs but different observations neither instance may hide the other.
 	different := c
@@ -58,6 +59,7 @@ func TestRankingBasisLabelsMaximumAndSkipsOnlyRedundantInputs(t *testing.T) {
 	v := ssbom.Vuln{ID: id, CVEIDs: []string{id}, CVSSScore: "7.2", CVSSVersion: "3.1", EPSS: "0.206", EPSSCVE: id, LEV: "0.0137", LEVCVE: id, LEVMethod: first.RecentLEVMethod, LEVPartial: true, KEV: ssbom.KEVUnlisted}
 	driver := ssbom.FindingAssessment{Finding: v, HasCVSS: true, Signal: v.ExploitationSignal(v.KEV, nil)}
 	d := document{language: TraditionalChinese}
+	require.Equal(t, "EPSS：20.6%\nCVSS：7.2（高）\nLEV：至少 1.37%", d.rankingFactors(driver, nil))
 	require.Equal(t, id+" · CVSS 7.2 (v3.1) · 綜合利用指標 至少 20.6%（取自 EPSS） · KEV 未列入 · LEV 至少 1.37%", d.rankingBasis(driver, nil, false))
 }
 
@@ -71,9 +73,9 @@ func TestRankingRowsKeepVersionActionAtEveryPriority(t *testing.T) {
 			entry := remediationGroup{ComponentAssessment: ssbom.ComponentAssessment{Key: key, Upgrade: "1.2.1",
 				Driver: ssbom.FindingAssessment{Priority: priority}}}
 			row := d.remediationRows([]remediationGroup{entry}, bom)[0].Cells
-			require.Contains(t, row[4], d.remediationPriorityLabel(priority))
-			require.Contains(t, row[3], d.label("Insufficient data", "資料不足"))
-			require.Equal(t, d.label("Test the upgrade to ", "測試升級至 ")+"1.2.1", row[5])
+			require.Contains(t, row[0], d.remediationPriorityLabel(priority))
+			require.Contains(t, row[4], d.label("EPSS: Unavailable", "EPSS：未取得"))
+			require.Equal(t, "1.2.1", row[2])
 		}
 		withoutTarget := remediationGroup{ComponentAssessment: ssbom.ComponentAssessment{Key: key}}
 		require.Contains(t, d.fixAction(withoutTarget, component), d.label("with the supplier", "向供應者確認"))

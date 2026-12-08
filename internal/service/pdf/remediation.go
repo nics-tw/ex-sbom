@@ -135,7 +135,7 @@ func (d *document) remediationSummary(groups []remediationGroup, entries []ssbom
 		d.Link(d.GetX(), d.GetY(), d.GetStringWidth(line.display), lineHeight, link)
 		d.textCell(d.width, lineHeight, line, 1)
 	}
-	d.section(d.label("Priority action", "優先交辦項目"))
+	d.section(d.label("First remediation task", "第一項修補工作"))
 	d.remediationEntry(1, groups[0], levels, source, evidenceComplete, components)
 	return link
 }
@@ -207,8 +207,8 @@ func (d *document) remediationContinuation(groups []remediationGroup, bom ssbom.
 	d.AddPage()
 	d.SetLink(link, d.GetY(), d.PageNo())
 	d.reportTable(d.label("Remediation order", "修補順序表"),
-		d.remediationOrderNote(), []float64{10, d.width - 140, 32, 47, 24, 27},
-		d.remediationHeaders(), d.remediationRows(groups, bom), 4)
+		d.remediationOrderNote(), []float64{28, d.width - 126, 25, 37, 36},
+		d.remediationHeaders(), d.remediationRows(groups, bom), 0)
 	if len(groups) > 1 {
 		d.sectionWithContent(d.label("Remediation priorities (continued)", "修補處理順序（續）"), 5*lineHeight)
 		d.write(d.defaultUpgradeAction(), lineHeight)
@@ -220,49 +220,79 @@ func (d *document) remediationContinuation(groups []remediationGroup, bom ssbom.
 
 func (d *document) remediationOrderNote() string {
 	return d.label(
-		"Max CVSS is the highest severity score for the component. The exploitation signal comes from the finding that determines its remediation order. Each finding uses the highest valid CVSS 2.0, 3.0, 3.1, or 4.0 score from its advisory. If the advisory has no usable score, check matching-package vectors, then use the scanner’s alias-group score if needed. Show the CVSS version when a vector matches the score.",
-		"最高 CVSS 為該元件各筆弱點的最高分數。綜合利用指標取自決定順位的弱點。每筆弱點先從公告的 CVSS 2.0、3.0、3.1 與 4.0 向量中取有效最高分。公告缺少有效分數時，查找相符套件的向量，其次採用掃描器的別名群組分數。能對應到相符向量時才標示 CVSS 版本。",
+		"Each row shows the finding that determined its order. Severity uses CVSS. Ranking uses the higher of EPSS and LEV and accounts for CISA KEV. Test the recommended version, then rescan with an updated SBOM.",
+		"各列顯示決定順位的弱點。嚴重度採 CVSS，利用指標取 EPSS 與 LEV 的較高值，另參考 CISA KEV 收錄狀態。請先測試建議版本，更新後以新版 SBOM 複掃。",
 	)
 }
 
 func (d *document) remediationHeaders() []string {
 	return []string{
-		d.label("Order", "順位"), d.label("Component and version", "元件與版本"), d.label("Max CVSS", "最高 CVSS"),
-		d.label("Reason for order", "順位依據"), d.label("Priority", "處理等級"), d.label("Next action", "本次交辦"),
+		d.label("Order and priority", "順位與等級"), d.label("Component and current version", "元件與目前版本"),
+		d.label("Target version", "建議升級版本"), d.label("Expected fixes", "預計修補"),
+		d.label("Ranking factors", "排序依據"),
 	}
 }
 
 func (d *document) remediationRows(entries []remediationGroup, bom ssbom.FormattedSBOM) []reportTableRow {
 	rows := make([]reportTableRow, 0, len(entries))
 	for i, entry := range entries {
-		cvss := d.label("Unscored", "未評分")
-		highest := -1.0
-		for _, finding := range bom.ComponentInfo[entry.Key].Vulns {
-			score, err := strconv.ParseFloat(finding.CVSSScore, 64)
-			if err == nil && score > highest && score >= 0 && score <= 10 {
-				highest, cvss = score, finding.CVSSScore
-				if finding.ID != entry.Driver.Finding.ID {
-					cvss += "\n" + finding.ID
-				}
-			}
-		}
 		component := bom.ComponentInfo[entry.Key]
-		action := d.fixAction(entry, component)
-		priority := d.remediationPriorityLabel(entry.Driver.Priority)
-		if entry.Upgrade != "" {
-			priority += fmt.Sprintf(d.label("\nCoverage %d/%d", "\n預計涵蓋 %d/%d 筆"), entry.Covered, len(component.Vulns))
+		version, coverage := entry.Upgrade, ""
+		instances := max(len(entry.keys), 1)
+		if version == "" {
+			version = "—"
+			coverage = d.fixAction(entry, component)
+		} else if entry.Covered == len(component.Vulns) {
+			count := entry.Covered * instances
+			coverage = fmt.Sprintf(d.label("All %d findings", "全部 %d 筆"), count)
+			if count == 1 {
+				coverage = d.label("1 of 1 finding", "全部 1 筆")
+			}
+		} else {
+			coverage = fmt.Sprintf(d.label("%d expected fixes\n%d to follow up", "可確認修補 %d 筆\n另有 %d 筆需追蹤"),
+				entry.Covered*instances, (len(component.Vulns)-entry.Covered)*instances)
 		}
-		if n := len(entry.ResidualUrgentCVEs); n > 0 {
-			priority += fmt.Sprintf(d.label("\n%d KEV CVE(s) still pending", "\n另有 %d 筆 KEV 弱點待處理"), n)
-		}
-
 		rows = append(rows, reportTableRow{
-			Cells: []string{strconv.Itoa(i + 1), entry.title, cvss,
-				d.rankingBasis(entry.Driver, bom.ReportSource, false), priority, action},
+			Cells: []string{fmt.Sprintf("%d\n%s", i+1, d.remediationPriorityLabel(entry.Driver.Priority)),
+				entry.title, version, coverage, d.rankingFactors(entry.Driver, bom.ReportSource)},
 			Urgent: entry.Driver.Priority == ssbom.RemediationUrgent,
 		})
 	}
 	return rows
+}
+
+func (d *document) rankingFactors(driver ssbom.FindingAssessment, source *ssbom.ReportSource) string {
+	v := driver.Finding
+	unknown := d.label("Unavailable", "未取得")
+	probability := func(value float64, partial bool) string {
+		pct := probabilityPercent(value)
+		if partial {
+			return d.label("at least ", "至少 ") + pct
+		}
+		return pct
+	}
+	epss, cvss, lev := unknown, unknown, unknown
+	if p, ok := first.ParseProbability(v.EPSS); ok {
+		epss = probability(p, v.EPSSPartial)
+	}
+	if level := severity(v.CVSSScore); level > 0 {
+		bands := []string{"", d.label("None", "無"), d.label("Low", "低"), d.label("Medium", "中"), d.label("High", "高"), d.label("Critical", "極高")}
+		cvss = d.label(v.CVSSScore+" ("+bands[level]+")", v.CVSSScore+"（"+bands[level]+"）")
+	}
+	if source.LEVDisabled() {
+		lev = d.label("Disabled", "未啟用")
+	} else if p, ok := v.VerifiedLEV(); ok {
+		lev = probability(p, v.LEVPartial)
+	}
+	var lines []string
+	switch status, _ := v.KEVEvidence(); status {
+	case ssbom.KEVListed:
+		lines = append(lines, d.label("Known exploitation (CISA KEV)", "已知遭利用（CISA KEV）"))
+	case ssbom.KEVUnknown:
+		lines = append(lines, d.label("KEV data incomplete", "KEV 資料不完整"))
+	}
+	sep := d.label(": ", "：")
+	return strings.Join(append(lines, "EPSS"+sep+epss, "CVSS"+sep+cvss, "LEV"+sep+lev), "\n")
 }
 
 func (d *document) remediationPriorityLabel(priority ssbom.RemediationPriority) string {
@@ -270,7 +300,7 @@ func (d *document) remediationPriorityLabel(priority ssbom.RemediationPriority) 
 	case ssbom.RemediationUrgent:
 		return d.label("Update immediately", "立即更新")
 	case ssbom.RemediationElevated:
-		return d.label("Prioritize remediation", "優先處理")
+		return d.label("Prioritize remediation", "優先安排修補")
 	case ssbom.RemediationAttention:
 		return d.label("Schedule remediation", "排程處理")
 	case ssbom.RemediationRoutine:
@@ -453,14 +483,14 @@ func (d *document) confirmInstalledVersionAction() string {
 func (d *document) remediationPolicy() string {
 	return fmt.Sprintf(d.label(
 		"ex-sbom policy v%s. Update immediately for a matching CISA KEV entry with an identified installed version. Prioritize remediation for a KEV match with no installed version, or when a finding meets both thresholds (CVSS ≥ %.1f and exploitation signal ≥ %.0f%%). Schedule remediation when either threshold is met. Include findings with known CVSS and a complete signal below the thresholds in routine maintenance. Other findings require more information and rank above routine maintenance, with higher CVSS first. When LEV was disabled at scan time, complete EPSS and KEV are sufficient.",
-		"ex-sbom 排序規則 v%s。弱點列入 CISA KEV 且已識別安裝版本時，列為「立即更新」。KEV 命中但安裝版本不明，或同一弱點同時達到兩項門檻（CVSS ≥ %.1f 且綜合利用指標 ≥ %.0f%%），列為「優先處理」。僅達一項門檻時，列為「排程處理」。CVSS 已知、利用指標資料完整且兩項均低於門檻，列為「納入例行維護」。其餘列為「補齊資料」，排在納入例行維護之前，並優先處理 CVSS 較高者。若掃描時未啟用 LEV，EPSS 與 KEV 資料齊全即視為完整。"),
+		"ex-sbom 排序規則 v%s。弱點列入 CISA KEV 且已識別安裝版本時，列為「立即更新」。KEV 命中但安裝版本不明，或同一弱點同時達到兩項門檻（CVSS ≥ %.1f 且綜合利用指標 ≥ %.0f%%），列為「優先安排修補」。僅達一項門檻時，列為「排程處理」。CVSS 已知、利用指標資料完整且兩項均低於門檻，列為「納入例行維護」。其餘列為「補齊資料」，排在納入例行維護之前，並優先處理 CVSS 較高者。若掃描時未啟用 LEV，EPSS 與 KEV 資料齊全即視為完整。"),
 		ssbom.RemediationPolicyVersion, ssbom.CVSSThreshold, ssbom.RemediationThreshold*100)
 }
 
 func (d *document) repairVersionPolicy() string {
 	return fmt.Sprintf(d.label(
-		"For npm, Go and crates.io, choose the lowest known stable, compatible fix for the targets. With any CVSS ≥ %.1f, target high-scoring and unscored findings; otherwise target all findings. Stay within the major version (minor for 0.x). Test and rescan.",
-		"npm、Go 與 crates.io 採用能涵蓋目標弱點的最低已知穩定相容版本。有 CVSS ≥ %.1f 時，涵蓋高分與未評分弱點；無高分時，涵蓋所有弱點。維持相同主版，0.x 維持相同次版。更新後請驗測並複掃。"), ssbom.CVSSThreshold)
+		"For npm, Go and crates.io, choose the lowest known stable, compatible fix for the targets. Try all known findings first. If no version can be verified to cover all findings and any CVSS is ≥ %.1f, target high-scoring and unscored findings. Stay within the major version (minor for 0.x). Test and rescan.",
+		"npm、Go 與 crates.io 採用能涵蓋目標弱點的最低已知穩定相容版本。優先找能涵蓋全部已知弱點的版本。無法確認全數涵蓋時，若有 CVSS ≥ %.1f 的弱點，改以高分與未評分弱點為目標。維持相同主版，0.x 維持相同次版。更新後請驗測並複掃。"), ssbom.CVSSThreshold)
 }
 
 func (d *document) exploitationMethod() string {

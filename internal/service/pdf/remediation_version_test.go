@@ -41,8 +41,8 @@ func TestPDFRemediationUsesAssessedInstalledVersion(t *testing.T) {
 			require.Contains(t, home, "fixture 2.0.0")
 			require.Contains(t, home, "2.0.0 → 2.0.1")
 			ranking := strings.Join(strings.Fields(continuation), " ")
-			require.Contains(t, ranking, "1 fixture 2.0.0 8.0")
-			require.Contains(t, ranking, "2 legacy 1.5 2.0")
+			require.Contains(t, ranking, "1 fixture 2.0.0 2.0.1")
+			require.Contains(t, ranking, "2 legacy 1.5")
 		})
 	}
 }

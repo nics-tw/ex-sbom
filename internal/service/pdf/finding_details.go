@@ -10,14 +10,21 @@ import (
 	ssbom "ex-sbom/internal/service/sbom"
 )
 
-func (d *document) findingDetails(name string, v ssbom.Vuln, a ssbom.ComponentAssessment, i int, source *ssbom.ReportSource, descriptions map[[2]string]string) {
+func (d *document) findingDetails(name string, v ssbom.Vuln, a ssbom.ComponentAssessment, i int, highestCVSS bool, source *ssbom.ReportSource, descriptions map[[2]string]string) {
 	d.ensureSpace(3 * lineHeight)
 	d.Ln(2)
 	d.write(name+"  ·  "+v.ID, lineHeight)
 	if summary := d.advisoryText(v.Summary); summary != "" {
 		d.write(summary, lineHeight)
 	}
-	d.write(d.findingScores(v, source), lineHeight)
+	scores := d.findingScores(v, source)
+	if highestCVSS {
+		scores = d.label("Component maximum: ", "元件最高 ") + scores
+	}
+	if i == a.DriverIndex() {
+		d.write(d.label("Finding used for ranking", "此弱點用於排序"), lineHeight)
+	}
+	d.write(scores, lineHeight)
 	kev, _ := v.KEVEvidence()
 	d.write(d.rankingSignal(v, v.ExploitationSignal(kev, source), source), lineHeight)
 	var fixes []string
@@ -25,6 +32,8 @@ func (d *document) findingDetails(name string, v ssbom.Vuln, a ssbom.ComponentAs
 		coverage := d.label("Coverage not established", "尚未確認涵蓋")
 		if a.CoveredFindings[i] {
 			coverage = d.label("Expected to address this finding", "預計可處理此弱點")
+		} else if a.StillAffectedFindings[i] {
+			coverage = d.label("Advisory still lists this version as affected", "公告顯示此版本仍受影響")
 		}
 		fixes = append(fixes, d.label("Coverage of proposed upgrade", "建議升級的涵蓋情形")+"  |  "+a.Upgrade+" · "+coverage)
 	}

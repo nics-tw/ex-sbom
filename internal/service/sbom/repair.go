@@ -141,6 +141,10 @@ func repairIntervals(events []*osvschema.Event) ([]RepairInterval, bool) {
 	return intervals, len(intervals) > 0
 }
 
+func (e *RepairEvidence) matches(identity *RepairEvidence) bool {
+	return e != nil && e.Ecosystem == identity.Ecosystem && e.Package == identity.Package && e.Installed == identity.Installed
+}
+
 func (e RepairEvidence) affects(value string) bool {
 	version := repairVersion(value)
 	for _, explicitlyAffected := range e.Versions {
@@ -167,6 +171,9 @@ func verifiedRepair(displayedVersion string, findings []FindingAssessment) (stri
 	if len(findings) == 0 || strings.TrimSpace(displayedVersion) == "" {
 		return "", nil
 	}
+	if version, covered := lowestRepairCovering(displayedVersion, findings, findings); version != "" {
+		return version, covered
+	}
 	var targets []FindingAssessment
 	hasHighSeverity := false
 	for _, item := range findings {
@@ -175,9 +182,13 @@ func verifiedRepair(displayedVersion string, findings []FindingAssessment) (stri
 			hasHighSeverity = hasHighSeverity || item.HasCVSS
 		}
 	}
-	if !hasHighSeverity {
-		targets = findings
+	if !hasHighSeverity || len(targets) == len(findings) {
+		return "", nil
 	}
+	return lowestRepairCovering(displayedVersion, targets, findings)
+}
+
+func lowestRepairCovering(displayedVersion string, targets, findings []FindingAssessment) (string, []FindingAssessment) {
 	var candidates []string
 	identity := targets[0].Finding.RepairEvidence
 	if identity == nil || repairVersion(identity.Installed) != repairVersion(displayedVersion) {
@@ -185,7 +196,7 @@ func verifiedRepair(displayedVersion string, findings []FindingAssessment) (stri
 	}
 	for _, item := range targets {
 		e := item.Finding.RepairEvidence
-		if e == nil || e.Ecosystem != identity.Ecosystem || e.Package != identity.Package || e.Installed != identity.Installed {
+		if !e.matches(identity) {
 			return "", nil
 		}
 		for _, r := range e.Ranges {
@@ -209,8 +220,7 @@ func verifiedRepair(displayedVersion string, findings []FindingAssessment) (stri
 		var covered []FindingAssessment
 		for _, item := range findings {
 			e := item.Finding.RepairEvidence
-			if e != nil && e.Ecosystem == identity.Ecosystem && e.Package == identity.Package &&
-				e.Installed == identity.Installed && !e.affects(candidate) {
+			if e.matches(identity) && !e.affects(candidate) {
 				covered = append(covered, item)
 			}
 		}

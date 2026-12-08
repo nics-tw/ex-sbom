@@ -620,8 +620,8 @@ test("downloads verified remediation findings after storing and reopening an SBO
   const { bom_result: previewBOM, remediation_by_component } = (await preview.json()).data;
   const assessment = remediation_by_component["fixture-remediation"];
   expect(assessment).toMatchObject({
-    priority: "urgent", installed_version: "1.0.0", upgrade: "1.2.3", kev_status: "listed",
-    driver_id: "CVE-2025-99999", residual_kev: ["CVE-2025-99997"], covered: 2, total: 3,
+    priority: "urgent", installed_version: "1.0.0", upgrade: "1.3.1", kev_status: "listed",
+    driver_id: "CVE-2025-99999", residual_kev: [], covered: 3, total: 3,
   });
   const previewComponent = page.locator("#sbom-preview-summary").getByRole("button", { name: "fixture-remediation" });
   await page.setViewportSize({ width: 640, height: 900 });
@@ -629,8 +629,8 @@ test("downloads verified remediation findings after storing and reopening an SBO
   await previewComponent.focus();
   await page.keyboard.press("Enter");
   const advice = page.getByRole("region", { name: "Update immediately", exact: true });
-  await expect(advice).toContainText("1.0.0 → 1.2.3");
-  await expect(advice).toContainText("2/3");
+  await expect(advice).toContainText("1.0.0 → 1.3.1");
+  await expect(advice).toContainText("3/3");
   await expect(advice).toContainText("CVE-2025-99997");
   await expect(advice.getByRole("heading", { name: "How to confirm the fix" })).toBeVisible();
   expect(await advice.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
@@ -680,8 +680,8 @@ test("downloads verified remediation findings after storing and reopening an SBO
     await savedComponent.focus();
     await page.keyboard.press("Enter");
     const savedAdvice = page.getByRole("region", { name: lang === "en" ? "Update immediately" : "立即更新", exact: true });
-    await expect(savedAdvice).toContainText("1.0.0 → 1.2.3");
-    await expect(savedAdvice).toContainText("2/3");
+    await expect(savedAdvice).toContainText("1.0.0 → 1.3.1");
+    await expect(savedAdvice).toContainText("3/3");
     await expect(savedAdvice).toContainText("CVE-2025-99997");
     await page.keyboard.press("Escape");
     await expect(savedComponent).toBeFocused();
@@ -712,9 +712,13 @@ test("downloads verified remediation findings after storing and reopening an SBO
     content = content.replaceAll("\u200b", "");
     const continuous = content.replace(/\s+/g, " ");
     expect(continuous).toContain(lang === "en" ? "Update immediately" : "立即更新");
-    expect(continuous).toMatch(/1\.0\.0\s*→\s*1\.2\.3/);
-    expect(continuous).toContain("2/3");
-    expect(continuous).toMatch(/(?:KEV findings without confirmed coverage in this version|此版本未確認涵蓋的 KEV 弱點)\s*(?:\|\s*)?CVE-2025-99997/);
+    expect(continuous).toMatch(/1\.0\.0\s*→\s*1\.3\.1/);
+    const [, rankingPage] = content.split("\f");
+    const ranking = rankingPage.replace(/\s+/g, " ");
+    expect(ranking).toContain(lang === "en" ? "Ranking factors" : "排序依據");
+    expect(ranking).toContain(lang === "en" ? "fixture-remediation 1.0.0 1.3.1 All 3 findings" : "fixture-remediation 1.0.0 1.3.1 全部 3 筆");
+    expect(ranking).toMatch(/EPSS[:：].*CVSS[:：].*LEV[:：]/);
+    expect(continuous).not.toMatch(/KEV findings without confirmed coverage in this version|此版本未確認涵蓋的 KEV 弱點/);
     const findingHeading = /^(?:Order|順位) 1 · fixture-remediation 1\.0\.0 · CVE-2025-99999$/m;
     expect(content).toMatch(findingHeading);
     const findingText = content.split(findingHeading)[1].split(/^(?:Order|順位) \d+ · /m)[0];
@@ -889,7 +893,10 @@ test("keeps remediation findings and PDF download available when risk feeds fail
   }
   text = text.replaceAll("\u200b", "");
   expect(text).toMatch(/1\. 排程處理\s*\|\s*fixture-remediation 1\.0\.0/);
-  expect(text).toMatch(/下一步\s+測試升級至 1\.2\.3/);
+  expect(text).toMatch(/下一步\s+測試升級至 1\.3\.1/);
+  expect(text).toContain("全部 3 筆");
+  expect(text).toContain("EPSS：未取得");
+  expect(text).toContain("LEV：未取得");
   const findingHeading = /^順位 1 · fixture-remediation 1\.0\.0 · CVE-2025-99999$/m;
   expect(text).toMatch(findingHeading);
   const findingText = text.split(findingHeading)[1].split(/^順位 \d+ · /m)[0];
