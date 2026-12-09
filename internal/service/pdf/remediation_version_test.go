@@ -40,12 +40,12 @@ func TestPDFRemediationUsesAssessedInstalledVersion(t *testing.T) {
 			require.True(t, found)
 			require.NotContains(t, home, "fixture 2.0.0")
 			doc := &document{language: lang}
-			table, details, found := strings.Cut(continuation, doc.label("Report information", "報告資訊"))
+			table, details, found := strings.Cut(continuation, doc.label("Analysis summary", "分析摘要"))
 			require.True(t, found)
 			require.Regexp(t, `(?m)^1 +fixture +2[.]0[.]1 .*[\r\n]+[^\n]*2[.]0[.]0`, table)
 			require.Regexp(t, `(?m)^2 +legacy .*[\r\n]+[^\n]*1[.]5`, table)
 			require.Contains(t, details, "fixture 2.0.0")
-			require.Contains(t, details, doc.label("Target version | 2.0.1", "建議升級版本 | 2.0.1"))
+			require.Regexp(t, `(?m)^npm · fixture\s+2\.0\.0\s+2\.0\.1`, details)
 			require.NotContains(t, continuation, doc.label("Remediation details", "修補交辦明細"))
 		})
 	}

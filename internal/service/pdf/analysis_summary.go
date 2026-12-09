@@ -98,7 +98,7 @@ func (s *analysisCounts) finding(v ssbom.Vuln) {
 	}
 }
 
-func (d *document) analysisSummary(cs []reportComponent, source *ssbom.ReportSource, edges bool, kevCount string) {
+func summarizeComponents(cs []reportComponent) analysisCounts {
 	s := analysisCounts{scopes: map[string]int{}, affectedScopes: map[string]int{}, cves: map[string]bool{}}
 	for _, c := range cs {
 		s.scopes[c.scope]++
@@ -113,31 +113,73 @@ func (d *document) analysisSummary(cs []reportComponent, source *ssbom.ReportSou
 			s.finding(v)
 		}
 	}
-	d.section(d.label("Analysis summary", "分析摘要"))
-	d.field(d.label("Vulnerability query status", "弱點查詢狀態"), d.queryStatus(source.Status, s.findings))
-	d.field(d.label("Components", "元件數"), strconv.Itoa(len(cs)))
-	relation := d.label("Provided", "已提供")
-	if !edges {
-		relation = d.label("No component-to-component dependencies provided; direct and transitive dependencies cannot be distinguished.", "SBOM 未提供元件間相依關係，無法區分直接與間接。")
+	return s
+}
+
+func (d *document) reportFields(title, note string, fields [][2]string) {
+	rows := make([]reportTableRow, 0, len(fields))
+	for _, field := range fields {
+		if field[1] == "" {
+			field[1] = d.label("Not recorded", "未記錄")
+		}
+		rows = append(rows, reportTableRow{Cells: []string{field[0], field[1]}})
 	}
-	d.field(d.label("Dependency information", "相依關係"), relation)
-	d.field(d.label("Direct / Transitive / Unclassified", "直接／間接／未分類"), fmt.Sprintf("%d / %d / %d", s.scopes["direct"], s.scopes["transitive"], s.scopes["unknown"]))
-	d.field(d.label("Components without a reported license", "未提供授權的元件數"), strconv.Itoa(s.missingLicense))
-	d.field(d.label("Components with findings", "有弱點紀錄的元件數"), strconv.Itoa(s.affected))
-	d.field(d.label("Direct / transitive components with findings", "有弱點紀錄的直接／間接元件"), fmt.Sprintf("%d / %d", s.affectedScopes["direct"], s.affectedScopes["transitive"]))
-	d.field(d.label("Component-vulnerability findings", "元件弱點紀錄數"), strconv.Itoa(s.findings))
-	d.field(d.label("Distinct CVEs identified in stored findings", "已儲存紀錄中可識別的不重複 CVE 數"), strconv.Itoa(len(s.cves)))
+	d.reportTable(title, note, []float64{d.width * .34, d.width * .66},
+		[]string{d.label("Item", "項目"), d.label("Result", "內容")}, rows, -1)
+}
+
+func (d *document) analysisSummary(s analysisCounts, total int, source *ssbom.ReportSource, edges bool, kevCount string) {
+	relation := d.label(
+		"The SBOM lacks usable component-to-component relationships. Direct and transitive dependencies cannot be distinguished.",
+		"SBOM 缺少可用的元件間相依資料，無法區分直接與間接相依。",
+	)
+	if edges {
+		relation = fmt.Sprintf(d.label(
+			"Direct: %d · Transitive: %d · Unclassified: %d. With findings: %d direct, %d transitive.",
+			"直接相依 %d 個、間接相依 %d 個、未分類 %d 個。有弱點紀錄：直接 %d 個、間接 %d 個。",
+		), s.scopes["direct"], s.scopes["transitive"], s.scopes["unknown"], s.affectedScopes["direct"], s.affectedScopes["transitive"])
+	}
+	rows := [][2]string{
+		{d.label("Vulnerability query status", "弱點查詢狀態"), d.queryStatus(source.Status, s.findings)},
+		{d.label("Components", "元件概況"), fmt.Sprintf(d.label("%d components, %d with vulnerability records", "共 %d 個元件，其中 %d 個有弱點紀錄"), total, s.affected)},
+		{d.label("Vulnerability records", "弱點紀錄"), fmt.Sprintf(d.label("%d component-vulnerability records · %d distinct CVEs in stored findings", "%d 筆元件弱點紀錄，含 %d 個可識別的不同 CVE"), s.findings, len(s.cves))},
+	}
 	if source.Status != ssbom.QueryCompleted {
-		d.field(d.label("Coverage", "資料涵蓋情形"), d.label("Counts cover stored findings only. Complete the vulnerability query and verify coverage before deferring work.", "件數僅涵蓋已儲存的紀錄。請補查弱點並核對涵蓋範圍，再決定哪些項目可以延後。"))
+		rows = append(rows, [2]string{d.label("Coverage", "查詢範圍"), d.label("Counts cover stored findings only. Query coverage is incomplete or not recorded.", "數字僅涵蓋已儲存的弱點紀錄。查詢範圍不完整或未記錄。")})
 	}
+	if s.findings > 0 || source.Status == ssbom.QueryCompleted {
+		rows = append(rows, [][2]string{
+			{d.label("Findings with CVSS ≥ 7.0", "CVSS ≥ 7.0 的元件弱點紀錄"), d.urgencyCount(s.severity[4]+s.severity[5], source.Status == ssbom.QueryCompleted)},
+			{d.label("Findings with EPSS ≥ 10%", "EPSS ≥ 10% 的元件弱點紀錄"), d.urgencyCount(s.epss[0], source.Status == ssbom.QueryCompleted)},
+			{d.label("CVEs listed in CISA KEV", "列入 CISA KEV 的 CVE"), kevCount},
+		}...)
+	} else {
+		rows = append(rows, [2]string{d.label("Risk statistics", "風險統計"), d.label("Unavailable", "未取得")})
+	}
+	rows = append(rows, [][2]string{
+		{d.label("Dependency information", "相依關係"), relation},
+		{d.label("License data", "授權資料"), fmt.Sprintf(d.label("%d components without reported license information", "%d 個元件未提供授權資訊"), s.missingLicense)},
+	}...)
+	d.reportFields(d.label("Analysis summary", "分析摘要"), d.label(
+		"A finding shared by multiple components is counted for each component. Threshold counts use recorded scores.",
+		"同一弱點涉及多個元件時，按元件分別計入。門檻統計以已取得的分數為準。",
+	), rows)
+}
+
+func (d *document) riskStatistics(s analysisCounts, source *ssbom.ReportSource) {
 	if source.Status != ssbom.QueryCompleted && s.findings == 0 {
-		d.field(d.label("Risk indicators", "風險指標"), d.label("Unavailable until the vulnerability query completes.", "完成弱點查詢後才能判讀。"))
 		return
 	}
-	d.field(d.label("CVSS critical / high / medium / low / none / unavailable", "CVSS 極高／高／中／低／無／未提供"), fmt.Sprintf("%d / %d / %d / %d / %d / %d", s.severity[5], s.severity[4], s.severity[3], s.severity[2], s.severity[1], s.severity[0]))
-	d.field(d.label("Findings with CVSS ≥ 7.0", "CVSS ≥ 7.0 的元件弱點紀錄"), strconv.Itoa(s.severity[4]+s.severity[5]))
-	d.field(d.label("CVEs listed in CISA KEV", "列入 CISA KEV 的弱點"), kevCount)
-	d.field("EPSS ≥ 10% / 50% / 90%", fmt.Sprintf("%d / %d / %d", s.epss[0], s.epss[1], s.epss[2]))
+	d.reportFields(d.label("Risk indicator statistics", "風險指標統計"),
+		d.label("Counts refer to stored component-vulnerability records.", "統計以已儲存的元件弱點紀錄為單位。"), [][2]string{
+			{d.label("CVSS distribution", "CVSS 嚴重性分布"), fmt.Sprintf(d.label(
+				"Critical: %d · High: %d · Medium: %d · Low: %d · None: %d · Unavailable: %d",
+				"極高 %d 筆、高 %d 筆、中 %d 筆、低 %d 筆、無 %d 筆、未提供 %d 筆",
+			), s.severity[5], s.severity[4], s.severity[3], s.severity[2], s.severity[1], s.severity[0])},
+			{"EPSS ≥ 10%", d.urgencyCount(s.epss[0], source.Status == ssbom.QueryCompleted)},
+			{"EPSS ≥ 50%", d.urgencyCount(s.epss[1], source.Status == ssbom.QueryCompleted)},
+			{"EPSS ≥ 90%", d.urgencyCount(s.epss[2], source.Status == ssbom.QueryCompleted)},
+		})
 	d.levThresholds(s, source)
 }
 

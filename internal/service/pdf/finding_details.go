@@ -31,7 +31,8 @@ func (d *document) findingDetails(name string, v ssbom.Vuln, a ssbom.ComponentAs
 		}
 	}
 
-	title := cmp.Or(v.ID, d.label("Identifier unavailable", "未取得弱點識別碼"))
+	id := cmp.Or(v.ID, d.label("Identifier unavailable", "未取得弱點識別碼"))
+	title := id
 	if i == a.DriverIndex() {
 		title += d.label(" · Used for ranking", "｜用於排序")
 	}
@@ -43,7 +44,7 @@ func (d *document) findingDetails(name string, v ssbom.Vuln, a ssbom.ComponentAs
 	if candidates := strings.Trim(strings.Join([]string{v.SuggestFixVersion, v.OtherFixVersions}, ", "), ", "); candidates != "" {
 		rows = append(rows, [2]string{d.label("Advisory candidates", "公告候選版本"), candidates})
 	}
-	d.findingTable(title, v.ID, rows)
+	d.findingTable(title, id, rows)
 	if summary := d.advisoryText(v.Summary); summary != "" {
 		d.write(summary, lineHeight)
 	}
@@ -91,7 +92,7 @@ func (d *document) findingTable(title, id string, rows [][2]string) {
 	// A normal block moves as a unit. A block taller than a fresh page
 	// starts with its heading and then advances line by line.
 	needed := float64(height)*lineHeight + 3
-	freshPageSpace := d.bottom - pageContentTop - 4 - 6.5 - 2*lineHeight
+	freshPageSpace := d.bottom - pageContentTop - findingContinuationHeight
 	if needed > freshPageSpace {
 		firstRow := tableLines[0]
 		firstRowHeight := max(len(firstRow[0]), len(firstRow[1]))

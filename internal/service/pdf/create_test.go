@@ -69,7 +69,7 @@ func TestRemediationHomepageWithoutFindings(t *testing.T) {
 					require.NotContains(t, text, caution)
 				} else {
 					require.NotContains(t, text, empty)
-					summary, _, _ := strings.Cut(text, doc.label("Report information", "報告資訊"))
+					summary, _, _ := strings.Cut(text, doc.label("Analysis summary", "分析摘要"))
 					require.NotContains(t, summary, "0 / 0")
 					require.Contains(t, text, caution)
 					require.NotContains(t, text, doc.queryStatus(ssbom.QueryCompleted, 0))
@@ -183,7 +183,7 @@ func TestPDFRemediationOrderListsEveryScoredComponent(t *testing.T) {
 			first, remaining, found := strings.Cut(string(raw), "\f")
 			require.True(t, found)
 			require.Contains(t, first, doc.label("View remediation order", "查看修補順序表"))
-			table, _, found := strings.Cut(remaining, doc.label("Report information", "報告資訊"))
+			table, _, found := strings.Cut(remaining, doc.label("Analysis summary", "分析摘要"))
 			require.True(t, found)
 			table = strings.Join(strings.Fields(table), " ")
 			require.Contains(t, table, doc.label("Ranking factors", "排序依據"))
@@ -244,9 +244,9 @@ func TestRemediationHomepageKEVEvidence(t *testing.T) {
 			require.NoError(t, err)
 			text := strings.Join(strings.Fields(string(page)), " ")
 			require.Contains(t, text, "Components to update immediately | "+tc.count)
-			require.Contains(t, text, "CVEs listed in CISA KEV | "+tc.kevCount)
+			require.Contains(t, text, "CVEs listed in CISA KEV "+tc.kevCount)
 			if tc.name == "KEV with legacy display version" {
-				require.Contains(t, text, "Target version | No verified version")
+				require.Contains(t, text, "No verified version")
 				require.Regexp(t, `Confirm the installed .{0,50}version and exposure[.]`, text)
 				require.Contains(t, text, "Coverage unverified")
 			}
@@ -277,8 +277,8 @@ func TestGenerateSearchableMultilingualPDF(t *testing.T) {
 		},
 	}
 	for _, tc := range []struct{ language, title, count string }{
-		{English, "Software Bill of Materials (SBOM) Analysis Report", "Component-vulnerability findings"},
-		{TraditionalChinese, "軟體物料清單（SBOM）分析報告", "元件弱點紀錄數"},
+		{English, "Software Bill of Materials (SBOM) Analysis Report", "3 component-vulnerability records"},
+		{TraditionalChinese, "軟體物料清單（SBOM）分析報告", "3 筆元件弱點紀錄"},
 	} {
 		t.Run(tc.language, func(t *testing.T) {
 			var output bytes.Buffer
@@ -323,7 +323,7 @@ func TestGenerateSearchableMultilingualPDF(t *testing.T) {
 					require.Contains(t, text, "No verified version")
 					require.Contains(t, text, "Advisory candidates")
 				}
-				require.Contains(t, text, tc.count+" | 3")
+				require.Contains(t, text, tc.count)
 				require.Contains(t, text, "9.9.9")
 				require.NotContains(t, text, "0.937221")
 				if tc.language == TraditionalChinese {
@@ -365,16 +365,18 @@ func TestReportEvidenceAndRescanGuidance(t *testing.T) {
 	queried := retrieved.Add(24 * time.Hour)
 	generated := queried.Add(24 * time.Hour)
 	const cve = "CVE-2024-1000"
+	const filename = "source-snapshot.spdx.json"
 	for _, lang := range []string{English, TraditionalChinese} {
 		d := &document{language: lang}
 		for _, saved := range []bool{true, false} {
 			t.Run(fmt.Sprintf("%s/saved-%t", lang, saved), func(t *testing.T) {
-				bom := ssbom.FormattedSBOM{ComponentInfo: map[string]ssbom.Component{
-					"a": {Vulns: []ssbom.Vuln{{ID: cve, CVSSScore: "8"}}},
-					"b": {Vulns: []ssbom.Vuln{{ID: "GHSA-example", CVEIDs: []string{cve}, CVSSScore: "7"}}},
-				}}
+				bom := ssbom.FormattedSBOM{Dependency: map[string][]string{"root": {"b"}},
+					ComponentInfo: map[string]ssbom.Component{
+						"a": {Vulns: []ssbom.Vuln{{ID: cve, CVSSScore: "8"}}},
+						"b": {Vulns: []ssbom.Vuln{{ID: "GHSA-example", CVEIDs: []string{cve}, CVSSScore: "7"}}},
+					}}
 				if saved {
-					bom.ReportSource = &ssbom.ReportSource{Status: ssbom.QueryPartial, QueriedAt: &queried, KEVCatalogVersion: "v42", KEVCheckedAt: &retrieved}
+					bom.ReportSource = &ssbom.ReportSource{Status: ssbom.QueryPartial, QueriedAt: &queried, KEVCatalogVersion: "v42", KEVCheckedAt: &retrieved, FileName: filename, FileSHA256: strings.Repeat("e", 64)}
 				}
 				var out bytes.Buffer
 				require.NoError(t, Generate(&out, Report{Language: lang, SBOM: bom, GeneratedAt: generated}))
@@ -386,15 +388,32 @@ func TestReportEvidenceAndRescanGuidance(t *testing.T) {
 				unrecorded := d.label("Not recorded", "未記錄")
 				catalog, catalogTime, queryTime := unrecorded, unrecorded, unrecorded
 				if saved {
+					require.Contains(t, strings.SplitN(string(raw), "\f", 2)[0], filename)
 					catalog, catalogTime, queryTime = "v42", "2026-01-02 03:04:05", "2026-01-03 03:04:05"
 				}
+				_, afterSummary, ok := strings.Cut(text, d.label("Analysis summary", "分析摘要"))
+				require.True(t, ok)
+				summary, afterDetails, ok := strings.Cut(afterSummary, d.label("Vulnerability details", "弱點明細"))
+				require.True(t, ok)
+				require.Contains(t, summary, d.label("lacks usable component-to-component relationships", "缺少可用的元件間相依資料"))
+				require.NotContains(t, summary, d.label("CVSS distribution", "CVSS 嚴重性分布"))
+				require.Contains(t, summary, d.label("Findings with EPSS ≥ 10% Unknown", "EPSS ≥ 10% 的元件弱點紀錄 資料不足"))
+				_, end, ok := strings.Cut(afterDetails, d.label("Ranking method and data limitations", "排序方法與資料限制"))
+				require.True(t, ok)
+				stats, sources, ok := strings.Cut(end, d.label("Report sources and verification", "報告來源與查核"))
+				require.True(t, ok)
+				require.Contains(t, stats, d.label("CVSS distribution", "CVSS 嚴重性分布"))
+				if saved {
+					require.Contains(t, sources, filename)
+					require.Contains(t, sources, strings.Repeat("e", 64))
+				}
 				for _, expected := range []string{
-					d.label("CISA KEV catalog version", "CISA KEV 目錄版本") + " | " + catalog,
-					d.label("KEV catalog retrieved at (UTC)", "KEV 目錄取得時間（UTC）") + " | " + catalogTime,
-					d.label("Vulnerability query time (UTC)", "弱點查詢時間（UTC）") + " | " + queryTime,
-					d.label("Generated at (UTC)", "產製時間（UTC）") + " | 2026-01-04 03:04:05",
-					d.label("Distinct CVEs identified in stored findings", "已儲存紀錄中可識別的不重複 CVE 數") + " | 1",
-					d.label("Counts cover stored findings only.", "件數僅涵蓋已儲存的紀錄"),
+					d.label("CISA KEV catalog version", "CISA KEV 目錄版本") + " " + catalog,
+					d.label("KEV catalog retrieved at (UTC)", "KEV 目錄取得時間（UTC）") + " " + catalogTime,
+					d.label("Vulnerability query time (UTC)", "弱點查詢時間（UTC）") + " " + queryTime,
+					d.label("Generated at (UTC)", "產製時間（UTC）") + " 2026-01-04 03:04:05",
+					d.label("1 distinct CVEs in stored findings", "1 個可識別的不同 CVE"),
+					d.label("Counts cover stored findings only.", "數字僅涵蓋已儲存的弱點紀錄"),
 					d.label("If the component is absent", "若新版 SBOM 未列出該元件"),
 				} {
 					require.Contains(t, text, expected)
@@ -574,6 +593,71 @@ func TestFindingContinuationWithLongImportedIdentifiers(t *testing.T) {
 	require.True(t, found)
 }
 
+func TestFindingDetailsStartEachRankOnItsOwnPage(t *testing.T) {
+	extract, err := exec.LookPath("pdftotext")
+	if err != nil {
+		t.Skip("pdftotext is required to verify component detail pages")
+	}
+	fixture := ssbom.FormattedSBOM{ComponentInfo: map[string]ssbom.Component{
+		"a": {Name: "alpha-fixture", Version: "1.0.0", Vulns: []ssbom.Vuln{{
+			ID: "CVE-2024-41001", CVSSScore: "9.0", OtherFixVersions: strings.Repeat("4.0.0, ", 2500),
+		}}},
+		"b": {Name: "beta-fixture", Version: "2.0.0", Vulns: []ssbom.Vuln{{
+			ID: "CVE-2024-41002", CVSSScore: "8.0",
+		}}},
+	}}
+	for _, lang := range []string{English, TraditionalChinese} {
+		t.Run(lang, func(t *testing.T) {
+			var output bytes.Buffer
+			require.NoError(t, Generate(&output, Report{Language: lang, SBOM: fixture}))
+			cmd := exec.Command(extract, "-layout", "-", "-")
+			cmd.Stdin = &output
+			raw, err := cmd.Output()
+			require.NoError(t, err)
+			d := &document{language: lang}
+			var first, second int
+			inDetails := false
+			for _, page := range strings.Split(string(raw), "\f") {
+				text := strings.Join(strings.Fields(page), " ")
+				heading := d.label("Vulnerability details", "弱點明細")
+				inventory := d.label("Component inventory", "元件清單")
+				if !inDetails {
+					inDetails = strings.Contains(text, heading)
+					if !inDetails {
+						continue
+					}
+				}
+				if strings.Contains(text, inventory) {
+					require.NotContains(t, text, heading)
+					require.NotContains(t, text, "CVE-2024-41002")
+					break
+				}
+				require.Contains(t, text, heading)
+				require.NotContains(t, text, d.label("Analysis summary", "分析摘要"))
+				require.NotContains(t, text, d.label("Component inventory", "元件清單"))
+				require.Contains(t, text, d.label("Target version", "建議升級版本"))
+				switch {
+				case strings.Contains(text, "1. alpha-fixture 1.0.0"):
+					require.Zero(t, second)
+					require.NotContains(t, text, "beta-fixture")
+					first++
+					if first > 1 {
+						require.Contains(t, text, d.label("CVE-2024-41001 (continued)", "CVE-2024-41001（續）"))
+					}
+				case strings.Contains(text, "2. beta-fixture 2.0.0"):
+					require.NotContains(t, text, "alpha-fixture")
+					require.Contains(t, text, "CVE-2024-41002")
+					second++
+				default:
+					t.Fatalf("detail page without a component header: %s", text)
+				}
+			}
+			require.Greater(t, first, 1)
+			require.Equal(t, 1, second)
+		})
+	}
+}
+
 func TestFindingTablesKeepGroupedCoverageAndIndividualStatuses(t *testing.T) {
 	extract, err := exec.LookPath("pdftotext")
 	if err != nil {
@@ -605,9 +689,11 @@ func TestFindingTablesKeepGroupedCoverageAndIndividualStatuses(t *testing.T) {
 			_, details, ok := strings.Cut(string(raw), d.label("Vulnerability details", "弱點明細"))
 			require.True(t, ok)
 			require.Contains(t, details, "1. library 1.19.0")
-			require.Contains(t, details, d.label("Target version | 1.20.3", "建議升級版本 | 1.20.3"))
+			require.Regexp(t, `(?m)^npm · library\s+1\.19\.0\s+1\.20\.3`, details)
 			require.Contains(t, details, d.label("Expected fixes: 2", "預計修補 2 筆"))
 			require.Contains(t, details, d.label("Follow-up findings: 4", "另有 4 筆需追蹤"))
+			require.Contains(t, details, d.label("Confirm deployment and exposure.", "確認實際部署與曝險。"))
+			require.Contains(t, details, d.label("Follow up on remaining KEV findings.", "繼續追蹤尚未確認涵蓋的 KEV 弱點。"))
 			require.Equal(t, 3, strings.Count(details, d.label("Fix status", "修補情形")))
 
 			for _, tc := range []struct{ id, status string }{

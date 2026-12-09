@@ -712,8 +712,10 @@ test("downloads verified remediation findings after storing and reopening an SBO
     content = content.replaceAll("\u200b", "");
     const continuous = content.replace(/\s+/g, " ");
     expect(continuous).toContain(lang === "en" ? "Update immediately" : "立即更新");
-    expect(continuous).toMatch(/(?:Target version|建議升級版本) \| 1\.3\.1/);
     const [summaryPage, rankingPage] = content.split("\f");
+    const detailPage = content.split("\f").find((pdfPage) => /^1\. fixture-remediation 1\.0\.0$/m.test(pdfPage));
+    expect(detailPage).toBeDefined();
+    expect(detailPage.replace(/\s+/g, " ")).toMatch(/(?:Target version Expected fixes|建議升級版本 預計修補) npm ·(?: fixture-remediation)? 1\.0\.0 1\.3\.1/);
     const summary = summaryPage.replace(/\s+/g, " ");
     expect(summary).toMatch(lang === "en" ? /Remediation tasks 1\b/ : /修補工作項數 1\b/);
     expect(summary).toMatch(lang === "en" ? /Findings expected to be addressed\b.*\b3\s*\/\s*3\b/ : /建議版本預計涵蓋的弱點紀錄.*3\s*\/\s*3/);
@@ -844,11 +846,11 @@ test("preserves KEV while conflicting installed versions await confirmation", as
     text = text.replaceAll("\u200b", "").replace(/\s+/g, " ");
     expect(text).toMatch(priority);
     expect(text).toMatch(new RegExp(`Components (?:to )?update immediately \\| ${count}(?: |$)`));
-    expect(text).toContain("CVEs listed in CISA KEV | 2");
+    expect(text).toContain("CVEs listed in CISA KEV 2");
     expect(text).toContain("CVE-2025-99999");
     if (version === pending) {
       expect(text).toMatch(/Confirm the installed .{0,50}version and exposure\./);
-      expect(text).toContain("Target version | No verified version");
+      expect(text).toMatch(/Target version Expected fixes npm ·(?: fixture-remediation)? 1\.0\.0 No verified version/);
       expect(text).toMatch(/Coverage (?:is )?unverified/);
     }
   }
@@ -899,7 +901,7 @@ test("keeps remediation findings and PDF download available when risk feeds fail
   }
   text = text.replaceAll("\u200b", "");
   expect(text).toMatch(/1\. fixture-remediation 1\.0\.0[\s\S]*?元件處理等級\s*\|\s*排程處理/);
-  expect(text).toMatch(/建議升級版本\s*\|\s*1\.3\.1/);
+  expect(text.replace(/\s+/g, " ")).toMatch(/建議升級版本 預計修補 npm ·(?: fixture-remediation)? 1\.0\.0 1\.3\.1/);
   expect(text).toContain("全部 3 筆");
   expect(text).toContain("EPSS：未取得");
   expect(text).toContain("LEV：未取得");
