@@ -3,6 +3,7 @@
 package pdf
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"strconv"
@@ -230,31 +231,8 @@ func (d *document) remediationRows(entries []remediationGroup, bom ssbom.Formatt
 	rows := make([]reportTableRow, 0, len(entries))
 	for i, entry := range entries {
 		component := bom.ComponentInfo[entry.Key]
-		version, coverage := entry.Upgrade, ""
-		instances := max(len(entry.keys), 1)
-		if version == "" {
-			version = "—"
-			coverage = d.fixAction(entry, component)
-		} else if entry.Covered == len(component.Vulns) {
-			count := entry.Covered * instances
-			coverage = fmt.Sprintf(d.label("All %d findings", "全部 %d 筆"), count)
-			if count == 1 {
-				coverage = d.label("1 of 1 finding", "全部 1 筆")
-			}
-		} else {
-			coverage = fmt.Sprintf(d.label("Expected fixes: %d\nFollow-up findings: %d", "預計修補 %d 筆\n另有 %d 筆需追蹤"),
-				entry.Covered*instances, (len(component.Vulns)-entry.Covered)*instances)
-		}
-		details := []string{coverage}
-		if entry.Driver.Priority == ssbom.RemediationUrgent {
-			details = append(details, d.label("Confirm deployment and exposure.", "確認實際部署與曝險。"))
-		}
-		if levels[entry.Key] > 0 {
-			details = append(details, d.label("Confirm the parent dependency and available version.", "確認上游相依元件與可用版本。"))
-		}
-		if len(entry.ResidualUrgentCVEs) > 0 {
-			details = append(details, d.label("Follow up on remaining KEV findings.", "繼續追蹤尚未確認涵蓋的 KEV 弱點。"))
-		}
+		version := cmp.Or(entry.Upgrade, "—")
+		details := d.remediationActions(entry, component, levels[entry.Key])
 		rank := strconv.Itoa(i + 1)
 		if entry.Driver.Priority != ssbom.RemediationReview {
 			rank += "\n" + d.remediationPriorityLabel(entry.Driver.Priority)
@@ -279,8 +257,49 @@ func (d *document) remediationRows(entries []remediationGroup, bom ssbom.Formatt
 	return rows
 }
 
+func (d *document) remediationActions(entry remediationGroup, component ssbom.Component, level int) []string {
+	coverage := ""
+	instances := max(len(entry.keys), 1)
+	if entry.Upgrade == "" {
+		coverage = d.fixAction(entry, component)
+	} else if entry.Covered == len(component.Vulns) {
+		count := entry.Covered * instances
+		coverage = fmt.Sprintf(d.label("All %d findings", "全部 %d 筆"), count)
+		if count == 1 {
+			coverage = d.label("1 of 1 finding", "全部 1 筆")
+		}
+	} else {
+		coverage = fmt.Sprintf(d.label("Expected fixes: %d\nFollow-up findings: %d", "預計修補 %d 筆\n另有 %d 筆需追蹤"),
+			entry.Covered*instances, (len(component.Vulns)-entry.Covered)*instances)
+	}
+	details := []string{coverage}
+	if entry.Driver.Priority == ssbom.RemediationUrgent {
+		details = append(details, d.label("Confirm deployment and exposure.", "確認實際部署與曝險。"))
+	}
+	if level > 0 {
+		details = append(details, d.label("Confirm the parent dependency and available version.", "確認上游相依元件與可用版本。"))
+	}
+	if len(entry.ResidualUrgentCVEs) > 0 {
+		details = append(details, d.label("Follow up on remaining KEV findings.", "繼續追蹤尚未確認涵蓋的 KEV 弱點。"))
+	}
+	return details
+}
+
 func (d *document) rankingFactors(driver ssbom.FindingAssessment, source *ssbom.ReportSource) string {
 	v := driver.Finding
+	epss, cvss, lev := d.riskIndicatorValues(v, source)
+	var lines []string
+	switch status, _ := v.KEVEvidence(); status {
+	case ssbom.KEVListed:
+		lines = append(lines, d.label("Known exploitation (CISA KEV)", "已知遭利用（CISA KEV）"))
+	case ssbom.KEVUnknown:
+		lines = append(lines, d.label("KEV data incomplete", "KEV 資料不完整"))
+	}
+	sep := d.label(": ", "：")
+	return strings.Join(append(lines, "EPSS"+sep+epss, "CVSS"+sep+cvss, "LEV"+sep+lev), "\n")
+}
+
+func (d *document) riskIndicatorValues(v ssbom.Vuln, source *ssbom.ReportSource) (string, string, string) {
 	unknown := d.label("Unavailable", "未取得")
 	probability := func(value float64, partial bool) string {
 		pct := probabilityPercent(value)
@@ -302,15 +321,7 @@ func (d *document) rankingFactors(driver ssbom.FindingAssessment, source *ssbom.
 	} else if p, ok := v.VerifiedLEV(); ok {
 		lev = probability(p, v.LEVPartial)
 	}
-	var lines []string
-	switch status, _ := v.KEVEvidence(); status {
-	case ssbom.KEVListed:
-		lines = append(lines, d.label("Known exploitation (CISA KEV)", "已知遭利用（CISA KEV）"))
-	case ssbom.KEVUnknown:
-		lines = append(lines, d.label("KEV data incomplete", "KEV 資料不完整"))
-	}
-	sep := d.label(": ", "：")
-	return strings.Join(append(lines, "EPSS"+sep+epss, "CVSS"+sep+cvss, "LEV"+sep+lev), "\n")
+	return epss, cvss, lev
 }
 
 func (d *document) remediationPriorityLabel(priority ssbom.RemediationPriority) string {

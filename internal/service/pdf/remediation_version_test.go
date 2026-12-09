@@ -45,7 +45,7 @@ func TestPDFRemediationUsesAssessedInstalledVersion(t *testing.T) {
 			require.Regexp(t, `(?m)^1 +fixture +2[.]0[.]1 .*[\r\n]+[^\n]*2[.]0[.]0`, table)
 			require.Regexp(t, `(?m)^2 +legacy .*[\r\n]+[^\n]*1[.]5`, table)
 			require.Contains(t, details, "fixture 2.0.0")
-			require.Contains(t, details, doc.label("Coverage of proposed upgrade | 2.0.1", "建議升級的涵蓋情形 | 2.0.1"))
+			require.Contains(t, details, doc.label("Target version | 2.0.1", "建議升級版本 | 2.0.1"))
 			require.NotContains(t, continuation, doc.label("Remediation details", "修補交辦明細"))
 		})
 	}

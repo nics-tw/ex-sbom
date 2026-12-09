@@ -113,6 +113,7 @@ type document struct {
 	width, bottom     float64
 	repeatHeading     string
 	repeatContext     string
+	repeatFinding     string
 	usedGlyphFallback bool
 }
 
@@ -211,7 +212,7 @@ func generateUntagged(w io.Writer, report Report) error {
 		"Findings are the records stored for this SBOM version. A finding shared by multiple components is counted for each component.",
 		"本報告呈現此 SBOM 版本儲存的弱點紀錄。同一弱點涉及多個元件時，按元件分別計入。"))
 
-	doc.vulnerabilityDetails(components, groups, source)
+	doc.vulnerabilityDetails(components, groups, levels, source)
 	doc.componentTable(components)
 	doc.section(doc.label("Ranking method and data limitations", "排序方法與資料限制"))
 	if len(assessments) != 0 {
@@ -355,18 +356,31 @@ func (d *document) ensureSpace(height float64) {
 	if d.repeatHeading != "" {
 		d.sectionHeading(d.repeatHeading)
 		if d.repeatContext != "" {
-			d.textCell(d.width, lineHeight, textLine{display: d.label("Finding continued", "弱點明細（續）")}, 1)
-			context := []rune(d.repeatContext)
-			if len(context) > 160 {
-				context = append(context[:159], '…')
-			}
-			lines := d.wrap(string(context), d.width)
-			for _, line := range lines[:min(2, len(lines))] {
-				d.textCell(d.width, lineHeight, line, 1)
+			d.writeContinuationLabel(d.repeatContext, d.label(" (continued)", "（續）"))
+			if d.repeatFinding != "" {
+				d.writeContinuationLabel(d.repeatFinding, "")
 			}
 		}
 		d.SetFontSize(fontSize)
 		d.SetTextColor(r, g, b)
+	}
+}
+
+// Draw bounded context without invoking pagination from inside a page break.
+func (d *document) writeContinuationLabel(value, suffix string) {
+	label := []rune(strings.Join(strings.Fields(value), " "))
+	limit := min(len(label), 140)
+	for {
+		short := string(label[:limit])
+		if limit < len(label) {
+			short += "…"
+		}
+		lines := d.wrap(short+suffix, d.width)
+		if len(lines) == 1 {
+			d.textCell(d.width, lineHeight, lines[0], 1)
+			return
+		}
+		limit--
 	}
 }
 
@@ -538,15 +552,15 @@ func (d *document) drawTableLine(columns [][]textLine, widths []float64, n, prio
 	d.Ln(lineHeight)
 }
 
-func (d *document) vulnerabilityDetails(components []reportComponent, groups []remediationGroup, source *ssbom.ReportSource) {
+func (d *document) vulnerabilityDetails(components []reportComponent, groups []remediationGroup, levels map[string]int, source *ssbom.ReportSource) {
 	byKey := make(map[string]reportComponent, len(components))
 	for _, c := range components {
 		byKey[c.key] = c
 	}
 	title := d.label("Vulnerability details", "弱點明細")
 	note := d.label(
-		"CVSS uses the highest valid advisory score, then matching-package vectors or the scanner’s alias-group score when needed. A CVSS version is shown when a vector matches.",
-		"CVSS 採公告中有效的最高分。若公告未提供，依序採用相符套件的向量或掃描器的別名群組分數。有相符向量時才標示 CVSS 版本。",
+		"Numbers match the remediation order. CVSS uses the highest valid advisory score, then matching-package vectors or the scanner’s alias-group score when needed. A CVSS version is shown when a vector matches.",
+		"編號對應修補順序表。CVSS 採公告中有效的最高分。若公告未提供，依序採用相符套件的向量或掃描器的別名群組分數。有相符向量時才標示 CVSS 版本。",
 	)
 	d.sectionWithContent(title, float64(len(d.wrap(note, d.width))+3)*lineHeight+3)
 	if len(groups) > 0 {
@@ -560,8 +574,7 @@ func (d *document) vulnerabilityDetails(components []reportComponent, groups []r
 		component := byKey[group.Key]
 		assessment := group.ComponentAssessment
 		isGo := ssbom.IsGoComponent(source, component.key, component.sbom)
-		rankLabel := fmt.Sprintf(d.label("Order %d", "順位 %d"), rank+1)
-		name := rankLabel + " · " + group.title
+		name := fmt.Sprintf("%d. %s", rank+1, group.title)
 		maxScore, maxIndex := -1.0, -1
 		for i, finding := range component.sbom.Vulns {
 			if score, err := strconv.ParseFloat(finding.CVSSScore, 64); err == nil && score > maxScore && score >= 0 && score <= 10 {
@@ -569,8 +582,21 @@ func (d *document) vulnerabilityDetails(components []reportComponent, groups []r
 			}
 		}
 		d.ensureSpace(7 * lineHeight)
+		d.repeatContext = name
 		d.sectionHeading(name)
-		d.repeatContext = rankLabel
+		if assessment.Upgrade == "" {
+			d.field(d.label("Target version", "建議升級版本"), d.label("No verified version", "尚無可確認的建議版本"))
+		} else {
+			d.field(d.label("Target version", "建議升級版本"), assessment.Upgrade)
+		}
+		actions := d.remediationActions(group, component.sbom, levels[group.Key])
+		if assessment.Upgrade != "" && assessment.Covered == len(component.sbom.Vulns) {
+			count := assessment.Covered * max(len(group.keys), 1)
+			actions[0] = fmt.Sprintf(d.label("Expected to fix all findings (%d)", "預計修補全部 %d 筆"), count)
+		}
+		for _, action := range actions {
+			d.write(action, lineHeight)
+		}
 		if assessment.Package != "" {
 			d.field(d.label("Package identity", "套件識別"), assessment.Ecosystem+" · "+assessment.Package)
 		}
@@ -600,8 +626,8 @@ func (d *document) vulnerabilityDetails(components []reportComponent, groups []r
 				vulnerability = vulnerability.GoAdvisoryDisplay()
 			}
 			count++
-			d.findingDetails(name, rankLabel, vulnerability, assessment, i, i == maxIndex, source, descriptions)
-			d.repeatContext = rankLabel
+			d.findingDetails(name, vulnerability, assessment, i, i == maxIndex, source, descriptions)
+			d.repeatFinding = ""
 		}
 		d.repeatContext = ""
 	}

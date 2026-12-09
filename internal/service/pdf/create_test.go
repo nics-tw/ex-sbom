@@ -115,12 +115,12 @@ func TestRemediationHomepageLinksToAllUrgentFindings(t *testing.T) {
 			doc := &document{language: lang}
 			require.Regexp(t, doc.label(`Components to update immediately[ 	]+\|[ 	]+4`, `需立即更新的元件[ 	]+\|[ 	]+4`), pages[0])
 			require.Contains(t, pages[0], doc.label("View remediation order", "查看修補順序表"))
-			require.NotContains(t, pages[0], doc.label("Order 1 ", "順位 1 "))
-			require.NotContains(t, pages[0], doc.label("Order 2 ", "順位 2 "))
+			require.NotContains(t, pages[0], "1. ")
+			require.NotContains(t, pages[0], "2. ")
 			continuation := strings.Join(pages[1:], "\n")
-			require.Contains(t, continuation, doc.label("Order 1 ", "順位 1 "))
-			require.Contains(t, continuation, doc.label("Order 2 ", "順位 2 "))
-			require.Contains(t, continuation, doc.label("Order 4 ", "順位 4 "))
+			require.Regexp(t, `(?m)^1\.\s+[a-d]-long-component-`, continuation)
+			require.Regexp(t, `(?m)^2\.\s+[a-d]-long-component-`, continuation)
+			require.Regexp(t, `(?m)^4\.\s+[a-d]-long-component-`, continuation)
 			require.Contains(t, continuation, "d-long-component-name-")
 		})
 	}
@@ -246,7 +246,7 @@ func TestRemediationHomepageKEVEvidence(t *testing.T) {
 			require.Contains(t, text, "Components to update immediately | "+tc.count)
 			require.Contains(t, text, "CVEs listed in CISA KEV | "+tc.kevCount)
 			if tc.name == "KEV with legacy display version" {
-				require.Contains(t, text, "Proposed upgrade | No verified version")
+				require.Contains(t, text, "Target version | No verified version")
 				require.Regexp(t, `Confirm the installed .{0,50}version and exposure[.]`, text)
 				require.Contains(t, text, "Coverage unverified")
 			}
@@ -317,32 +317,33 @@ func TestGenerateSearchableMultilingualPDF(t *testing.T) {
 				if tc.language == TraditionalChinese {
 					require.Contains(t, firstPage, "資料不完整")
 					require.Contains(t, text, "尚無可確認版本")
-					require.Contains(t, text, "此弱點的公告修補候選 | 9.9.9")
+					require.Contains(t, text, "公告候選版本")
 				} else {
 					require.Contains(t, firstPage, "Evidence incomplete")
 					require.Contains(t, text, "No verified version")
-					require.Contains(t, text, "Advisory candidates for this finding | 9.9.9")
+					require.Contains(t, text, "Advisory candidates")
 				}
 				require.Contains(t, text, tc.count+" | 3")
+				require.Contains(t, text, "9.9.9")
 				require.NotContains(t, text, "0.937221")
 				if tc.language == TraditionalChinese {
-					require.Contains(t, details, "順位 1 · urgent-package 1.0.0")
+					require.Contains(t, details, "1. urgent-package 1.0.0")
 					require.Regexp(t, `確認上游\s*相依元件`, details)
 
 					require.Regexp(t, `預計涵蓋的 KEV 弱點\s+\|\s+CVE-2024-0001\s+未確認涵蓋的 KEV 弱點\s+\|\s+CVE-2024-0002`, details)
 					require.Contains(t, text, "LEV | 未取得或未驗證")
 					require.Contains(t, text, "至少 2%（取自 EPSS）")
-					require.Contains(t, text, "建議升級的涵蓋情形 | 1.2.3 · 預計可處理此弱點")
-					require.Contains(t, text, "建議升級的涵蓋情形 | 1.2.3 · 尚未確認涵蓋")
+					require.Regexp(t, `修補情形[ \t]+預計可修補`, text)
+					require.Regexp(t, `修補情形[ \t]+尚未確認涵蓋`, text)
 				} else {
-					require.Contains(t, details, "Order 1 · urgent-package 1.0.0")
+					require.Contains(t, details, "1. urgent-package 1.0.0")
 					require.Regexp(t, `(?:Identify|Confirm) the parent(?:\s+dependency)?`, details)
 
 					require.Regexp(t, `KEV findings expected to be addressed\s+\|\s+CVE-2024-0001\s+KEV findings without confirmed coverage\s+\|\s+CVE-2024-0002`, details)
 					require.Contains(t, text, "LEV | Unavailable or unverified")
 					require.Contains(t, text, "At least 2% (from EPSS)")
-					require.Contains(t, text, "Coverage of proposed upgrade | 1.2.3 · Expected to address this finding")
-					require.Contains(t, text, "Coverage of proposed upgrade | 1.2.3 · Coverage not established")
+					require.Regexp(t, `Fix status[ \t]+Expected to address this finding`, text)
+					require.Regexp(t, `Fix status[ \t]+Coverage not established`, text)
 				}
 				for _, value := range []string{"測試專案", "候選版", "來源測試.json", strings.Repeat("e", 64), "TEST-EX-SBOM-0001", "跨頁內容", doc.label("See the original advisory for full details.", "完整內容請見原始公告")} {
 					require.Contains(t, text, value)
@@ -561,7 +562,62 @@ func TestFindingContinuationWithLongImportedIdentifiers(t *testing.T) {
 	cmd.Stdin = &output
 	raw, err := cmd.Output()
 	require.NoError(t, err)
-	require.Contains(t, string(raw), "Finding continued")
-	require.Contains(t, string(raw), "Order 1")
-	require.Contains(t, string(raw), "continuation evidence marker")
+	found := false
+	for _, page := range strings.Split(string(raw), "\f") {
+		if strings.Contains(page, "continuation evidence marker") {
+			require.Contains(t, page, "1. long-component-")
+			require.Contains(t, page, "(continued)")
+			require.Contains(t, page, "TEST-CONTINUED-")
+			found = true
+		}
+	}
+	require.True(t, found)
+}
+
+func TestFindingTablesKeepGroupedCoverageAndIndividualStatuses(t *testing.T) {
+	extract, err := exec.LookPath("pdftotext")
+	if err != nil {
+		t.Skip("pdftotext is required to verify finding tables")
+	}
+
+	const coveredID, affectedID, unknownID = "CVE-2025-10001", "CVE-2025-10002", "CVE-2025-10003"
+	findings := []ssbom.Vuln{
+		{ID: coveredID, CVEIDs: []string{coveredID}, CVSSScore: "8.7", EPSS: "0.2",
+			RepairEvidence: &ssbom.RepairEvidence{AdvisoryID: coveredID, Ecosystem: "npm", Package: "library", Installed: "1.19.0",
+				Ranges: []ssbom.RepairInterval{{Start: "0", Fixed: "1.20.3"}}}},
+		{ID: affectedID, CVEIDs: []string{affectedID}, CVSSScore: "6.5", KEV: ssbom.KEVListed, KEVCVE: affectedID,
+			RepairEvidence: &ssbom.RepairEvidence{AdvisoryID: affectedID, Ecosystem: "npm", Package: "library", Installed: "1.19.0",
+				Ranges: []ssbom.RepairInterval{{Start: "0", Fixed: "2.0.0"}}}},
+		{ID: unknownID, CVEIDs: []string{unknownID}, CVSSScore: "3.2"},
+	}
+	c := ssbom.Component{Name: "library", Version: "1.19.0", InstalledVersion: pdfConfirmedVersion("library", "1.19.0"), Vulns: findings}
+	bom := ssbom.FormattedSBOM{ComponentInfo: map[string]ssbom.Component{"one": c, "two": c}}
+
+	for _, lang := range []string{English, TraditionalChinese} {
+		t.Run(lang, func(t *testing.T) {
+			var out bytes.Buffer
+			require.NoError(t, Generate(&out, Report{Language: lang, SBOM: bom}))
+			cmd := exec.Command(extract, "-layout", "-", "-")
+			cmd.Stdin = &out
+			raw, err := cmd.Output()
+			require.NoError(t, err)
+			d := document{language: lang}
+			_, details, ok := strings.Cut(string(raw), d.label("Vulnerability details", "弱點明細"))
+			require.True(t, ok)
+			require.Contains(t, details, "1. library 1.19.0")
+			require.Contains(t, details, d.label("Target version | 1.20.3", "建議升級版本 | 1.20.3"))
+			require.Contains(t, details, d.label("Expected fixes: 2", "預計修補 2 筆"))
+			require.Contains(t, details, d.label("Follow-up findings: 4", "另有 4 筆需追蹤"))
+			require.Equal(t, 3, strings.Count(details, d.label("Fix status", "修補情形")))
+
+			for _, tc := range []struct{ id, status string }{
+				{coveredID, d.label("Expected to address this finding", "預計可修補")},
+				{affectedID, d.label("Advisory still lists this version as affected", "公告顯示仍受影響")},
+				{unknownID, d.label("Coverage not established", "尚未確認涵蓋")},
+			} {
+				require.Regexp(t, `(?m)^`+tc.id+`[^\n]*\n`+
+					regexp.QuoteMeta(d.label("Fix status", "修補情形"))+`[ \t]+`+regexp.QuoteMeta(tc.status), details)
+			}
+		})
+	}
 }

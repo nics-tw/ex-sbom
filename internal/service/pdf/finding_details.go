@@ -10,25 +10,40 @@ import (
 	ssbom "ex-sbom/internal/service/sbom"
 )
 
-func (d *document) findingDetails(name, rank string, v ssbom.Vuln, a ssbom.ComponentAssessment, i int, highestCVSS bool, source *ssbom.ReportSource, descriptions map[[2]string]string) {
-	heading := rank + "  ·  " + v.ID
-	d.ensureSpace(float64(len(d.wrap(v.ID, d.width))+3) * lineHeight)
-	d.Ln(2)
-	d.SetFontSize(10.5)
-	d.write(v.ID, lineHeight)
-	d.SetFontSize(9)
-	d.repeatContext = heading
-	if a.Upgrade != "" {
-		coverage := d.label("Coverage not established", "尚未確認涵蓋")
-		if a.CoveredFindings[i] {
-			coverage = d.label("Expected to address this finding", "預計可處理此弱點")
-		} else if a.StillAffectedFindings[i] {
-			coverage = d.label("Advisory still lists this version as affected", "公告顯示此版本仍受影響")
-		}
-		d.field(d.label("Coverage of proposed upgrade", "建議升級的涵蓋情形"), a.Upgrade+" · "+coverage)
-	} else {
-		d.field(d.label("Proposed upgrade", "建議升級版本"), d.label("No verified version", "尚無可確認版本"))
+func (d *document) findingDetails(name string, v ssbom.Vuln, a ssbom.ComponentAssessment, i int, highestCVSS bool, source *ssbom.ReportSource, descriptions map[[2]string]string) {
+	kev, _ := v.KEVEvidence()
+	epss, cvss, lev := d.riskIndicatorValues(v, source)
+	kevLabel := d.label("Check incomplete", "查核未完成")
+	switch kev {
+	case ssbom.KEVListed:
+		kevLabel = d.label("Listed", "已列入")
+	case ssbom.KEVUnlisted:
+		kevLabel = d.label("Not listed", "未列入")
 	}
+
+	coverage := d.label("No verified version", "尚無可確認的建議版本")
+	if a.Upgrade != "" {
+		coverage = d.label("Coverage not established", "尚未確認涵蓋")
+		if a.CoveredFindings[i] {
+			coverage = d.label("Expected to address this finding", "預計可修補")
+		} else if a.StillAffectedFindings[i] {
+			coverage = d.label("Advisory still lists this version as affected", "公告顯示仍受影響")
+		}
+	}
+
+	title := cmp.Or(v.ID, d.label("Identifier unavailable", "未取得弱點識別碼"))
+	if i == a.DriverIndex() {
+		title += d.label(" · Used for ranking", "｜用於排序")
+	}
+	rows := [][2]string{
+		{d.label("Fix status", "修補情形"), coverage},
+		{d.label("Risk indicators", "風險指標"), "EPSS " + epss + " · CVSS " + cvss + " · LEV " + lev},
+		{"CISA KEV", kevLabel},
+	}
+	if candidates := strings.Trim(strings.Join([]string{v.SuggestFixVersion, v.OtherFixVersions}, ", "), ", "); candidates != "" {
+		rows = append(rows, [2]string{d.label("Advisory candidates", "公告候選版本"), candidates})
+	}
+	d.findingTable(title, v.ID, rows)
 	if summary := d.advisoryText(v.Summary); summary != "" {
 		d.write(summary, lineHeight)
 	}
@@ -36,22 +51,8 @@ func (d *document) findingDetails(name, rank string, v ssbom.Vuln, a ssbom.Compo
 	if highestCVSS {
 		scores = d.label("Component maximum: ", "元件最高 ") + scores
 	}
-	if i == a.DriverIndex() {
-		d.write(d.label("Finding used for ranking", "此弱點用於排序"), lineHeight)
-	}
 	d.write(scores, lineHeight)
-	kev, _ := v.KEVEvidence()
 	d.write(d.rankingSignal(v, v.ExploitationSignal(kev, source), source), lineHeight)
-	var fixes []string
-	if v.SuggestFixVersion != "" {
-		fixes = append(fixes, d.label("Advisory candidates for this finding", "此弱點的公告修補候選")+"  |  "+v.SuggestFixVersion)
-	}
-	if v.OtherFixVersions != "" {
-		fixes = append(fixes, d.label("Other advisory candidates", "其他公告候選版本")+"  |  "+v.OtherFixVersions)
-	}
-	if len(fixes) > 0 {
-		d.write(strings.Join(fixes, "    ·    "), lineHeight)
-	}
 	if len(v.Aliases) > 0 {
 		d.field(d.label("Other identifiers", "其他識別碼"), strings.Join(v.Aliases, ", "))
 	}
@@ -73,6 +74,54 @@ func (d *document) findingDetails(name, rank string, v ssbom.Vuln, a ssbom.Compo
 		}
 		d.SetTextColor(24, 37, 42)
 	}
+}
+
+func (d *document) findingTable(title, id string, rows [][2]string) {
+	widths := []float64{d.width * 0.28, d.width * 0.72}
+	d.SetFontSize(10.5)
+	titleLines := d.wrap(title, d.width)
+	d.SetFontSize(9)
+	tableLines := make([][][]textLine, 0, len(rows))
+	height := len(titleLines)
+	for _, row := range rows {
+		lines, rowHeight := d.tableLines(row[:], widths)
+		tableLines = append(tableLines, lines)
+		height += rowHeight
+	}
+	// A normal block moves as a unit. A block taller than a fresh page
+	// starts with its heading and then advances line by line.
+	needed := float64(height)*lineHeight + 3
+	freshPageSpace := d.bottom - pageContentTop - 4 - 6.5 - 2*lineHeight
+	if needed > freshPageSpace {
+		firstRow := tableLines[0]
+		firstRowHeight := max(len(firstRow[0]), len(firstRow[1]))
+		needed = min(float64(len(titleLines)+firstRowHeight)*lineHeight+3, freshPageSpace)
+	}
+	d.ensureSpace(needed)
+	d.Ln(3)
+	d.repeatFinding = id
+	d.SetFontSize(10.5)
+	for _, line := range titleLines {
+		d.ensureSpace(lineHeight)
+		d.textCell(d.width, lineHeight, line, 1)
+	}
+	d.SetFontSize(9)
+	for i, lines := range tableLines {
+		for n := 0; n < max(len(lines[0]), len(lines[1])); n++ {
+			d.ensureSpace(lineHeight)
+			if i == 0 {
+				d.SetFillColor(227, 239, 242)
+				d.Rect(margin, d.GetY(), d.width, lineHeight, "F")
+			} else {
+				d.SetFillColor(238, 242, 243)
+				d.Rect(margin, d.GetY(), widths[0], lineHeight, "F")
+			}
+			d.drawTableLine(lines, widths, n, -1, reportTableRow{})
+		}
+		d.SetDrawColor(227, 233, 236)
+		d.Line(margin, d.GetY(), margin+d.width, d.GetY())
+	}
+	d.Ln(1)
 }
 
 func (d *document) findingScores(v ssbom.Vuln, source *ssbom.ReportSource) string {

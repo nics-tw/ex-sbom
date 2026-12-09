@@ -712,7 +712,7 @@ test("downloads verified remediation findings after storing and reopening an SBO
     content = content.replaceAll("\u200b", "");
     const continuous = content.replace(/\s+/g, " ");
     expect(continuous).toContain(lang === "en" ? "Update immediately" : "立即更新");
-    expect(continuous).toMatch(/(?:Coverage of proposed upgrade|建議升級的涵蓋情形) \| 1\.3\.1/);
+    expect(continuous).toMatch(/(?:Target version|建議升級版本) \| 1\.3\.1/);
     const [summaryPage, rankingPage] = content.split("\f");
     const summary = summaryPage.replace(/\s+/g, " ");
     expect(summary).toMatch(lang === "en" ? /Remediation tasks 1\b/ : /修補工作項數 1\b/);
@@ -724,10 +724,10 @@ test("downloads verified remediation findings after storing and reopening an SBO
     expect(ranking).toMatch(/1\.0\.0/);
     expect(ranking).toMatch(/EPSS[:：].*CVSS[:：].*LEV[:：]/);
     expect(continuous).not.toMatch(/KEV findings without confirmed coverage|未確認涵蓋的 KEV 弱點/);
-    expect(content).toMatch(/^(?:Order|順位) 1 · fixture-remediation 1\.0\.0$/m);
-    const findingHeading = /^CVE-2025-99999$/m;
+    expect(content).toMatch(/^1\. fixture-remediation 1\.0\.0$/m);
+    const findingHeading = /^CVE-2025-99999[^\n]*$/m;
     expect(content).toMatch(findingHeading);
-    const findingText = content.split(findingHeading)[1].split(/^(?:Order|順位) \d+ · /m)[0];
+    const findingText = content.split(findingHeading)[1].split(/^\d+\. /m)[0];
     expect(findingText).toMatch(/\bLEV\s*\|\s*37% · nist-cswp41-eq10-v1/);
     expect(content).not.toMatch(/\bLEV\s*\|\s*41%/);
   }
@@ -788,7 +788,7 @@ test("formats Go advisory candidates in preview, saved details and PDF", async (
     return;
   }
   const report = content.replaceAll("\u200b", "");
-  expect(report).toMatch(/Advisory candidates for this finding\s+(?:\|\s+)?v1\.2\.4(?:\s|$)/);
+  expect(report).toMatch(/^Advisory candidates[ \t]+v1\.2\.4(?:[ \t]|$)/m);
   expect(report).toContain("No verified version");
 });
 
@@ -824,8 +824,8 @@ test("preserves KEV while conflicting installed versions await confirmation", as
   await page.goto(service.url);
   await selectProject(page, project, projectName);
   for (const [version, priority, count, path] of [
-    [pending, /Order 1 · fixture-remediation 1\.0\.0 .*Component priority \| Prioritize remediation/, "Unknown", "pending.pdf"],
-    [confirmed, /Order 1 · fixture-remediation 1\.0\.0 .*Component priority \| Update immediately/, "1", "confirmed.pdf"],
+    [pending, /1\. fixture-remediation 1\.0\.0 .*Component priority \| Prioritize remediation/, "Unknown", "pending.pdf"],
+    [confirmed, /1\. fixture-remediation 1\.0\.0 .*Component priority \| Update immediately/, "1", "confirmed.pdf"],
   ]) {
     const response = await page.request.get(new URL(
       `/projects/${project}/sboms/${encodeURIComponent(version)}/report?lang=en`, service.url,
@@ -848,7 +848,7 @@ test("preserves KEV while conflicting installed versions await confirmation", as
     expect(text).toContain("CVE-2025-99999");
     if (version === pending) {
       expect(text).toMatch(/Confirm the installed .{0,50}version and exposure\./);
-      expect(text).toContain("Proposed upgrade | No verified version");
+      expect(text).toContain("Target version | No verified version");
       expect(text).toMatch(/Coverage (?:is )?unverified/);
     }
   }
@@ -898,14 +898,14 @@ test("keeps remediation findings and PDF download available when risk feeds fail
     return;
   }
   text = text.replaceAll("\u200b", "");
-  expect(text).toMatch(/順位 1 · fixture-remediation 1\.0\.0\s+(?:套件識別[^\n]*\n)?元件處理等級\s*\|\s*排程處理/);
-  expect(text).toMatch(/建議升級的涵蓋情形\s*\|\s*1\.3\.1/);
+  expect(text).toMatch(/1\. fixture-remediation 1\.0\.0[\s\S]*?元件處理等級\s*\|\s*排程處理/);
+  expect(text).toMatch(/建議升級版本\s*\|\s*1\.3\.1/);
   expect(text).toContain("全部 3 筆");
   expect(text).toContain("EPSS：未取得");
   expect(text).toContain("LEV：未取得");
-  const findingHeading = /^CVE-2025-99999$/m;
+  const findingHeading = /^CVE-2025-99999[^\n]*$/m;
   expect(text).toMatch(findingHeading);
-  const findingText = text.split(findingHeading)[1].split(/^順位 \d+ · /m)[0];
+  const findingText = text.split(findingHeading)[1].split(/^\d+\. /m)[0];
   expect(findingText).toMatch(/EPSS\s+未取得/);
   expect(findingText).toMatch(/LEV\s*\|\s*未取得或未驗證/);
   expect(findingText).toContain("資料不足：EPSS, LEV, KEV");
