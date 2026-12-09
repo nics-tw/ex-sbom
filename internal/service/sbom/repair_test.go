@@ -26,6 +26,7 @@ func TestVerifiedRepair(t *testing.T) {
 	rows := bom.RemediationAssessments(nil)
 	require.Equal(t, "1.20.9", rows[0].Upgrade)
 	require.Equal(t, 2, rows[0].Covered)
+	require.Equal(t, []bool{false, false, true}, rows[0].StillAffectedFindings)
 	require.Equal(t, 0, rows[0].CumulativeFullyCoveredCVEs)
 	require.Equal(t, 2, rows[1].CumulativeFullyCoveredCVEs)
 	require.Equal(t, []string{urgent.ID}, rows[0].ResidualUrgentCVEs)
@@ -39,6 +40,28 @@ func TestVerifiedRepair(t *testing.T) {
 	require.Empty(t, bom.RemediationAssessments(nil)[0].Upgrade)
 	early.RepairEvidence.Ranges[1].Fixed = "1.21.0-rc.1"
 	require.Empty(t, bom.RemediationAssessments(nil)[0].Upgrade)
+}
+
+func TestVerifiedRepairPrefersLowestVersionCoveringAllFindings(t *testing.T) {
+	makeFinding := func(score float64, fixed string) FindingAssessment {
+		return FindingAssessment{HasCVSS: true, CVSS: score, Finding: Vuln{RepairEvidence: &RepairEvidence{
+			Ecosystem: "npm", Package: "qs", Installed: "6.7.0",
+			Ranges: []RepairInterval{{Start: "0", Fixed: fixed}},
+		}}}
+	}
+	high := makeFinding(7.5, "6.7.3")
+	low := makeFinding(5.3, "6.16.1")
+	high.Finding.RepairEvidence.Ranges = append(high.Finding.RepairEvidence.Ranges,
+		RepairInterval{Start: "6.17.0", Fixed: "6.18.0"})
+	for _, findings := range [][]FindingAssessment{{high, low}, {low, high}} {
+		version, covered := verifiedRepair("6.7.0", findings)
+		require.Equal(t, "6.16.1", version)
+		require.Len(t, covered, 2)
+	}
+	low.Finding.RepairEvidence = nil
+	version, covered := verifiedRepair("6.7.0", []FindingAssessment{low, high})
+	require.Equal(t, "6.7.3", version)
+	require.Len(t, covered, 1)
 }
 
 func TestVerifiedRepairWithoutHighSeverityIncludesScoredAndUnscored(t *testing.T) {

@@ -620,8 +620,8 @@ test("downloads verified remediation findings after storing and reopening an SBO
   const { bom_result: previewBOM, remediation_by_component } = (await preview.json()).data;
   const assessment = remediation_by_component["fixture-remediation"];
   expect(assessment).toMatchObject({
-    priority: "urgent", installed_version: "1.0.0", upgrade: "1.2.3", kev_status: "listed",
-    driver_id: "CVE-2025-99999", residual_kev: ["CVE-2025-99997"], covered: 2, total: 3,
+    priority: "urgent", installed_version: "1.0.0", upgrade: "1.3.1", kev_status: "listed",
+    driver_id: "CVE-2025-99999", residual_kev: [], covered: 3, total: 3,
   });
   const previewComponent = page.locator("#sbom-preview-summary").getByRole("button", { name: "fixture-remediation" });
   await page.setViewportSize({ width: 640, height: 900 });
@@ -629,8 +629,8 @@ test("downloads verified remediation findings after storing and reopening an SBO
   await previewComponent.focus();
   await page.keyboard.press("Enter");
   const advice = page.getByRole("region", { name: "Update immediately", exact: true });
-  await expect(advice).toContainText("1.0.0 → 1.2.3");
-  await expect(advice).toContainText("2/3");
+  await expect(advice).toContainText("1.0.0 → 1.3.1");
+  await expect(advice).toContainText("3/3");
   await expect(advice).toContainText("CVE-2025-99997");
   await expect(advice.getByRole("heading", { name: "How to confirm the fix" })).toBeVisible();
   expect(await advice.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
@@ -680,8 +680,8 @@ test("downloads verified remediation findings after storing and reopening an SBO
     await savedComponent.focus();
     await page.keyboard.press("Enter");
     const savedAdvice = page.getByRole("region", { name: lang === "en" ? "Update immediately" : "立即更新", exact: true });
-    await expect(savedAdvice).toContainText("1.0.0 → 1.2.3");
-    await expect(savedAdvice).toContainText("2/3");
+    await expect(savedAdvice).toContainText("1.0.0 → 1.3.1");
+    await expect(savedAdvice).toContainText("3/3");
     await expect(savedAdvice).toContainText("CVE-2025-99997");
     await page.keyboard.press("Escape");
     await expect(savedComponent).toBeFocused();
@@ -712,14 +712,26 @@ test("downloads verified remediation findings after storing and reopening an SBO
     content = content.replaceAll("\u200b", "");
     const continuous = content.replace(/\s+/g, " ");
     expect(continuous).toContain(lang === "en" ? "Update immediately" : "立即更新");
-    expect(continuous).toMatch(/1\.0\.0\s*→\s*1\.2\.3/);
-    expect(continuous).toContain("2/3");
-    expect(continuous).toMatch(/(?:KEV findings without confirmed coverage in this version|此版本未確認涵蓋的 KEV 弱點)\s*(?:\|\s*)?CVE-2025-99997/);
-    const findingHeading = /^(?:CVE-2025-99999 · fixture-remediation 1\.0\.0|(?:Component|元件)\s*\|\s*fixture-remediation\n(?:Version|版本)\s*\|\s*1\.0\.0\n(?:Vulnerability ID|弱點識別碼)\s*\|\s*CVE-2025-99999)$/m;
+    const [summaryPage, rankingPage] = content.split("\f");
+    const detailPage = content.split("\f").find((pdfPage) => /^1\. fixture-remediation 1\.0\.0$/m.test(pdfPage));
+    expect(detailPage).toBeDefined();
+    expect(detailPage.replace(/\s+/g, " ")).toMatch(/(?:Target version Expected fixes|建議升級版本 預計修補) npm ·(?: fixture-remediation)? 1\.0\.0 1\.3\.1/);
+    const summary = summaryPage.replace(/\s+/g, " ");
+    expect(summary).toMatch(lang === "en" ? /Remediation tasks 1\b/ : /修補工作項數 1\b/);
+    expect(summary).toMatch(lang === "en" ? /Findings expected to be addressed\b.*\b3\s*\/\s*3\b/ : /建議版本預計涵蓋的弱點紀錄.*3\s*\/\s*3/);
+    expect(summary).not.toMatch(/If only action 1 is completed|若本輪只完成第 1 項/);
+    const ranking = rankingPage.replace(/\s+/g, " ");
+    expect(ranking).toContain(lang === "en" ? "Ranking factors" : "排序依據");
+    expect(ranking).toMatch(/fixture-remediation 1\.3\.1 (?:All 3 findings|全部 3 筆)/);
+    expect(ranking).toMatch(/1\.0\.0/);
+    expect(ranking).toMatch(/EPSS[:：].*CVSS[:：].*LEV[:：]/);
+    expect(continuous).not.toMatch(/KEV findings without confirmed coverage|未確認涵蓋的 KEV 弱點/);
+    expect(content).toMatch(/^1\. fixture-remediation 1\.0\.0$/m);
+    const findingHeading = /^CVE-2025-99999[^\n]*$/m;
     expect(content).toMatch(findingHeading);
-    const findingText = content.split(findingHeading)[1].split(/^(?:CVE-\d{4}-\d+ · |(?:Component|元件)\s*\|)/m)[0];
-    expect(findingText).toMatch(/^LEV[ \t]+(?:\|[ \t]+)?37%$/m);
-    expect(content).not.toMatch(/^LEV[ \t]+(?:\|[ \t]+)?41%$/m);
+    const findingText = content.split(findingHeading)[1].split(/^\d+\. /m)[0];
+    expect(findingText).toMatch(/\bLEV\s*\|\s*37% · nist-cswp41-eq10-v1/);
+    expect(content).not.toMatch(/\bLEV\s*\|\s*41%/);
   }
 });
 
@@ -778,7 +790,7 @@ test("formats Go advisory candidates in preview, saved details and PDF", async (
     return;
   }
   const report = content.replaceAll("\u200b", "");
-  expect(report).toMatch(/Advisory candidates for this finding\s+(?:\|\s+)?v1\.2\.4(?:\s|$)/);
+  expect(report).toMatch(/^Advisory candidates[ \t]+v1\.2\.4(?:[ \t]|$)/m);
   expect(report).toContain("No verified version");
 });
 
@@ -814,8 +826,8 @@ test("preserves KEV while conflicting installed versions await confirmation", as
   await page.goto(service.url);
   await selectProject(page, project, projectName);
   for (const [version, priority, count, path] of [
-    [pending, /Prioritize fix assessment[\s\S]*?fixture-remediation/i, "Unknown", "pending.pdf"],
-    [confirmed, /Update immediately[\s\S]*?fixture-remediation/i, "1", "confirmed.pdf"],
+    [pending, /1\. fixture-remediation 1\.0\.0 .*Component priority \| Prioritize remediation/, "Unknown", "pending.pdf"],
+    [confirmed, /1\. fixture-remediation 1\.0\.0 .*Component priority \| Update immediately/, "1", "confirmed.pdf"],
   ]) {
     const response = await page.request.get(new URL(
       `/projects/${project}/sboms/${encodeURIComponent(version)}/report?lang=en`, service.url,
@@ -833,12 +845,12 @@ test("preserves KEV while conflicting installed versions await confirmation", as
     }
     text = text.replaceAll("\u200b", "").replace(/\s+/g, " ");
     expect(text).toMatch(priority);
-    expect(text).toMatch(new RegExp(`Components (?:to )?update immediately ${count}(?: |$)`));
+    expect(text).toMatch(new RegExp(`Components (?:to )?update immediately \\| ${count}(?: |$)`));
     expect(text).toContain("CVEs listed in CISA KEV 2");
     expect(text).toContain("CVE-2025-99999");
     if (version === pending) {
-      expect(text).toContain("Confirm the installed version");
-      expect(text).toContain("Upgrade to test No verified version");
+      expect(text).toMatch(/Confirm the installed .{0,50}version and exposure\./);
+      expect(text).toMatch(/Target version Expected fixes npm ·(?: fixture-remediation)? 1\.0\.0 No verified version/);
       expect(text).toMatch(/Coverage (?:is )?unverified/);
     }
   }
@@ -888,12 +900,17 @@ test("keeps remediation findings and PDF download available when risk feeds fail
     return;
   }
   text = text.replaceAll("\u200b", "");
-  expect(text).toMatch(/安排評估\s*\|\s*fixture-remediation/);
-  expect(text).toMatch(/KEV\s*(?:\|\s*)?尚未查核/);
-  expect(text).toMatch(/EPSS\s*(?:\|\s*)?未記錄/);
-  expect(text).toMatch(/綜合利用指標\s*(?:\|\s*)?資料不足/);
-  expect(text).toMatch(/LEV\s*(?:\|\s*)?未取得或未驗證/);
-  expect(text).toContain("CVE-2025-99999");
+  expect(text).toMatch(/1\. fixture-remediation 1\.0\.0[\s\S]*?元件處理等級\s*\|\s*排程處理/);
+  expect(text.replace(/\s+/g, " ")).toMatch(/建議升級版本 預計修補 npm ·(?: fixture-remediation)? 1\.0\.0 1\.3\.1/);
+  expect(text).toContain("全部 3 筆");
+  expect(text).toContain("EPSS：未取得");
+  expect(text).toContain("LEV：未取得");
+  const findingHeading = /^CVE-2025-99999[^\n]*$/m;
+  expect(text).toMatch(findingHeading);
+  const findingText = text.split(findingHeading)[1].split(/^\d+\. /m)[0];
+  expect(findingText).toMatch(/EPSS\s+未取得/);
+  expect(findingText).toMatch(/LEV\s*\|\s*未取得或未驗證/);
+  expect(findingText).toContain("資料不足：EPSS, LEV, KEV");
 });
 
 test("explains a blank project name and lets the user correct it", async ({ page, service }) => {

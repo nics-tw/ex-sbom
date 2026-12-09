@@ -4,6 +4,7 @@ package pdf
 
 import (
 	"bytes"
+	"cmp"
 	"compress/gzip"
 	_ "embed"
 	"fmt"
@@ -18,8 +19,6 @@ import (
 	"unicode"
 	"unicode/utf16"
 
-	"ex-sbom/client/cisa"
-	"ex-sbom/client/first"
 	"ex-sbom/internal/domain"
 	ssbom "ex-sbom/internal/service/sbom"
 
@@ -113,7 +112,8 @@ type document struct {
 	fontBuffer        sfnt.Buffer
 	glyphs            map[rune]bool
 	width, bottom     float64
-	repeatHeading     string
+	repeatComponent   func()
+	repeatFinding     string
 	usedGlyphFallback bool
 }
 
@@ -143,6 +143,7 @@ func generateUntagged(w io.Writer, report Report) error {
 	pdf.SetTitle(title, true)
 	pdf.SetCreator("ex-sbom", true)
 	pdf.SetCreationDate(report.GeneratedAt)
+	pdf.SetModificationDate(report.GeneratedAt)
 	pdf.SetHeaderFunc(func() {
 		pdf.SetFont(reportFont, "", 8)
 		pdf.SetTextColor(73, 92, 104)
@@ -179,120 +180,50 @@ func generateUntagged(w io.Writer, report Report) error {
 	doc.SetTextColor(24, 37, 42)
 	doc.field(doc.label("Project", "專案"), report.Project.Name)
 	doc.field(doc.label("Version", "版本"), report.Version)
+	doc.field(doc.label("Source file", "來源檔案"), source.FileName)
 	doc.field(doc.label("SBOM specification", "SBOM 規格"), source.Specification)
 	doc.field(doc.label("Vulnerability query status", "弱點查詢狀態"), doc.queryStatus(source.Status, len(assessments)))
 	if queryTime := recordedUTC(source.QueriedAt); queryTime != "" {
 		doc.field(doc.label("Vulnerability query time (UTC)", "弱點查詢時間（UTC）"), queryTime)
 	}
 	kevCount, kevComplete, evidenceComplete := remediationEvidence(source, report.SBOM.ComponentInfo)
-	continuationLink := doc.remediationSummary(assessments, report.SBOM.ComponentToLevel, source, doc.urgencyCount(kevCount, kevComplete), evidenceComplete)
-	if continuationLink != 0 {
-		doc.remediationContinuation(assessments, report.SBOM, continuationLink, evidenceComplete)
-	}
-
-	doc.section(doc.label("Report information", "報告資訊"))
-	doc.field(doc.label("Project ID", "專案識別碼"), strconv.FormatInt(report.Project.ID, 10))
-	doc.field(doc.label("Source file", "來源檔案"), source.FileName)
-	doc.field(doc.label("Source file SHA-256", "來源檔案 SHA-256"), source.FileSHA256)
-	doc.field(doc.label("Generated at (UTC)", "產製時間（UTC）"), report.GeneratedAt.UTC().Format("2006-01-02 15:04:05"))
-
-	doc.field(doc.label("Vulnerability query time (UTC)", "弱點查詢時間（UTC）"), recordedUTC(source.QueriedAt))
-	doc.field(doc.label("CISA KEV catalog version", "CISA KEV 目錄版本"), source.KEVCatalogVersion)
-	doc.field(doc.label("KEV catalog retrieved at (UTC)", "KEV 目錄取得時間（UTC）"), recordedUTC(source.KEVCheckedAt))
-
+	levels := pdfLevels(report.SBOM)
+	groups := doc.remediationGroups(assessments, report.SBOM, levels)
 	components := sortedComponents(report.SBOM)
-	var findings, direct, transitive, unknown, affected, directAffected, transitiveAffected int
-	knownCVEs := make(map[string]struct{})
-	var severities [6]int
-	var epssBands, levBands, indeterminateLEV [3]int
-	var unavailableLEV int
-	for _, component := range components {
-		findings += len(component.sbom.Vulns)
-		if len(component.sbom.Vulns) > 0 {
-			affected++
-		}
-		for _, vuln := range component.sbom.Vulns {
-			if cisa.IsCVE(vuln.ID) {
-				knownCVEs[vuln.ID] = struct{}{}
-			}
-			for _, id := range vuln.CVEIDs {
-				if cisa.IsCVE(id) {
-					knownCVEs[id] = struct{}{}
-				}
-			}
-			severities[severity(vuln.CVSSScore)]++
-			epss, hasEPSS := first.ParseProbability(vuln.EPSS)
-			lev, hasLEV := vuln.VerifiedLEV()
-			if !hasLEV {
-				unavailableLEV++
-			}
-			for i, threshold := range [...]float64{0.1, 0.5, 0.9} {
-				if hasEPSS && epss >= threshold {
-					epssBands[i]++
-				}
-				if hasLEV && lev >= threshold {
-					levBands[i]++
-				} else if hasLEV && vuln.LEVPartial {
-					indeterminateLEV[i]++
-				}
-			}
-		}
-		switch component.scope {
-		case "direct":
-			direct++
-			if len(component.sbom.Vulns) > 0 {
-				directAffected++
-			}
-		case "transitive":
-			transitive++
-			if len(component.sbom.Vulns) > 0 {
-				transitiveAffected++
-			}
-		default:
-			unknown++
-		}
+	continuationLink := doc.remediationSummary(groups, assessments, report.SBOM.ComponentInfo, len(components), source, evidenceComplete)
+	if continuationLink != 0 {
+		doc.remediationContinuation(groups, report.SBOM, levels, continuationLink)
 	}
 
-	doc.section(doc.label("Analysis summary", "分析摘要"))
-	doc.field(doc.label("Vulnerability query status", "弱點查詢狀態"), doc.queryStatus(source.Status, findings))
-	doc.field(doc.label("Components", "元件數"), strconv.Itoa(len(components)))
-	doc.field(doc.label("Direct / Transitive / Unclassified", "直接／間接／未分類"), fmt.Sprintf("%d / %d / %d", direct, transitive, unknown))
-	doc.field(doc.label("Components with findings", "有弱點紀錄的元件數"), strconv.Itoa(affected))
-	doc.field(doc.label("Direct / transitive components with findings", "有弱點紀錄的直接／間接元件"), fmt.Sprintf("%d / %d", directAffected, transitiveAffected))
-	doc.field(doc.label("Component-vulnerability findings", "元件弱點紀錄數"), strconv.Itoa(findings))
-	doc.field(doc.label("Distinct CVEs identified in stored findings", "已儲存紀錄中可識別的不重複 CVE 數"), strconv.Itoa(len(knownCVEs)))
-	if source.Status != ssbom.QueryCompleted {
-		doc.field(doc.label("Coverage", "資料涵蓋情形"), doc.label(
-			"Counts cover stored findings only. Complete the vulnerability query and verify coverage before deferring work.",
-			"件數僅涵蓋已儲存的紀錄。請補查弱點並核對涵蓋範圍，再決定哪些項目可以延後。"))
+	analysis := summarizeComponents(components)
+	doc.analysisSummary(analysis, len(components), source, hasComponentEdge(report.SBOM), doc.urgencyCount(kevCount, kevComplete))
+	if len(assessments) != 0 {
+		doc.remediationPriorityCounts(assessments, evidenceComplete)
 	}
-	doc.field(doc.label("CVSS critical / high / medium / low / none / unavailable", "CVSS 極高／高／中／低／無／未提供"),
-		fmt.Sprintf("%d / %d / %d / %d / %d / %d", severities[5], severities[4], severities[3], severities[2], severities[1], severities[0]))
-	doc.field("EPSS ≥ 10% / 50% / 90%", fmt.Sprintf("%d / %d / %d", epssBands[0], epssBands[1], epssBands[2]))
-	if source.LEVDisabled() {
-		doc.field("LEV", doc.label("Disabled at scan time", "掃描時未啟用"))
-	} else {
-		doc.field(doc.label("LEV confirmed ≥ 10% / 50% / 90%", "LEV 已達 10%／50%／90%"), fmt.Sprintf("%d / %d / %d", levBands[0], levBands[1], levBands[2]))
-		if indeterminateLEV != [3]int{} {
-			doc.field(doc.label("LEV lower bound inconclusive at 10% / 50% / 90%", "LEV 下限尚無法判定是否達 10%／50%／90%"), fmt.Sprintf("%d / %d / %d", indeterminateLEV[0], indeterminateLEV[1], indeterminateLEV[2]))
-		}
-		if unavailableLEV > 0 {
-			doc.field(doc.label("LEV unavailable or unverified", "LEV 未取得或未驗證"), strconv.Itoa(unavailableLEV))
-		}
-	}
-	doc.field(doc.label("Analysis scope", "分析範圍"), doc.label(
-		"Findings are the records stored for this SBOM version. A finding shared by multiple components is counted for each component.",
-		"本報告呈現此 SBOM 版本儲存的弱點紀錄。同一弱點涉及多個元件時，按元件分別計入。"))
-
+	doc.vulnerabilityDetails(components, groups, levels, source)
+	doc.AddPage()
+	doc.componentTable(components)
+	doc.section(doc.label("Ranking method and data limitations", "排序方法與資料限制"))
 	if len(assessments) != 0 {
 		doc.field(doc.label("Ranking policy", "排序規則"), doc.remediationPolicy())
 		doc.field(doc.label("Repair version policy", "修補版本選擇"), doc.repairVersionPolicy())
 		doc.field(doc.label("Exploitation signal calculation", "綜合利用指標算法"), doc.exploitationMethod())
+		doc.field(doc.label("Interpreting the lower bound", "下限解讀"), doc.label(
+			"“At least” indicates the known lower bound. A lower bound at or above the threshold confirms that it is met. A lower bound below it is inconclusive. Recent LEV uses 30 days of EPSS history. To use a longer history, configure EPSS_ARCHIVE_DIR, build the index with ex-sbom lev-index build, and import again.",
+			"「至少」表示已知下限。下限達到門檻，即可判定達標。下限低於門檻時，單靠下限無法判定。近期 LEV 使用近 30 天的 EPSS 資料。若需使用較長的歷史資料，請設定 EPSS_ARCHIVE_DIR、執行 ex-sbom lev-index build 建立索引，再重新匯入。"))
 	}
 	doc.field(doc.label("Review notes", "查核說明"), doc.reviewNotes())
 
-	doc.componentTable(components)
-	doc.vulnerabilityDetails(components, assessments, source)
+	doc.riskStatistics(analysis, source)
+	doc.reportFields(doc.label("Report sources and verification", "報告來源與查核"), "", [][2]string{
+		{doc.label("Project ID", "專案識別碼"), strconv.FormatInt(report.Project.ID, 10)},
+		{doc.label("Source file", "來源檔案"), source.FileName},
+		{doc.label("Source file SHA-256", "來源檔案 SHA-256"), source.FileSHA256},
+		{doc.label("Generated at (UTC)", "產製時間（UTC）"), recordedUTC(&report.GeneratedAt)},
+		{doc.label("Vulnerability query time (UTC)", "弱點查詢時間（UTC）"), recordedUTC(source.QueriedAt)},
+		{doc.label("CISA KEV catalog version", "CISA KEV 目錄版本"), source.KEVCatalogVersion},
+		{doc.label("KEV catalog retrieved at (UTC)", "KEV 目錄取得時間（UTC）"), recordedUTC(source.KEVCheckedAt)},
+	})
 	if doc.usedGlyphFallback {
 		doc.section(doc.label("Text display note", "文字顯示說明"))
 		doc.write(doc.label(
@@ -329,9 +260,10 @@ func sortedComponents(bom ssbom.FormattedSBOM) []reportComponent {
 	}
 	keys := slices.Sorted(maps.Keys(list))
 	result := make([]reportComponent, 0, len(keys))
+	levels := pdfLevels(bom)
 	for _, key := range keys {
 		scope := "unknown"
-		if level, ok := bom.ComponentToLevel[key]; ok {
+		if level, ok := levels[key]; ok {
 			switch {
 			case level == 0:
 				scope = "direct"
@@ -388,7 +320,16 @@ func (d *document) queryStatus(status ssbom.QueryStatus, findings int) string {
 }
 
 func (d *document) section(title string) {
-	d.ensureSpace(14)
+	d.sectionWithContent(title, 3*lineHeight)
+}
+
+func (d *document) sectionWithContent(title string, contentHeight float64) {
+	d.ensureSpace(4 + 6.5 + contentHeight)
+	d.Bookmark(title, 0, -1)
+	d.sectionHeading(title)
+}
+
+func (d *document) sectionHeading(title string) {
 	d.Ln(4)
 	d.SetTextColor(20, 76, 88)
 	d.SetFont(reportFont, "", 12)
@@ -408,9 +349,31 @@ func (d *document) ensureSpace(height float64) {
 	if d.GetY()+height <= d.bottom {
 		return
 	}
+	fontSize, _ := d.GetFontSize()
+	r, g, b := d.GetTextColor()
 	d.AddPage()
-	if d.repeatHeading != "" {
-		d.section(d.repeatHeading)
+	if d.repeatComponent != nil {
+		d.repeatComponent()
+		if d.repeatFinding != "" {
+			d.textCell(d.width, lineHeight, d.boundedLines(d.repeatFinding, d.label(" (continued)", "（續）"), d.width, 1)[0], 1)
+		}
+	}
+	d.SetFontSize(fontSize)
+	d.SetTextColor(r, g, b)
+}
+
+// Bound repeated context so a continuation always has room for report content.
+func (d *document) boundedLines(value, suffix string, width float64, maxLines int) []textLine {
+	label := []rune(strings.TrimSpace(value))
+	for limit := min(len(label), 140); ; limit-- {
+		short := string(label[:limit])
+		if limit < len(label) {
+			short += "…"
+		}
+		lines := d.wrap(short+suffix, width)
+		if len(lines) <= maxLines || limit == 0 {
+			return lines
+		}
 	}
 }
 
@@ -442,46 +405,6 @@ func (d *document) textCell(width, height float64, line textLine, newline int) {
 	if line.actual != "" {
 		d.RawWriteStr("EMC")
 	}
-}
-
-// Keep each emitted line within its column without splitting a code point's
-// visible substitute. Controls and format characters stay escaped when copied.
-func (d *document) wrap(value string, width float64) []textLine {
-	value = strings.ReplaceAll(strings.ReplaceAll(value, "\r\n", "\n"), "\r", "\n")
-	var lines []textLine
-	for _, paragraph := range strings.Split(value, "\n") {
-		paragraph = strings.ReplaceAll(paragraph, "\t", "    ")
-		var characters []textLine
-		for _, char := range paragraph {
-			characters = append(characters, d.displayCharacter(char))
-		}
-		start, lastSpace, lineWidth := 0, -1, 0.0
-		for i, character := range characters {
-			charWidth := d.GetStringWidth(character.display)
-			if lineWidth+charWidth > width && i > start {
-				end := i
-				if lastSpace >= start {
-					end = lastSpace + 1
-				}
-				lines = append(lines, joinTextLine(characters[start:end]))
-				start = end
-				lineWidth, lastSpace = 0, -1
-				for _, remaining := range characters[start:i] {
-					lineWidth += d.GetStringWidth(remaining.display)
-				}
-				if lineWidth+charWidth > width && i > start {
-					lines = append(lines, joinTextLine(characters[start:i]))
-					start, lineWidth = i, 0
-				}
-			}
-			if character.display == " " {
-				lastSpace = i
-			}
-			lineWidth += charWidth
-		}
-		lines = append(lines, joinTextLine(characters[start:]))
-	}
-	return lines
 }
 
 func (d *document) displayCharacter(char rune) textLine {
@@ -520,195 +443,242 @@ func joinTextLine(characters []textLine) textLine {
 	return line
 }
 
-func (d *document) componentTable(components []reportComponent) {
-	title := d.label("Component inventory", "元件清單")
-	if len(components) == 0 {
-		d.section(title)
-		d.write(d.label("No component records.", "沒有元件紀錄"), lineHeight)
-		return
-	}
-	rows := make([]reportTableRow, 0, len(components))
-	for _, component := range components {
-		scope := d.label("Unknown", "未分類")
-		switch component.scope {
-		case "direct":
-			scope = d.label("Direct", "直接")
-		case "transitive":
-			scope = d.label("Transitive", "間接")
-		}
-		rows = append(rows, reportTableRow{
-			Cells: []string{component.sbom.Name, component.sbom.Version, scope, strconv.Itoa(len(component.sbom.Vulns))},
-		})
-	}
-	d.reportTable(title, "", []float64{96, 33, 23, d.width - 152},
-		[]string{d.label("Component", "元件"), d.label("Version", "版本"), d.label("Scope", "類型"), d.label("Findings", "弱點數")}, rows, -1)
-}
-
 type reportTableRow struct {
-	Cells  []string `json:"cells"`
-	Urgent bool     `json:"urgent"`
+	Cells       []string
+	Priority    ssbom.RemediationPriority
+	HasUpgrade  bool
+	HasFollowUp bool
 }
 
-func (d *document) reportTable(title, note string, widths []float64, labels []string, rows []reportTableRow, urgentColumn int) {
-	d.ensureSpace(4 + 6.5 + 7 + lineHeight)
-	d.section(title)
+func (d *document) reportTable(title, note string, widths []float64, labels []string, rows []reportTableRow, priorityColumn int) {
+	headerLines, headerHeight := d.tableLines(labels, widths)
+	firstHeight := 1
+	if len(rows) > 0 {
+		_, firstHeight = d.tableLines(rows[0].Cells, widths)
+	}
+	noteHeight := 0.0
+	if note != "" {
+		noteHeight = float64(len(d.wrap(note, d.width)))*lineHeight + 2
+	}
+	contentHeight := noteHeight + float64(headerHeight+firstHeight)*lineHeight
+	if contentHeight+4+6.5 > d.bottom-pageContentTop {
+		contentHeight = noteHeight + float64(headerHeight+1)*lineHeight
+	}
+	d.sectionWithContent(title, contentHeight)
 	if note != "" {
 		d.write(note, lineHeight)
 		d.Ln(2)
 	}
-	headerLines := make([][]textLine, len(labels))
-	headerHeight := 1
-	for i, label := range labels {
-		headerLines[i] = d.wrap(label, widths[i]-3)
-		headerHeight = max(headerHeight, len(headerLines[i]))
-	}
-	header := func() {
-		d.SetFont(reportFont, "", 9)
-		d.SetTextColor(20, 52, 66)
-		d.SetFillColor(227, 239, 242)
-		d.Rect(margin, d.GetY(), d.width, float64(headerHeight)*lineHeight, "F")
-		for n := 0; n < headerHeight; n++ {
-			for i, lines := range headerLines {
-				var line textLine
-				if n < len(lines) {
-					line = lines[n]
-				}
-				d.textCell(widths[i], lineHeight, line, 0)
-			}
-			d.Ln(lineHeight)
-		}
-		d.SetTextColor(24, 37, 42)
-	}
-	d.ensureSpace(float64(headerHeight+1) * lineHeight)
-	header()
+	d.drawTableHeader(headerLines, widths, headerHeight)
 	nextPage := func() {
 		d.AddPage()
-		d.section(title)
-		header()
+		d.sectionHeading(title)
+		d.drawTableHeader(headerLines, widths, headerHeight)
 	}
+	freshPageY := pageContentTop + 4 + 6.5 + float64(headerHeight)*lineHeight
 	for _, row := range rows {
-		values := row.Cells
-		lines := make([][]textLine, len(values))
-		height := 1
-		for i, value := range values {
-			lines[i] = d.wrap(value, widths[i]-3)
-			height = max(height, len(lines[i]))
-		}
-		// Keep ranked entries together whenever possible. Oversized entries
-		// continue under their rank so a detached page still identifies the row.
+		lines, height := d.tableLines(row.Cells, widths)
 		rowHeight := float64(height) * lineHeight
-		freshPageY := pageContentTop + 4 + 6.5 + float64(headerHeight)*lineHeight
-		if urgentColumn >= 0 && d.GetY()+rowHeight > d.bottom && freshPageY+rowHeight <= d.bottom {
+		if d.GetY()+rowHeight > d.bottom && freshPageY+rowHeight <= d.bottom {
 			nextPage()
 		}
 		for n := 0; n < height; n++ {
 			if d.GetY()+lineHeight > d.bottom {
 				nextPage()
-				if urgentColumn >= 0 && n > 0 {
-					d.write(d.label("Order", "順位")+" "+values[0]+d.label(" (continued)", "（續）"), lineHeight)
+				if priorityColumn >= 0 && n > 0 {
+					rank, _, _ := strings.Cut(row.Cells[0], "\n")
+					d.setPriorityColor(row.Priority)
+					continued := d.label("Order", "順位") + " " + rank + d.label(" (continued)", "（續）")
+					if row.Priority != ssbom.RemediationReview {
+						continued += " · " + d.remediationPriorityLabel(row.Priority)
+					}
+					d.write(continued, lineHeight)
+					d.setPriorityColor(ssbom.RemediationRoutine)
 				}
 			}
-			for i := range values {
-				var value textLine
-				if n < len(lines[i]) {
-					value = lines[i][n]
-				}
-				if i == urgentColumn && row.Urgent {
-					d.SetTextColor(128, 26, 36)
-				}
-				d.textCell(widths[i], lineHeight, value, 0)
-				if i == urgentColumn && row.Urgent {
-					d.SetTextColor(24, 37, 42)
-				}
-			}
-			d.Ln(lineHeight)
+			d.drawTableLine(lines, widths, n, priorityColumn, row)
 		}
 		d.SetDrawColor(227, 233, 236)
 		d.Line(margin, d.GetY(), margin+d.width, d.GetY())
 	}
 }
 
-func (d *document) vulnerabilityDetails(components []reportComponent, assessments []ssbom.ComponentAssessment, source *ssbom.ReportSource) {
-	byComponent := make(map[string]ssbom.ComponentAssessment, len(assessments))
-	for _, entry := range assessments {
-		byComponent[entry.Key] = entry
+func (d *document) tableLines(values []string, widths []float64) ([][]textLine, int) {
+	lines := make([][]textLine, len(values))
+	height := 1
+	for i, value := range values {
+		lines[i] = d.wrap(value, widths[i]-3)
+		height = max(height, len(lines[i]))
+	}
+	return lines, height
+}
+
+func (d *document) drawTableHeader(lines [][]textLine, widths []float64, height int) {
+	d.SetFont(reportFont, "", 9)
+	d.SetTextColor(20, 52, 66)
+	d.SetFillColor(227, 239, 242)
+	d.Rect(margin, d.GetY(), d.width, float64(height)*lineHeight, "F")
+	for n := 0; n < height; n++ {
+		d.drawTableLine(lines, widths, n, -1, reportTableRow{})
+	}
+	d.SetTextColor(24, 37, 42)
+}
+
+func (d *document) drawTableLine(columns [][]textLine, widths []float64, n, priorityColumn int, row reportTableRow) {
+	for i, lines := range columns {
+		var line textLine
+		if n < len(lines) {
+			line = lines[n]
+		}
+		if i == priorityColumn && n > 0 {
+			d.setPriorityColor(row.Priority)
+		}
+		if (i == 2 && row.HasUpgrade || i == 3 && row.HasFollowUp) && n < len(lines) {
+			d.SetFillColor(238, 242, 243)
+			d.Rect(d.GetX(), d.GetY(), widths[i]-2, lineHeight, "F")
+		}
+		d.textCell(widths[i], lineHeight, line, 0)
+		if i == priorityColumn && n > 0 {
+			d.setPriorityColor(ssbom.RemediationRoutine)
+		}
+	}
+	d.Ln(lineHeight)
+}
+
+// The continuation reserves space for the section heading, component title and
+// the component summary header and up to two lines of values.
+const findingContinuationHeight = 2*(4+6.5) + 3*lineHeight
+
+func (d *document) componentDetailWidths() []float64 {
+	return []float64{d.width * .24, d.width * .18, d.width * .26, d.width * .32}
+}
+
+func (d *document) componentDetailLabels() []string {
+	return []string{d.label("Component", "元件"), d.label("Current version", "目前版本"),
+		d.label("Target version", "建議升級版本"), d.label("Expected fixes", "預計修補")}
+}
+
+func (d *document) componentDetailHeader(title string, values []string, continued bool) {
+	suffix := ""
+	if continued {
+		suffix = d.label(" (continued)", "（續）")
+	}
+	d.Ln(4)
+	d.SetTextColor(20, 76, 88)
+	d.SetFontSize(12)
+	d.textCell(d.width, 6.5, d.boundedLines(title, suffix, d.width, 1)[0], 1)
+	d.SetFontSize(9)
+	widths := d.componentDetailWidths()
+	labels := d.componentDetailLabels()
+	header, row := make([][]textLine, len(labels)), make([][]textLine, len(values))
+	for i := range labels {
+		header[i] = d.boundedLines(labels[i], "", widths[i]-3, 1)
+		row[i] = d.boundedLines(values[i], "", widths[i]-3, 2)
+	}
+	d.drawTableHeader(header, widths, 1)
+	d.drawTableLine(row, widths, 0, -1, reportTableRow{})
+	d.drawTableLine(row, widths, 1, -1, reportTableRow{})
+}
+
+func (d *document) vulnerabilityDetails(components []reportComponent, groups []remediationGroup, levels map[string]int, source *ssbom.ReportSource) {
+	byKey := make(map[string]reportComponent, len(components))
+	for _, c := range components {
+		byKey[c.key] = c
 	}
 	title := d.label("Vulnerability details", "弱點明細")
+	note := d.label(
+		"Numbers match the remediation order. CVSS uses the highest valid advisory score, then matching-package vectors or the scanner’s alias-group score when needed. A CVSS version is shown when a vector matches.",
+		"編號對應修補順序表。CVSS 採公告中有效的最高分。若公告未提供，依序採用相符套件的向量或掃描器的別名群組分數。有相符向量時才標示 CVSS 版本。",
+	)
+	d.AddPage()
 	d.section(title)
-	d.repeatHeading = title
-	defer func() { d.repeatHeading = "" }()
+	if len(groups) > 0 {
+		d.write(note, lineHeight)
+	}
 	var count int
-	for _, component := range components {
-		assessment := byComponent[component.key]
+	descriptions := make(map[[2]string]string)
+	for rank, group := range groups {
+		component := byKey[group.Key]
+		assessment := group.ComponentAssessment
 		isGo := ssbom.IsGoComponent(source, component.key, component.sbom)
+		name := fmt.Sprintf("%d. %s", rank+1, group.title)
+		maxScore, maxIndex := -1.0, -1
+		for i, finding := range component.sbom.Vulns {
+			if score, err := strconv.ParseFloat(finding.CVSSScore, 64); err == nil && score > maxScore && score >= 0 && score <= 10 {
+				maxScore, maxIndex = score, i
+			}
+		}
+		if rank > 0 {
+			d.AddPage()
+			d.sectionHeading(title)
+		}
+		target := cmp.Or(assessment.Upgrade, d.label("No verified version", "尚無可確認的建議版本"))
+		expected := d.label("Coverage unverified", "尚未確認")
+		actions := d.remediationActions(group, component.sbom, levels[group.Key])
+		if assessment.Upgrade != "" {
+			expected = actions[0]
+		}
+		identity := assessment.Package
+		if identity != "" {
+			identity = assessment.Ecosystem + " · " + identity
+		} else {
+			identity = cmp.Or(group.Name, d.label("Unnamed component", "未具名元件"))
+		}
+		values := []string{identity, cmp.Or(assessment.Version, d.label("Not recorded", "未記錄")), target, expected}
+		d.repeatComponent = func() {
+			d.sectionHeading(title)
+			d.componentDetailHeader(name, values, true)
+		}
+		d.componentDetailHeader(name, values, false)
+		// Keep full imported values in the body if they outgrow the compact header.
+		d.SetFontSize(12)
+		longTitle := len(d.wrap(name, d.width)) > 1 || len([]rune(name)) > 140
+		d.SetFontSize(9)
+		if longTitle {
+			d.field(d.label("Component", "元件"), name)
+		}
+		widths, labels := d.componentDetailWidths(), d.componentDetailLabels()
+		for i, value := range values {
+			if len(d.wrap(value, widths[i]-3)) > 2 || len([]rune(value)) > 140 {
+				d.field(labels[i], value)
+			}
+		}
+		if assessment.Upgrade != "" {
+			actions = actions[1:]
+		}
+		for _, action := range actions {
+			d.write(action, lineHeight)
+		}
+		d.setPriorityColor(assessment.Driver.Priority)
+		d.field(d.label("Component priority", "元件處理等級"), d.remediationPriorityLabel(assessment.Driver.Priority))
+		d.setPriorityColor(ssbom.RemediationRoutine)
+		if assessment.KEVVersionPending {
+			d.field(d.label("Fix coverage", "修補涵蓋範圍"), d.pendingRemediationCoverage())
+		}
+		if len(assessment.KEVCVEs) > 0 {
+			d.field(d.label("Listed by CISA KEV", "列入 CISA KEV"), strings.Join(assessment.KEVCVEs, ", "))
+			var covered []string
+			for _, id := range assessment.UrgentCVEs {
+				if !slices.Contains(assessment.ResidualUrgentCVEs, id) {
+					covered = append(covered, id)
+				}
+			}
+			if len(covered) > 0 && assessment.Upgrade != "" {
+				d.field(d.label("KEV findings expected to be addressed", "預計涵蓋的 KEV 弱點"), strings.Join(covered, ", "))
+			}
+			if len(assessment.ResidualUrgentCVEs) > 0 {
+				d.field(d.label("KEV findings without confirmed coverage", "未確認涵蓋的 KEV 弱點"), strings.Join(assessment.ResidualUrgentCVEs, ", "))
+			}
+		}
 		for i, vulnerability := range component.sbom.Vulns {
 			if isGo {
 				vulnerability = vulnerability.GoAdvisoryDisplay()
 			}
 			count++
-			d.ensureSpace(3 * lineHeight)
-			d.Ln(3)
-			d.field(d.label("Component", "元件"), component.sbom.Name)
-			d.field(d.label("Version", "版本"), component.sbom.Version)
-			d.field(d.label("Vulnerability ID", "弱點識別碼"), vulnerability.ID)
-			d.field(d.label("Summary", "摘要"), vulnerability.Summary)
-			d.field("CVSS", vulnerability.CVSSScore)
-			d.field(d.label("CVSS version", "CVSS 指標版本"), vulnerability.CVSSVersion)
-			d.field(d.label("EPSS score date", "EPSS 評分日期"), vulnerability.EPSSDate)
-			epss := ""
-			if score, valid := first.ParseProbability(vulnerability.EPSS); valid {
-				epss = probabilityPercent(score)
-			}
-			if epss != "" && vulnerability.EPSSPartial {
-				epss = fmt.Sprintf(d.label("At least %s (missing alias scores)", "至少 %s（別名分數未齊）"), epss)
-			}
-			d.field("EPSS", epss)
-			if vulnerability.EPSSCVE != "" && vulnerability.EPSSCVE != vulnerability.ID {
-				d.field(d.label("EPSS source CVE", "EPSS 來源 CVE"), vulnerability.EPSSCVE)
-			}
-			if score, valid := vulnerability.VerifiedLEV(); valid {
-				value := probabilityPercent(score)
-				if vulnerability.LEVPartial {
-					value = fmt.Sprintf(d.label("At least %s (historical gaps)", "至少 %s（歷史資料有缺口）"), value)
-				}
-				d.field("LEV", value)
-				if vulnerability.LEVCVE != "" && vulnerability.LEVCVE != vulnerability.ID {
-					d.field(d.label("LEV source CVE", "LEV 來源 CVE"), vulnerability.LEVCVE)
-				}
-				method := vulnerability.LEVMethod
-				if method == first.RecentLEVMethod {
-					method = d.label("Lower bound from 30 days of EPSS history", "依最近 30 天 EPSS 推估的下限")
-				}
-				d.field(d.label("LEV calculation method", "LEV 計算方法"), method)
-				if vulnerability.LEVFirst != "" && vulnerability.LEVAsOf != "" {
-					d.field(d.label("LEV period (UTC)", "LEV 歷史期間（UTC）"), vulnerability.LEVFirst+" – "+vulnerability.LEVAsOf)
-				}
-			} else if !source.LEVDisabled() {
-				d.field("LEV", d.label("Unavailable or unverified", "未取得或未驗證"))
-			}
-			kev, kevIDs := vulnerability.KEVEvidence()
-			d.field(d.label("Exploitation signal", "綜合利用指標"), d.rankingSignal(vulnerability, vulnerability.ExploitationSignal(kev, source), source))
-			switch kev {
-			case ssbom.KEVListed:
-				d.field("KEV", d.label("Listed in CISA catalog", "已列入 CISA 清單")+" · "+strings.Join(kevIDs, ", "))
-			case ssbom.KEVUnlisted:
-				d.field("KEV", d.label("Checked, not listed", "已查核，未列入"))
-			default:
-				d.field("KEV", d.label("Not checked", "尚未查核"))
-			}
-			if assessment.Upgrade != "" {
-				coverage := d.label("Coverage not established", "尚未確認涵蓋")
-				if assessment.CoveredFindings[i] {
-					coverage = d.label("Expected to address this finding", "預計可處理此弱點")
-				}
-				d.field(d.label("Coverage of proposed upgrade", "建議升級的涵蓋情形"), assessment.Upgrade+" · "+coverage)
-			}
-			d.field(d.label("Advisory candidates for this finding", "此弱點的公告修補候選"), vulnerability.SuggestFixVersion)
-			if vulnerability.OtherFixVersions != "" {
-				d.field(d.label("Other advisory candidates", "其他公告候選版本"), vulnerability.OtherFixVersions)
-			}
-			d.field(d.label("Details", "詳細說明"), vulnerability.Details)
+			d.findingDetails(name, vulnerability, assessment, i, i == maxIndex, source, descriptions)
+			d.repeatFinding = ""
 		}
+		d.repeatComponent = nil
 	}
 	if count == 0 {
 		d.write(d.label("No vulnerability records stored for this version.", "此版本未儲存弱點紀錄"), lineHeight)
