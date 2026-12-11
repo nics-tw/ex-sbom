@@ -3,12 +3,10 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import vm from "node:vm";
+import { moduleScript } from "./load-modules.mjs";
 
-const appJs = ["api.js", "request-slot.js", "result-view.js", "app.js"]
-  .map(file => readFileSync(new URL(`../../static/js/${file}`, import.meta.url), "utf8"))
-  .join("\n");
+const appJs = moduleScript();
 
 function deferred() {
   let resolve;

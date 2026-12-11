@@ -84,7 +84,8 @@ const read = path => readFileSync(new URL(path, root), "utf8");
 const cssFiles = readdirSync(new URL("static/css/", root)).filter(f => f.endsWith(".css")).sort();
 const css = cssFiles.map(name => ({ name, path: "static/css/" + name, text: read("static/css/" + name) }));
 const templates = ["templates/index.html", "templates/tutorial.html"].map(path => ({ path, text: read(path) }));
-const scripts = readdirSync(new URL("static/js/", root)).filter(f => f.endsWith(".js")).sort()
+const scripts = readdirSync(new URL("static/js/", root), { recursive: true }).map(f => f.replaceAll("\\", "/"))
+  .filter(f => f.endsWith(".js")).sort()
   .map(f => ({ path: "static/js/" + f, text: read("static/js/" + f) }));
 const lineAt = (text, index) => text.slice(0, index).split("\n").length;
 

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-const Api = {
+export const Api = {
   async _json(url, opts = {}) {
     const resp = await fetch(url, opts);
     const json = await resp.json().catch(() => ({}));

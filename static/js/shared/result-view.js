@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MIT
 
+import { t } from "./i18n.js";
+import { esc } from "./dom.js";
+
 // Render completed search and diff results. Request handlers own when to update the view.
-const ResultView = {
+export const ResultView = {
   _diffScroll: new WeakMap(),
   search(container, clearBtn, data) {
     if (!data || data.total === 0) {
