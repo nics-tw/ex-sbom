@@ -67,6 +67,8 @@ When you're ready to submit your changes, please create a pull request (PR) agai
 
 We follow the Go code style guidelines. Please ensure your code adheres to these standards before submitting a PR. You can use `go fmt` to format your code automatically.
 
+Styles are plain CSS in `static/css`, one file per feature (`site.css` holds the design tokens, base styles and shared controls), with no CSS framework or build step. `tests/js/css-rules.test.mjs` checks them together with the frontend tests: colours come only from the `--color-*` tokens in `site.css`, spacing uses the `--space-*` scale, every `var(--…)` is defined, every class used in the templates or scripts has a rule (and every rule is used), font sizes and line heights use the paired type-scale tokens `var(--text-*)` and `var(--line-*)` (four steps, defined once in `site.css`), and every stylesheet is linked. Raw spacing values, off-scale font sizes and line heights, and unstyled classes that are allowed are listed at the top of that test file with a reason; prefer moving a value onto the scale over adding an entry.
+
 ### Testing
 
 We encourage you to write tests for your code. If you're adding new features or fixing bugs, please include relevant tests to ensure the functionality works as expected.

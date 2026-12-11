@@ -1,0 +1,338 @@
+/* SPDX-License-Identifier: MIT */
+
+/* Version tabs, version title row and the topology groups and component rows. */
+
+/* ── Version tabs and version title row ─────────────────────────────────── */
+
+.file-tabs-section {
+  margin-block-start: var(--space-24);
+  padding-block-end: var(--space-12);
+  border-block-end: 1px solid var(--color-border-subtle);
+}
+
+.file-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.sbom-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  box-sizing: border-box;
+  max-inline-size: 100%;
+  min-block-size: 32px;
+  padding: 0 var(--space-8) 0 var(--space-12);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-6);
+  background-color: var(--color-surface);
+  color: var(--color-text-main);
+  font-size: var(--text-md);
+  font-weight: 500;
+  line-height: var(--line-md);
+}
+
+/* Selected state is not carried by colour alone: the label also turns semibold. */
+.sbom-tab.tab-active {
+  border-color: var(--color-brand-primary);
+  background-color: var(--color-brand-surface);
+  font-weight: 600;
+}
+
+/* The file icon stays in the DOM (existing structure) but the tabs show none. */
+.sbom-tab-icon {
+  display: none;
+}
+
+.sbom-tab-label {
+  min-inline-size: 0;
+  min-block-size: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-4);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.sbom-tab-close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: 24px;
+  block-size: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-4);
+  background: none;
+  color: var(--color-text-main);
+}
+
+.sbom-tab-close:hover {
+  background-color: var(--color-surface-muted);
+}
+
+.sbom-tab.tab-active .sbom-tab-close:hover {
+  background-color: var(--color-surface);
+}
+
+.sbom-tab-close-icon {
+  inline-size: 12px;
+  block-size: 12px;
+}
+
+.version-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12) var(--space-16);
+  margin-block-end: var(--space-16);
+}
+
+.version-title {
+  min-inline-size: 0;
+  margin: 0;
+  color: var(--color-text-main);
+  font-family: var(--font-mono);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: var(--line-lg);
+  overflow-wrap: anywhere;
+}
+
+.version-bar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.report-status {
+  flex: 1 1 100%;
+}
+
+.report-status:empty {
+  display: none;
+}
+
+.tab-content {
+  padding-block: var(--space-16);
+}
+
+/* ── Topology groups and component rows ─────────────────────────────────── */
+
+.topology-groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+}
+
+.topology-group {
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-8);
+  background-color: var(--color-surface);
+}
+
+.topology-group-header {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: 37px;
+  padding: var(--space-12) var(--space-16);
+  border: 0;
+  border-radius: 7px 7px 0 0;
+  background-color: var(--color-surface-muted);
+  color: var(--color-text-main);
+  font-size: var(--text-md);
+  line-height: var(--line-md);
+  text-align: start;
+}
+
+.topology-group-header[aria-expanded="false"] {
+  border-radius: 7px;
+}
+
+.topology-chevron {
+  display: inline-flex;
+  flex: none;
+  inline-size: 12px;
+  block-size: 12px;
+  margin-block-start: var(--space-4);
+}
+
+.topology-chevron svg {
+  inline-size: 12px;
+  block-size: 12px;
+  transition: transform 150ms;
+}
+
+.topology-group-header[aria-expanded="true"] .topology-chevron svg {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .topology-chevron svg {
+    transition: none;
+  }
+}
+
+.topology-group-title {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.topology-group-name {
+  font-weight: 600;
+}
+
+.topology-group-desc {
+  color: var(--color-text-muted);
+  font-weight: 400;
+}
+
+.topology-group-count {
+  flex: none;
+  margin-inline-start: auto;
+  padding-inline-start: var(--space-12);
+  color: var(--color-text-muted);
+  font-size: var(--text-md);
+  font-weight: 400;
+  line-height: var(--line-md);
+  white-space: nowrap;
+}
+
+.topology-group-body > .topology-message {
+  margin: var(--space-12) var(--space-16);
+}
+
+.topology-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.topology-item {
+  border-block-start: 1px solid var(--color-border-subtle);
+}
+
+.topology-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-16);
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: 42px;
+  padding: var(--space-8) var(--space-16);
+  border: 0;
+  background-color: transparent;
+  color: var(--color-text-main);
+  font-family: var(--font-mono);
+  font-size: var(--text-md);
+  font-weight: 500;
+  line-height: var(--line-md);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.topology-row:hover {
+  background-color: var(--color-surface-muted);
+}
+
+.topology-group-body > :last-child .topology-item:last-child .topology-row,
+.topology-group-body > .topology-more:last-child {
+  border-end-start-radius: 7px;
+  border-end-end-radius: 7px;
+}
+
+.topology-status {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-4);
+  color: var(--color-text-main);
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  font-weight: 500;
+  line-height: var(--line-md);
+  white-space: nowrap;
+}
+
+html:lang(en) .topology-status {
+  font-family: var(--font-sans-latin);
+}
+
+.topology-status::before {
+  content: "";
+  flex: none;
+  inline-size: 14px;
+  block-size: 14px;
+  -webkit-mask: var(--icon-warning) center / contain no-repeat;
+  mask: var(--icon-warning) center / contain no-repeat;
+}
+
+.topology-status-direct::before {
+  background-color: var(--color-status-error);
+}
+
+.topology-status-dependency::before {
+  background-color: var(--color-status-warning);
+  -webkit-mask-image: var(--icon-link);
+  mask-image: var(--icon-link);
+}
+
+.topology-more {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: 38px;
+  padding: var(--space-12) var(--space-16);
+  border: 0;
+  border-block-start: 1px solid var(--color-border-subtle);
+  background: none;
+  color: var(--color-link);
+  font-size: var(--text-md);
+  font-weight: 500;
+  line-height: var(--line-md);
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.topology-more:hover {
+  background-color: var(--color-surface-muted);
+  color: var(--color-brand-primary-hover);
+}
+
+@media (max-width: 639px) {
+  .sbom-tab {
+    min-block-size: 36px;
+    padding-inline-end: 0;
+  }
+  .sbom-tab-label {
+    min-block-size: 34px;
+  }
+  .sbom-tab-close {
+    inline-size: 36px;
+    block-size: 36px;
+    margin-block: -1px;
+    margin-inline-end: -1px;
+  }
+  .topology-more {
+    min-block-size: 44px;
+  }
+}
+
+@media (forced-colors: active) {
+  .sbom-tab.tab-active {
+    border-width: 2px;
+  }
+}

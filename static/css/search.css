@@ -1,0 +1,233 @@
+/* SPDX-License-Identifier: MIT */
+
+/* Header search field, floating results panel and result rows. */
+
+.search-controls {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.search-field {
+  position: relative;
+  inline-size: 300px;
+  max-inline-size: 100%;
+}
+
+.search-field .control-field {
+  inline-size: 100%;
+  padding-inline-start: 36px;
+}
+
+.search-icon {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: var(--space-12);
+  inline-size: 16px;
+  block-size: 16px;
+  color: var(--color-text-muted);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.search-clear:not(.hidden) {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 24px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-4);
+  color: var(--color-link);
+  font-size: var(--text-sm);
+  line-height: var(--line-sm);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  white-space: nowrap;
+}
+
+/* Search results float under the search field; the status stays in the DOM. */
+.search-popover {
+  position: absolute;
+  inset-block-start: calc(100% + var(--space-8));
+  inset-inline-end: 0;
+  z-index: 30;
+  box-sizing: border-box;
+  inline-size: min(480px, calc(100vw - 2 * var(--space-16)));
+  overflow: hidden;
+  border-radius: var(--radius-8);
+}
+
+.search-popover:has(.search-status:not(:empty)),
+.search-popover:has(.search-results:not(.hidden)) {
+  border: 1px solid var(--color-border-subtle);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-overlay);
+}
+
+/* Collapsed after a click elsewhere or a view switch; the query is kept. */
+.search-popover[hidden] {
+  display: none;
+}
+
+.search-status {
+  color: var(--color-text-muted);
+  font-size: var(--text-md);
+  line-height: var(--line-md);
+}
+
+.search-status:not(:empty) {
+  padding: var(--space-8) var(--space-16);
+  border-block-end: 1px solid var(--color-border-subtle);
+}
+
+.search-results {
+  max-block-size: min(24rem, 60vh);
+  overflow-y: auto;
+  background-color: var(--color-surface);
+}
+
+@media (max-width: 639px) {
+  .search-controls {
+    position: static;
+    flex-wrap: wrap;
+  }
+  .search-field {
+    flex: 1 1 100%;
+    inline-size: auto;
+  }
+  .search-popover {
+    inset-block-start: calc(100% - var(--space-4));
+    inset-inline: var(--space-16);
+    inline-size: auto;
+  }
+  .search-clear:not(.hidden) {
+    min-block-size: 36px;
+  }
+}
+
+/* ── Search results panel ───────────────────────────────────────────────── */
+
+.search-status[data-i18n="searchFailed"] {
+  display: flex;
+  gap: var(--space-4);
+  margin: var(--space-8);
+  padding: var(--space-8) var(--space-12);
+  border: 1px solid var(--color-status-error);
+  border-radius: var(--radius-6);
+  background-color: var(--color-status-error-bg);
+  color: var(--color-status-error);
+  font-size: var(--text-md);
+  font-weight: 500;
+  line-height: var(--line-md);
+}
+
+.search-status[data-i18n="searchFailed"]::before {
+  content: "";
+  flex: none;
+  inline-size: 14px;
+  block-size: 14px;
+  margin-block-start: 3px;
+  background-color: currentColor;
+  -webkit-mask: var(--icon-warning) center / contain no-repeat;
+  mask: var(--icon-warning) center / contain no-repeat;
+}
+
+.search-message {
+  margin: var(--space-12) var(--space-16);
+}
+
+.search-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.search-item + .search-item {
+  border-block-start: 1px solid var(--color-border-subtle);
+}
+
+.search-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+  box-sizing: border-box;
+  inline-size: 100%;
+  padding: var(--space-12) var(--space-16);
+  border: 0;
+  background-color: transparent;
+  color: var(--color-text-main);
+  font-size: var(--text-md);
+  line-height: var(--line-md);
+  text-align: start;
+}
+
+.search-row > * {
+  max-inline-size: 100%;
+}
+
+.search-row:hover {
+  background-color: var(--color-surface-muted);
+}
+
+.search-row:hover .cd-chip {
+  background-color: var(--color-surface);
+}
+
+/* Inside the scrolling panel the ring is drawn inward so it is not clipped. */
+body .search-row:focus-visible {
+  outline-offset: -2px;
+}
+
+.search-row-title {
+  overflow-wrap: anywhere;
+}
+
+.search-name {
+  font-family: var(--font-mono);
+  font-weight: 500;
+}
+
+.search-version {
+  margin-inline-start: var(--space-4);
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-md);
+  line-height: var(--line-md);
+}
+
+.search-sbom,
+.search-meta,
+.search-desc {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: var(--line-sm);
+  overflow-wrap: anywhere;
+}
+
+.search-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.search-row .result-status {
+  margin-block-start: 0;
+}
+
+.search-cve {
+  color: var(--color-text-main);
+  font-family: var(--font-mono);
+  font-size: var(--text-md);
+  font-weight: 600;
+  line-height: var(--line-md);
+  overflow-wrap: anywhere;
+}
+
+@media (forced-colors: active) {
+  .result-status::before,
+  .search-status[data-i18n="searchFailed"]::before {
+    background-color: CanvasText;
+    forced-color-adjust: none;
+  }
+}

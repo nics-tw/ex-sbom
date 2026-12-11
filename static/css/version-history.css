@@ -1,0 +1,161 @@
+/* SPDX-License-Identifier: MIT */
+
+/* Version history table and pager. */
+
+/* ── Version history ────────────────────────────────────────────────────── */
+
+.version-history-list {
+  margin-block-start: var(--space-8);
+}
+
+.history-scroll {
+  max-inline-size: 100%;
+  overflow-x: auto;
+  border-radius: var(--radius-6);
+}
+
+.history-table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  text-align: start;
+}
+
+.history-table th {
+  padding: var(--space-12);
+  border-block-end: 1px solid var(--color-border-subtle);
+  background-color: var(--color-surface-muted);
+  color: var(--color-text-muted);
+  font-size: var(--text-md);
+  font-weight: 700;
+  line-height: var(--line-md);
+  text-align: start;
+  white-space: nowrap;
+}
+
+.history-table td {
+  padding: var(--space-8) var(--space-12);
+  border-block-end: 1px solid var(--color-border-subtle);
+  vertical-align: middle;
+}
+
+.history-table :is(th, td) + :is(th, td) {
+  padding-inline-start: var(--space-24);
+}
+
+.history-row:last-child td {
+  border-block-end: 0;
+}
+
+.history-row:hover {
+  background-color: var(--color-surface-muted);
+}
+
+.history-th-version,
+.history-version {
+  inline-size: 100%;
+}
+
+.history-version {
+  color: var(--color-text-main);
+  font-family: var(--font-mono);
+  font-size: var(--text-md);
+  font-weight: 500;
+  line-height: var(--line-md);
+  overflow-wrap: anywhere;
+}
+
+.history-th-created,
+.history-created {
+  inline-size: 160px;
+  white-space: nowrap;
+}
+
+.history-created {
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-md);
+  line-height: var(--line-md);
+}
+
+.history-actions-group {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-8);
+}
+
+.history-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-12);
+  padding-block-start: var(--space-12);
+}
+
+.history-pager-status {
+  color: var(--color-text-main);
+  font-family: var(--font-mono);
+  font-size: var(--text-md);
+  font-weight: 500;
+  line-height: var(--line-md);
+}
+
+.pager-icon {
+  flex: none;
+  inline-size: 12px;
+  block-size: 12px;
+}
+
+/* Row actions and pager buttons use the full control height and text size at every width. */
+.history-actions .control-sm,
+.history-pager .control-sm {
+  min-block-size: 36px;
+  font-size: var(--text-md);
+  line-height: var(--line-md);
+}
+
+@media (max-width: 639px) {
+  /* Each version row wraps into two lines: name, then date and actions. */
+  .history-table,
+  .history-table tbody {
+    display: block;
+  }
+  .history-table thead {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .history-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-8) var(--space-12);
+    padding: var(--space-12);
+    border-block-end: 1px solid var(--color-border-subtle);
+  }
+  .history-row:last-child {
+    border-block-end: 0;
+  }
+  .history-table .history-row > td {
+    display: block;
+    inline-size: auto;
+    padding: 0;
+    border: 0;
+  }
+  .history-table .history-version {
+    flex: 1 1 100%;
+  }
+  .history-table .history-created {
+    flex: 1 1 auto;
+  }
+  .history-table .history-actions {
+    flex: 0 1 auto;
+    margin-inline-start: auto;
+  }
+  .history-actions-group {
+    flex-wrap: wrap;
+  }
+}

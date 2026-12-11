@@ -1,0 +1,108 @@
+/* SPDX-License-Identifier: MIT */
+
+/* Project scope controls in the sidebar. */
+
+.project-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-8);
+  font-size: var(--text-md);
+  line-height: var(--line-md);
+}
+
+.project-controls > .control-label:not(:first-child) {
+  margin-block-start: var(--space-4);
+}
+
+.project-select-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.project-select-icon {
+  position: absolute;
+  inset-inline-start: 13px;
+  inline-size: 16px;
+  block-size: 16px;
+  color: var(--color-text-main);
+  pointer-events: none;
+}
+
+.project-select-wrap .control-field {
+  inline-size: 100%;
+  padding-inline-start: 37px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+
+.project-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.project-actions > button {
+  flex: 1 1 auto;
+}
+
+/* In the sidebar the two buttons share one row in both languages. */
+@media (min-width: 1100px) {
+  .project-actions > button {
+    flex: 1 1 0;
+    min-inline-size: 0;
+    padding-inline: var(--space-8);
+  }
+}
+
+.project-current {
+  color: var(--color-text-muted);
+  font-size: var(--text-md);
+  line-height: var(--line-md);
+  overflow-wrap: anywhere;
+}
+
+.project-current:empty {
+  display: none;
+}
+
+@media (max-width: 1099px) {
+  .project-controls {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: var(--space-12);
+  }
+  .project-controls > .control-label:not(:first-child) {
+    margin-block-start: 0;
+  }
+  .project-select-wrap,
+  #project-input {
+    flex: 1 1 12rem;
+    min-inline-size: min(12rem, 100%);
+    max-inline-size: 20rem;
+  }
+  .project-actions > button {
+    flex: 0 0 auto;
+  }
+  .project-current,
+  #project-name-error {
+    flex-basis: 100%;
+  }
+}
+
+@media (max-width: 639px) {
+  .project-controls {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .project-select-wrap,
+  #project-input {
+    flex: none;
+    max-inline-size: none;
+  }
+  .project-actions > button {
+    flex: 1 1 auto;
+  }
+}

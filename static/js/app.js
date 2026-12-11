@@ -535,7 +535,7 @@
         this._topology.cancel();
         State.activeTab = null;
         document.getElementById("tab-content").innerHTML =
-          `<div id="no-tabs-message" class="text-gray-500 italic" data-i18n="noFilesUploaded">${t("noFilesUploaded")}</div>`;
+          `<div id="no-tabs-message" class="status-msg status-msg-info" data-i18n="noFilesUploaded">${t("noFilesUploaded")}</div>`;
       },
 
       // autoSelect=true: also select+fetch the tab (default for user-uploaded files).
@@ -553,11 +553,12 @@
 
         State.uploadedFiles.add(fileName);
         const tab = document.createElement("div");
-        tab.className = "px-4 py-2 border border-gray-300 rounded-t-md mr-2 mb-2 max-w-full flex items-center gap-2";
+        tab.className = "sbom-tab";
         tab.dataset.version = fileName;
 
         const fileIcon = document.createElement("span");
-        fileIcon.innerHTML = `<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-[#009999]" viewBox="0 0 20 20" fill="currentColor">
+        fileIcon.className = "sbom-tab-icon";
+        fileIcon.innerHTML = `<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
           <path fill-rule="evenodd" d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4z" clip-rule="evenodd" />
         </svg>`;
 
@@ -566,15 +567,15 @@
         label.setAttribute("aria-controls", "tab-content");
         label.setAttribute("aria-pressed", "false");
         label.addEventListener("click", () => this.selectTab(tab));
-        label.className = "sbom-tab-label min-w-0 break-words";
+        label.className = "sbom-tab-label";
         label.textContent = fileName;
 
         const closeBtn = document.createElement("button");
         closeBtn.type = "button";
         closeBtn.setAttribute("aria-label", t("closeVersion", fileName));
-        closeBtn.className = "sbom-tab-close ml-1 text-gray-700 leading-none";
-        closeBtn.innerHTML = `<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
-          <path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd" />
+        closeBtn.className = "sbom-tab-close";
+        closeBtn.innerHTML = `<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" class="sbom-tab-close-icon" focusable="false" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+          <path d="M3 3l6 6M9 3l-6 6" />
         </svg>`;
         closeBtn.addEventListener("click", e => {
           e.stopPropagation();
@@ -603,31 +604,32 @@
 
         // Build header with buttons programmatically (no inline onclick)
         const header = document.createElement("div");
-        header.className = "flex flex-wrap items-center justify-between gap-2 mb-4";
+        header.className = "version-bar";
 
         const title = document.createElement("h2");
-        title.className = "text-lg font-medium min-w-0 break-words";
+        title.className = "version-title";
         title.textContent = fileName;
 
         const btnGroup = document.createElement("div");
-        btnGroup.className = "flex flex-wrap items-center gap-2 min-w-0";
+        btnGroup.className = "version-bar-actions";
 
         const downloadBtn = document.createElement("button");
-        downloadBtn.className = "control-primary py-1 px-3 rounded text-sm flex items-center";
-        downloadBtn.innerHTML = `<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-1" viewBox="0 0 20 20" fill="currentColor">
+        downloadBtn.className = "control-primary";
+        downloadBtn.innerHTML = `<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" class="control-icon" focusable="false" viewBox="0 0 20 20" fill="currentColor">
           <path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clip-rule="evenodd" />
         </svg><span data-i18n="downloadReport">${t("downloadReport")}</span>`;
         const status = document.createElement("span");
-        status.className = "max-w-xs text-sm break-all";
+        status.className = "report-status";
         status.setAttribute("role", "status");
         status.setAttribute("aria-atomic", "true");
         downloadBtn.addEventListener("click", () => this.downloadReport(fileName, downloadBtn, status));
-        btnGroup.append(downloadBtn, status);
+        btnGroup.append(downloadBtn);
         header.appendChild(title);
         header.appendChild(btnGroup);
+        header.appendChild(status);
 
         const loading = document.createElement("p");
-        loading.className = "mt-4 text-gray-600";
+        loading.className = "status-msg status-msg-loading";
         localizeText(loading, "loadingTopology");
 
         content.innerHTML = "";
@@ -645,6 +647,7 @@
         const isCurrent = () => State.projectID === projectID && State.activeTab?.dataset.version === version && button.isConnected;
         if (button.getAttribute("aria-disabled") === "true") return;
         button.setAttribute("aria-disabled", "true");
+        status.className = "report-status status-msg status-msg-loading";
         localizeText(status, "reportPreparing");
         try {
           const response = await Api.getReport(projectID, version, State.language);
@@ -664,9 +667,13 @@
             // Give the browser time to start reading the download.
             setTimeout(() => URL.revokeObjectURL(url), 30_000);
           }
+          status.className = "report-status status-msg status-msg-info";
           localizeText(status, "reportDownloadStarted", filename);
         } catch {
-          if (isCurrent()) localizeText(status, "reportDownloadError");
+          if (isCurrent()) {
+            status.className = "report-status status-msg status-msg-error";
+            localizeText(status, "reportDownloadError");
+          }
         } finally {
           button.removeAttribute("aria-disabled");
         }
@@ -703,10 +710,10 @@
           console.error("Topology error:", e);
           content.innerHTML = "";
           const errEl = document.createElement("div");
-          errEl.className = "mt-4 p-4 bg-red-50 text-red-800 break-words rounded-md";
+          errEl.className = "status-msg status-msg-error";
           errEl.setAttribute("role", "alert");
-          errEl.innerHTML = `<div class="font-medium" data-i18n="failedToLoadTopology">${t("failedToLoadTopology")}</div>
-            <div class="text-sm mt-1">${esc(e.message) || t("unknownError")}</div>`;
+          errEl.innerHTML = `<div class="status-msg-body"><div class="status-msg-title" data-i18n="failedToLoadTopology">${t("failedToLoadTopology")}</div>
+            <div class="status-msg-detail">${esc(e.message) || t("unknownError")}</div></div>`;
           content.appendChild(errEl);
         } finally {
           this._topology.finish(req);
@@ -717,12 +724,12 @@
         content.innerHTML = "";
 
         const container = document.createElement("div");
-        container.className = "mt-6";
+        container.className = "topology-groups";
 
         const sorted = [...data].sort((a, b) => a.level - b.level);
         if (sorted.length === 0) {
           const empty = document.createElement("div");
-          empty.className = "text-gray-500 italic";
+          empty.className = "status-msg status-msg-info";
           localizeText(empty, "noTopologyData");
           container.appendChild(empty);
         } else {
@@ -733,20 +740,21 @@
 
       _buildLevelPanel(level, fileName) {
         const panel = document.createElement("div");
-        panel.className = "mb-6 border border-gray-200 rounded-md";
+        panel.className = "topology-group";
 
         const header = document.createElement("button");
         header.type = "button";
-        header.className = "w-full text-left bg-gray-50 px-4 py-3 flex flex-wrap gap-2 items-center justify-between";
+        header.className = "topology-group-header";
         header.setAttribute("aria-expanded", "true");
         header.setAttribute("aria-controls", `topology-level-${level.level}`);
 
         const titleEl = document.createElement("span");
-        titleEl.className = "font-medium";
+        titleEl.className = "topology-group-title";
         titleEl.id = `topology-level-title-${level.level}`;
         const levelName = document.createElement("span");
+        levelName.className = "topology-group-name";
         const description = document.createElement("span");
-        description.className = "text-sm font-normal text-gray-600";
+        description.className = "topology-group-desc";
         if (level.level === 0) {
           localizeText(levelName, "rootLevel");
           localizeText(description, "topLevelDependencies");
@@ -757,37 +765,35 @@
         titleEl.append(levelName, " ", description);
 
         const right = document.createElement("span");
-        right.className = "flex items-center space-x-2";
+        right.className = "topology-group-count";
 
         const badge = document.createElement("span");
         if (level.total_vulns > 0) {
-          badge.className = "px-2 py-1 text-xs font-medium bg-red-100 text-red-900 rounded-full";
           localizeText(badge, "vulnerabilities", level.total_vulns);
         } else {
-          badge.className = "px-2 py-1 text-xs font-medium bg-[#95D0C0] text-[#231815] rounded-full";
           localizeText(badge, "noVulnerabilities");
         }
 
         const foldIcon = document.createElement("span");
-        foldIcon.className = "text-gray-500";
+        foldIcon.className = "topology-chevron";
         foldIcon.setAttribute("aria-hidden", "true");
-        foldIcon.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 transform transition-transform duration-200" viewBox="0 0 20 20" fill="currentColor">
-          <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
+        foldIcon.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" focusable="false" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4.5 2.5L8 6l-3.5 3.5" />
         </svg>`;
 
         right.appendChild(badge);
-        right.appendChild(foldIcon);
+        header.appendChild(foldIcon);
         header.appendChild(titleEl);
         header.appendChild(right);
         panel.appendChild(header);
 
         const list = document.createElement("div");
         list.id = `topology-level-${level.level}`;
-        list.className = "px-4 py-3";
+        list.className = "topology-group-body";
 
         if (level.components.length === 0) {
           const msg = document.createElement("div");
-          msg.className = "text-gray-500 italic";
+          msg.className = "status-msg status-msg-info topology-message";
           localizeText(msg, "noComponents");
           list.appendChild(msg);
         } else {
@@ -797,12 +803,12 @@
           if (level.components.length > 10) {
             const additional = document.createElement("div");
             additional.id = `topology-level-more-${level.level}`;
-            additional.className = "mt-2";
+            additional.className = "topology-more-list";
             additional.hidden = true;
 
             const more = document.createElement("button");
             more.type = "button";
-            more.className = "mt-3 py-1 text-sm text-[#006b6b] underline font-medium";
+            more.className = "topology-more";
             more.id = `topology-level-toggle-${level.level}`;
             more.setAttribute("aria-controls", additional.id);
             more.setAttribute("aria-labelledby", `${more.id} ${titleEl.id}`);
@@ -818,15 +824,25 @@
               else localizeText(more, "showAll", level.components.length);
             };
             updateMore(false);
-            more.addEventListener("click", () => updateMore(additional.hidden));
-            list.append(more, additional);
+            more.addEventListener("click", () => {
+              const expand = additional.hidden;
+              updateMore(expand);
+              if (expand) {
+                // The toggle now sits below the revealed rows, so move focus
+                // to the first of them instead of leaving it past the list.
+                additional.querySelector(".topology-row")?.focus();
+              } else {
+                // The toggle jumps up when the rows go away; keep it in view.
+                more.scrollIntoView({ block: "nearest" });
+              }
+            });
+            list.append(additional, more);
           }
         }
 
         header.addEventListener("click", () => {
           list.hidden = !list.hidden;
           header.setAttribute("aria-expanded", String(!list.hidden));
-          foldIcon.querySelector("svg").classList.toggle("-rotate-90", list.hidden);
         });
 
         panel.appendChild(list);
@@ -836,27 +852,24 @@
       _buildTopologyList(level, components, openComponent) {
         const list = document.createElement("ul");
         list.setAttribute("role", "list");
-        list.className = "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2";
+        list.className = "topology-list";
         const vulnerable = new Set(level.components_with_vuln ?? []);
         const vulnerableDependencies = new Set(level.components_with_vuln_dep ?? []);
 
         for (const component of components) {
           const item = document.createElement("li");
-          item.className = "min-w-0";
+          item.className = "topology-item";
           const button = document.createElement("button");
           button.type = "button";
-          button.className = "block w-full h-full text-left break-words px-3 py-2 border rounded";
+          button.className = "topology-row";
           button.setAttribute("aria-haspopup", "dialog");
           button.textContent = component;
           if (vulnerable.has(component) || vulnerableDependencies.has(component)) {
             const direct = vulnerable.has(component);
-            button.classList.add(...(direct ? ["border-red-200", "bg-red-50"] : ["border-yellow-200", "bg-yellow-50"]));
             const status = document.createElement("span");
-            status.className = "block text-xs text-gray-700";
+            status.className = direct ? "topology-status topology-status-direct" : "topology-status topology-status-dependency";
             localizeText(status, direct ? "topologyVulnerableComponent" : "topologyVulnerableDependency");
             button.appendChild(status);
-          } else {
-            button.classList.add("border-gray-200", "bg-white");
           }
           button.addEventListener("click", () => openComponent(component, button));
           item.appendChild(button);
@@ -908,19 +921,19 @@
         const modal = document.createElement("dialog");
         modal.id = "component-modal";
         modal.setAttribute("aria-labelledby", "component-modal-title");
-        modal.className = "m-auto w-[calc(100%-2rem)] max-w-4xl max-h-[85dvh] rounded-lg p-0 shadow-xl backdrop:bg-black/50";
+        modal.className = "component-dialog";
         modal.innerHTML = `
-          <div class="bg-white max-h-[85dvh] flex flex-col">
-            <div class="px-4 sm:px-6 py-4 border-b border-gray-200 flex items-start gap-2 justify-between">
-              <h2 class="min-w-0 break-words text-xl font-medium text-gray-800" id="component-modal-title"></h2>
-              <button type="button" id="component-modal-close" class="p-1 shrink-0 text-gray-600 hover:text-gray-800" autofocus>
-                <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+          <div class="component-dialog-frame">
+            <div class="component-dialog-header">
+              <h2 class="component-dialog-title" id="component-modal-title"></h2>
+              <button type="button" id="component-modal-close" class="component-dialog-close" autofocus>
+                <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" class="component-dialog-close-icon" fill="none" viewBox="0 0 14 14" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-width="1.5" d="M3 11 11 3M3 3l8 8" />
                 </svg>
               </button>
             </div>
-            <p class="sr-only" role="status" id="component-modal-status"></p>
-            <div class="overflow-y-auto flex-1 px-4 sm:px-6 py-4 break-words" id="component-modal-content"
+            <p class="site-visually-hidden" role="status" id="component-modal-status"></p>
+            <div class="component-dialog-body" id="component-modal-content"
                  role="region" aria-labelledby="component-modal-title" tabindex="0"></div>
           </div>`;
         document.body.appendChild(modal);
@@ -937,11 +950,10 @@
           if (!header) return;
           const id = header.dataset.vulnId;
           const details = document.getElementById(`vuln-body-${id}`);
-          const chevron = document.getElementById(`vuln-chevron-${id}`);
           if (!details) return;
           const hidden = details.classList.toggle("hidden");
+          // The chevron (#vuln-chevron-N) turns via CSS on [aria-expanded].
           header.setAttribute("aria-expanded", String(!hidden));
-          chevron?.classList.toggle("rotate-180", !hidden);
         });
       },
 
@@ -986,7 +998,7 @@
         const status = document.getElementById("component-modal-status");
         status.textContent = t("loading");
         document.getElementById("component-modal-content").innerHTML = `
-          <p class="py-8 text-center" data-i18n="loading">${t("loading")}</p>`;
+          <p class="status-msg status-msg-loading" data-i18n="loading">${t("loading")}</p>`;
 
         try {
           const [compRes, vulnDepRes] = await Promise.all([
@@ -1001,8 +1013,8 @@
           if (!isCurrent()) return;
           status.textContent = t("componentLoadError");
           document.getElementById("component-modal-content").innerHTML = `
-            <div class="bg-red-50 text-red-800 p-4 rounded-md">
-              <p class="font-medium">${t("componentLoadError")}</p>
+            <div class="status-msg status-msg-error">
+              <p class="status-msg-body">${t("componentLoadError")}</p>
             </div>`;
         } finally {
           this._details.finish(req);
@@ -1068,19 +1080,19 @@
         const driverKEV = kev(r.driver_kev_status, r.driver_kev_ids);
         const componentKEV = kev(r.kev_status, r.kev_ids);
         const target = r.upgrade ? `${current} → ${r.upgrade}` : [current, t("noVerifiedVersion")].filter(Boolean).join(" · ");
-        return `<section aria-labelledby="remediation-action" class="mb-6 pb-6 border-b border-gray-200 break-words">
-          <h3 id="remediation-action" class="text-lg font-medium ${r.priority === "urgent" ? "text-red-800" : ""}">${t(priority[r.priority] || "remediationReview")}</h3>
-          <h4 class="mt-2 text-sm font-medium">${t("upgradeToTest")}</h4>
-          <p>${esc(r.display_name || name)} · ${esc(target)}</p>
-          ${r.upgrade ? `<p>${esc(t("expectedCoverage", r.covered, r.total))}</p>` : ""}
-          ${r.residual_kev?.length ? `<p>${esc(t("residualKEV", r.residual_kev.join(", ")))}</p>` : ""}
-          <h4 class="mt-2 text-sm font-medium">${t("confirmFix")}</h4>
-          <p>${nextStep}</p>
-          <h4 class="mt-2 text-sm font-medium">${t("priorityReason")}</h4>
-          ${r.driver_id ? `<p>${esc(t("priorityFinding", r.driver_id))}</p>` : ""}
-          <p>${esc(driverKEV)}</p>
-          <p>${esc(scores.join(" · "))}</p>
-          ${componentKEV !== driverKEV ? `<p>${t("componentKEV")} · ${esc(componentKEV)}</p>` : ""}
+        return `<section aria-labelledby="remediation-action" class="cd-section cd-remediation">
+          <h3 id="remediation-action" class="remediation-label ${r.priority === "urgent" ? "remediation-label-urgent" : "remediation-label-neutral"}">${t(priority[r.priority] || "remediationReview")}</h3>
+          <h4 class="cd-subheading">${t("upgradeToTest")}</h4>
+          <p class="cd-line cd-target">${esc(r.display_name || name)} · ${esc(target)}</p>
+          ${r.upgrade ? `<p class="cd-line cd-note">${esc(t("expectedCoverage", r.covered, r.total))}</p>` : ""}
+          ${r.residual_kev?.length ? `<p class="cd-line cd-note">${esc(t("residualKEV", r.residual_kev.join(", ")))}</p>` : ""}
+          <h4 class="cd-subheading">${t("confirmFix")}</h4>
+          <p class="cd-line">${nextStep}</p>
+          <h4 class="cd-subheading">${t("priorityReason")}</h4>
+          ${r.driver_id ? `<p class="cd-line cd-note">${esc(t("priorityFinding", r.driver_id))}</p>` : ""}
+          <p class="cd-line cd-note">${esc(driverKEV)}</p>
+          <p class="cd-line cd-note">${esc(scores.join(" · "))}</p>
+          ${componentKEV !== driverKEV ? `<p class="cd-line cd-note">${t("componentKEV")} · ${esc(componentKEV)}</p>` : ""}
         </section>`;
       },
 
@@ -1090,41 +1102,35 @@
         const levDisabled = lev_archive_status === "disabled";
         const vulns = _vulns ?? [];
 
-        const warnIcon = (color) => _warnSVG(color, "", "h-5 w-5 mr-1 flex-shrink-0 mt-0.5");
-
         let html = `
           ${remediation ? this._renderRemediation(comp) : ""}
-          <div class="mb-6 pb-6 border-b border-gray-200">
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-4">
-              <div>
-                <h3 class="text-sm font-medium text-gray-500">${t("componentName")}</h3>
-                <p class="mt-2 text-lg">${esc(name) || "—"}</p>
-              </div>
-              <div>
-                <h3 class="text-sm font-medium text-gray-500">${t("componentLicense")}</h3>
-                <p class="mt-2 text-lg">${esc(licences) || "—"}</p>
-              </div>
+          <div class="cd-section cd-info">
+            <div class="cd-info-item cd-info-name">
+              <h3 class="cd-info-label">${t("componentName")}</h3>
+              <p class="cd-info-value cd-mono">${esc(name) || "—"}</p>
             </div>
-            <div>
-              <h3 class="text-sm font-medium text-gray-500">${t("componentVersion")}</h3>
-              <div class="mt-2 flex items-center flex-wrap">
-                <span class="text-lg">${esc(version) || "—"}</span>
-              </div>
+            <div class="cd-info-item cd-info-version">
+              <h3 class="cd-info-label">${t("componentVersion")}</h3>
+              <p class="cd-info-value cd-mono">${esc(version) || "—"}</p>
+            </div>
+            <div class="cd-info-item cd-info-license">
+              <h3 class="cd-info-label">${t("componentLicense")}</h3>
+              <p class="cd-info-value">${esc(licences) || "—"}</p>
             </div>
           </div>`;
 
         if (vulnDepPaths.length > 0) {
-          html += `<div class="mb-6 pb-6 border-b border-gray-200">
-            <h3 class="text-md font-medium mb-3">${t("dependencyVulnPaths")}</h3>
-            <div class="space-y-3">`;
+          html += `<div class="cd-section cd-paths">
+            <h3 class="cd-small-heading">${t("dependencyVulnPaths")}</h3>
+            <div class="cd-path-list">`;
           vulnDepPaths.forEach((path, i) => {
-            html += `<div class="p-3 bg-yellow-50 border border-yellow-200 rounded-md">
-              <div class="flex items-center mb-2">${warnIcon("yellow")}<span class="font-medium">${t("vulnerablePath", i + 1)}</span></div>
-              <div class="flex items-center flex-wrap ml-2">
+            html += `<div class="cd-path">
+              <div class="cd-path-caption">${t("vulnerablePath", i + 1)}</div>
+              <div class="cd-path-chain">
                 ${path.path.map((p, j) => {
-                  const arrow = j > 0 ? `<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-gray-600 mx-1" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M7.293 14.707a1 1 0 010-1.414L10.586 10 7.293 6.707a1 1 0 011.414-1.414l4 4a1 1 0 010 1.414l-4 4a1 1 0 01-1.414 0z" clip-rule="evenodd" /></svg>` : "";
+                  const arrow = j > 0 ? `<span aria-hidden="true" class="cd-path-arrow">→</span>` : "";
                   const vuln = p === path.end;
-                  return `${arrow}<span class="max-w-full break-words px-2 py-1 text-sm rounded ${vuln ? "bg-red-100 text-red-800 font-medium" : "bg-gray-100 text-gray-800"}">${esc(p)}${vuln ? ` ${t("vulnerableComponent")}` : ""}</span>`;
+                  return `<span class="cd-path-hop">${arrow}<span class="cd-path-node${vuln ? " cd-path-node-end" : ""}">${esc(p)}${vuln ? ` ${t("vulnerableComponent")}` : ""}</span></span>`;
                 }).join("")}
               </div>
             </div>`;
@@ -1132,49 +1138,46 @@
           html += `</div></div>`;
         }
 
-        html += `<div>
-          <div class="flex items-center justify-between">
-            <h3 class="text-md font-medium">${t("vulnerabilityCount")}</h3>
-            <span class="px-2.5 py-0.5 rounded-full text-sm font-medium ${vuln_number > 0 ? "bg-red-100 text-red-800" : "bg-green-100 text-green-800"}">${vuln_number}</span>
+        html += `<div class="cd-vulns">
+          <div class="cd-count-row">
+            <h3 class="cd-count-title">${t("vulnerabilityCount")}</h3>
+            <span class="cd-count">${vuln_number}</span>
           </div>`;
 
         if (vulns.length > 0) {
           if (levDisabled) {
-            html += `<p class="mt-2 text-sm text-gray-600">${t("levDisabled")}</p>`;
+            html += `<p class="cd-lev-note">${t("levDisabled")}</p>`;
           }
           vulns.forEach((vuln, i) => {
             const severity  = _severityFromCvss(vuln.cvss_score);
             const sevClass  = _severityClass(severity);
             html += `
-              <div class="mt-4 border border-gray-200 rounded-lg">
-                <button type="button" class="w-full text-left bg-gray-50 px-4 py-3 flex flex-wrap gap-2 items-center justify-between"
+              <div class="cd-vuln">
+                <button type="button" class="cd-vuln-header"
                         data-vuln-id="${i}" aria-controls="vuln-body-${i}" aria-expanded="false">
-                  <span class="flex items-center min-w-0">
-                    <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 shrink-0 text-red-700 mr-2" viewBox="0 0 20 20" fill="currentColor">
-                      <path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd" />
-                    </svg>
-                    <span class="font-medium break-words">${esc(vuln.id) || t("vulnerabilityId")}</span>
-                  </span>
-                  <span class="flex flex-wrap items-center gap-y-1">
-                    ${vuln.cvss_score ? `<span class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800 mr-2">CVSS: ${esc(vuln.cvss_score)}</span>` : ""}
-                    ${vuln.epss       ? `<span class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800 mr-2">EPSS: ${vuln.epss_partial ? esc(t("epssLowerBound", vuln.epss)) : esc(vuln.epss)}</span>` : ""}
-                    ${levDisabled ? "" : `<span class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800 mr-2">LEV: ${vuln.lev ? (vuln.lev_partial ? esc(t("atLeast", vuln.lev)) : esc(vuln.lev)) : t("levUnavailable")}</span>`}
-                    <span class="px-2.5 py-0.5 rounded-full text-xs font-medium ${sevClass}">${t("severity" + severity)}</span>
-                    <svg aria-hidden="true" id="vuln-chevron-${i}" xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 ml-2 transform motion-safe:transition-transform duration-200" viewBox="0 0 20 20" fill="currentColor">
-                      <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
-                    </svg>
+                  <svg aria-hidden="true" id="vuln-chevron-${i}" xmlns="http://www.w3.org/2000/svg" class="cd-vuln-chevron" focusable="false" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M4.5 2.5L8 6l-3.5 3.5" />
+                  </svg>
+                  <span class="cd-vuln-main">
+                    <span class="cd-vuln-id">${esc(vuln.id) || t("vulnerabilityId")}</span>
+                    <span class="cd-vuln-tags">
+                      ${vuln.cvss_score ? `<span class="cd-chip">CVSS: ${esc(vuln.cvss_score)}</span>` : ""}
+                      ${vuln.epss       ? `<span class="cd-chip">EPSS: ${vuln.epss_partial ? esc(t("epssLowerBound", vuln.epss)) : esc(vuln.epss)}</span>` : ""}
+                      ${levDisabled ? "" : `<span class="cd-chip">LEV: ${vuln.lev ? (vuln.lev_partial ? esc(t("atLeast", vuln.lev)) : esc(vuln.lev)) : t("levUnavailable")}</span>`}
+                      <span class="${sevClass}">${t("severity" + severity)}</span>
+                    </span>
                   </span>
                 </button>
-                <div id="vuln-body-${i}" class="px-4 py-3 border-t border-gray-200 hidden">
-                  ${vuln.summary           ? `<div class="mb-4"><h4 class="text-sm font-medium text-gray-500 mb-1">${t("summary")}</h4><p>${esc(vuln.summary)}</p></div>` : ""}
-                  ${vuln.details           ? `<div class="mb-4"><h4 class="text-sm font-medium text-gray-500 mb-1">${t("details")}</h4><div class="prose prose-sm max-w-none">${_renderMarkdown(vuln.details)}</div></div>` : ""}
-                  ${vuln.suggest_fix_version  ? `<div class="mt-2"><h4 class="text-sm font-medium text-gray-600 mb-1">${t("fixVersion")}</h4><p class="text-green-800 font-medium">${esc(vuln.suggest_fix_version)}</p></div>` : ""}
-                  ${vuln.other_fix_versions   ? `<div class="mt-2"><h4 class="text-sm font-medium text-gray-500 mb-1">${t("otherFixVersions")}</h4><p class="text-gray-800">${esc(vuln.other_fix_versions)}</p></div>` : ""}
+                <div id="vuln-body-${i}" class="cd-vuln-body hidden">
+                  ${vuln.summary           ? `<div class="cd-block"><h4 class="cd-block-heading">${t("summary")}</h4><p class="cd-block-text">${esc(vuln.summary)}</p></div>` : ""}
+                  ${vuln.details           ? `<div class="cd-block"><h4 class="cd-block-heading">${t("details")}</h4><div class="cd-block-text cd-markdown">${_renderMarkdown(vuln.details)}</div></div>` : ""}
+                  ${vuln.suggest_fix_version  ? `<div class="cd-block"><h4 class="cd-block-heading">${t("fixVersion")}</h4><p class="cd-block-text cd-fix-version">${esc(vuln.suggest_fix_version)}</p></div>` : ""}
+                  ${vuln.other_fix_versions   ? `<div class="cd-block"><h4 class="cd-block-heading">${t("otherFixVersions")}</h4><p class="cd-block-text cd-other-versions">${esc(vuln.other_fix_versions)}</p></div>` : ""}
                 </div>
               </div>`;
           });
         } else {
-          html += `<div class="mt-4 text-gray-500 italic">${t("noVulnerabilitiesFound")}</div>`;
+          html += `<div class="status-msg status-msg-info cd-empty">${t("noVulnerabilitiesFound")}</div>`;
         }
 
         html += "</div>";
@@ -1192,6 +1195,19 @@
 
       translate() {
         if (this._displayed) this._render(this._displayed);
+      },
+
+      // The results float over the page. collapse() hides them without
+      // dropping the query, so they do not cover the view underneath;
+      // expand() brings them back when the field is used again.
+      collapse() {
+        const popover = document.getElementById("search-popover");
+        if (popover) popover.hidden = true;
+      },
+
+      expand() {
+        const popover = document.getElementById("search-popover");
+        if (popover) popover.hidden = false;
       },
 
       _render(data) {
@@ -1307,7 +1323,7 @@
       _showStatusError(key) {
         const result = document.getElementById("diff-result");
         const message = document.createElement("p");
-        message.className = "text-red-700";
+        message.className = "status-msg status-msg-error";
         message.setAttribute("aria-hidden", "true");
         localizeText(message, key);
         result.replaceChildren(message);
@@ -1353,7 +1369,7 @@
           document.getElementById("diff-select-a").value === req.a &&
           document.getElementById("diff-select-b").value === req.b;
 
-        resultEl.innerHTML = `<p class="py-8 text-center" data-i18n="loading" aria-hidden="true">${t("loading")}</p>`;
+        resultEl.innerHTML = `<p class="status-msg status-msg-loading" data-i18n="loading" aria-hidden="true">${t("loading")}</p>`;
         delete status.dataset.i18n;
         status.textContent = t("loading");
 
@@ -1364,7 +1380,7 @@
         } catch (e) {
           if (e.name === "AbortError" || !isCurrent()) return;
           status.textContent = "";
-          resultEl.innerHTML = `<p role="alert" class="text-red-700">${esc(e.message)}</p>`;
+          resultEl.innerHTML = `<p role="alert" class="status-msg status-msg-error">${esc(e.message)}</p>`;
         } finally {
           this._comparison.finish(req);
         }
@@ -1375,24 +1391,24 @@
 
         if (!panel.querySelector("#diff-select-a")) {
           panel.innerHTML = `
-            <div class="flex items-end space-x-4 mb-6">
-              <div class="flex-1">
-                <label class="block text-sm font-medium text-gray-700 mb-1" id="diff-label-a" for="diff-select-a"></label>
-                <select id="diff-select-a" class="w-full border border-gray-300 rounded-md py-2 px-3 focus:outline-none focus:ring-2 focus:ring-[#009999]"></select>
+            <div class="diff-controls">
+              <div class="diff-field">
+                <label class="control-label diff-label" id="diff-label-a" for="diff-select-a"></label>
+                <select id="diff-select-a" class="control-field diff-select"></select>
               </div>
-              <button id="diff-swap-btn" type="button" class="border border-gray-300 hover:bg-gray-100 text-gray-600 p-2 rounded-md transition duration-150" title="">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <button id="diff-swap-btn" type="button" class="control-secondary diff-swap" title="">
+                <svg xmlns="http://www.w3.org/2000/svg" class="diff-swap-icon" aria-hidden="true" focusable="false" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4M16 17H4m0 0l4 4m-4-4l4-4" />
                 </svg>
               </button>
-              <div class="flex-1">
-                <label class="block text-sm font-medium text-gray-700 mb-1" id="diff-label-b" for="diff-select-b"></label>
-                <select id="diff-select-b" class="w-full border border-gray-300 rounded-md py-2 px-3 focus:outline-none focus:ring-2 focus:ring-[#009999]"></select>
+              <div class="diff-field">
+                <label class="control-label diff-label" id="diff-label-b" for="diff-select-b"></label>
+                <select id="diff-select-b" class="control-field diff-select"></select>
               </div>
-              <button id="diff-compare-btn" class="control-primary font-medium py-2 px-4 rounded-md shadow"></button>
+              <button id="diff-compare-btn" class="control-primary diff-compare"></button>
             </div>
             <p id="diff-status" class="site-visually-hidden" role="status"></p>
-            <div id="diff-result"></div>`;
+            <div id="diff-result" class="diff-result"></div>`;
 
           document.getElementById("diff-compare-btn").addEventListener("click", () => this._run());
           document.getElementById("diff-swap-btn").addEventListener("click", () => this._swap());
@@ -1450,6 +1466,7 @@
       _tabs: ["analysis", "diff"],
 
       show(tab) {
+        Search.collapse();
         this._tabs.forEach(id => {
           document.getElementById(`panel-${id}`).classList.toggle("hidden", id !== tab);
           const btn = document.getElementById(`main-tab-${id}`);
@@ -1496,7 +1513,7 @@
         this._projectID = null;
         this._versions = [];
         document.getElementById("version-history-list").innerHTML =
-          `<p class="text-gray-600 italic text-sm" data-i18n="historyLoading">${t("historyLoading")}</p>`;
+          `<p class="status-msg status-msg-loading" data-i18n="historyLoading">${t("historyLoading")}</p>`;
       },
 
       async load() {
@@ -1504,7 +1521,7 @@
         const projectID = State.projectID;
         this.invalidate();
         if (!projectID) {
-          container.innerHTML = `<p class="text-gray-600 italic text-sm" data-i18n="historyNoProject">${t("historyNoProject")}</p>`;
+          container.innerHTML = `<p class="status-msg status-msg-info" data-i18n="historyNoProject">${t("historyNoProject")}</p>`;
           return;
         }
 
@@ -1518,7 +1535,7 @@
           this._render(container);
         } catch (e) {
           if (this._listing.owns(request) && State.projectID === projectID) {
-            container.innerHTML = `<p class="text-red-700 text-sm" data-i18n="historyLoadError" data-i18n-args="${esc(JSON.stringify([e.message]))}">${t("historyLoadError", esc(e.message))}</p>`;
+            container.innerHTML = `<p class="status-msg status-msg-error" data-i18n="historyLoadError" data-i18n-args="${esc(JSON.stringify([e.message]))}">${t("historyLoadError", esc(e.message))}</p>`;
           }
         } finally {
           this._listing.finish(request);
@@ -1539,7 +1556,7 @@
         };
         const versions = this._versions;
         if (versions.length === 0) {
-          container.innerHTML = `<p class="text-gray-600 italic text-sm">${t("historyEmpty")}</p>`;
+          container.innerHTML = `<p class="status-msg status-msg-info">${t("historyEmpty")}</p>`;
           return;
         }
 
@@ -1551,35 +1568,37 @@
           const _d = new Date(v.created_at);
           const pad = n => String(n).padStart(2, "0");
           const date = `${_d.getFullYear()}/${pad(_d.getMonth()+1)}/${pad(_d.getDate())} ${pad(_d.getHours())}:${pad(_d.getMinutes())}:${pad(_d.getSeconds())}`;
-          return `<tr class="hover:bg-gray-50">
-            <td class="px-4 py-3 text-sm font-medium text-gray-800">${esc(v.version)}</td>
-            <td class="px-4 py-3 text-sm text-gray-500">${date}</td>
-                <td class="px-4 py-3 text-sm history-actions">
-              <button class="text-[#006b6b] hover:underline text-xs mr-3 version-load-btn" aria-label="${esc(t("historyOpenVersion", v.version))}" data-version="${esc(v.version)}">${t("historyOpen")}</button>
-              <button class="text-gray-500 hover:underline text-xs mr-3 version-rename-btn" aria-label="${esc(t("historyRenameVersion", v.version))}" data-version="${esc(v.version)}">${t("historyRename")}</button>
-              <button class="text-red-700 hover:underline text-xs version-delete-btn" aria-label="${esc(t("historyDeleteVersion", v.version))}" data-version="${esc(v.version)}">${t("historyDelete")}</button>
+          return `<tr class="history-row">
+            <td class="history-version">${esc(v.version)}</td>
+            <td class="history-created">${date}</td>
+            <td class="history-actions">
+              <div class="history-actions-group">
+                <button class="control-secondary control-sm version-load-btn" aria-label="${esc(t("historyOpenVersion", v.version))}" data-version="${esc(v.version)}">${t("historyOpen")}</button>
+                <button class="control-secondary control-sm version-rename-btn" aria-label="${esc(t("historyRenameVersion", v.version))}" data-version="${esc(v.version)}">${t("historyRename")}</button>
+                <button class="control-danger control-sm version-delete-btn" aria-label="${esc(t("historyDeleteVersion", v.version))}" data-version="${esc(v.version)}">${t("historyDelete")}</button>
+              </div>
             </td>
           </tr>`;
         }).join("");
 
         const pager = totalPages > 1 ? `
-          <div class="flex items-center justify-end gap-2 mt-2 text-sm text-gray-600">
-            <button class="px-2 py-1 rounded border border-gray-300 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed pager-prev" aria-label="${t("historyPrev")}" ${page === 0 ? "disabled" : ""}>‹</button>
-            <span>${page + 1} / ${totalPages}</span>
-            <button class="px-2 py-1 rounded border border-gray-300 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed pager-next" aria-label="${t("historyNext")}" ${page >= totalPages - 1 ? "disabled" : ""}>›</button>
+          <div class="history-pager">
+            <button class="control-secondary control-sm pager-prev" aria-label="${t("historyPrev")}" ${page === 0 ? "disabled" : ""}><svg aria-hidden="true" focusable="false" class="pager-icon" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 2.5L4 6l3.5 3.5" /></svg><span>${t("historyPrev")}</span></button>
+            <span class="history-pager-status">${page + 1} / ${totalPages}</span>
+            <button class="control-secondary control-sm pager-next" aria-label="${t("historyNext")}" ${page >= totalPages - 1 ? "disabled" : ""}><span>${t("historyNext")}</span><svg aria-hidden="true" focusable="false" class="pager-icon" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 2.5L8 6l-3.5 3.5" /></svg></button>
           </div>` : "";
 
         container.innerHTML = `
-          <div class="history-scroll w-full border border-gray-200 rounded-lg" role="region" aria-labelledby="version-history-heading" tabindex="0">
-          <table class="w-full text-left">
-            <thead class="bg-gray-50 text-xs text-gray-500 uppercase tracking-wider">
+          <div class="history-scroll" role="region" aria-labelledby="version-history-heading" tabindex="0">
+          <table class="history-table">
+            <thead>
               <tr>
-                <th scope="col" class="px-4 py-3">${t("historyVersion")}</th>
-                <th scope="col" class="px-4 py-3">${t("historyCreated")}</th>
-                <th scope="col" class="px-4 py-3">${t("historyActions")}</th>
+                <th scope="col" class="history-th-version">${t("historyVersion")}</th>
+                <th scope="col" class="history-th-created">${t("historyCreated")}</th>
+                <th scope="col" class="history-th-actions"><span class="site-visually-hidden">${t("historyActions")}</span></th>
               </tr>
             </thead>
-            <tbody class="divide-y divide-gray-100">${rows}</tbody>
+            <tbody>${rows}</tbody>
           </table></div>${pager}`;
 
         const scrollRegion = container.querySelector(".history-scroll");
@@ -1701,10 +1720,13 @@
         const previewBtn = document.getElementById("sbom-modal-preview-btn");
         previewBtn.disabled = false;
         previewBtn.textContent = t("uploadPreview");
+        previewBtn.classList.remove("control-busy");
         document.getElementById("sbom-modal-commit-btn").textContent = t("uploadCommit");
         document.getElementById("sbom-modal-commit-btn").disabled = false;
+        document.getElementById("sbom-modal-commit-btn").classList.remove("control-busy");
         document.getElementById("sbom-file-input").value = "";
         document.getElementById("sbom-filename-display").textContent = t("uploadNoFile");
+        document.getElementById("sbom-filename-display").classList.add("sbom-filename-empty");
         document.getElementById("sbom-modal-step1-error").textContent = "";
         document.getElementById("sbom-modal-step1").classList.remove("hidden");
         document.getElementById("sbom-modal-step2").classList.add("hidden");
@@ -1725,6 +1747,7 @@
         const button = document.getElementById("sbom-modal-preview-btn");
         button.disabled = false;
         button.textContent = t("uploadPreview");
+        button.classList.remove("control-busy");
         document.getElementById("sbom-modal-step2").classList.add("hidden");
         document.getElementById("sbom-modal-step1").classList.remove("hidden");
         document.getElementById("sbom-modal").setAttribute("aria-labelledby", "sbom-pick-title");
@@ -1736,7 +1759,9 @@
         const button = document.getElementById("sbom-modal-preview-btn");
         button.disabled = false;
         button.textContent = t("uploadPreview");
+        button.classList.remove("control-busy");
         document.getElementById("sbom-filename-display").textContent = files[0]?.name ?? t("uploadNoFile");
+        document.getElementById("sbom-filename-display").classList.toggle("sbom-filename-empty", !files[0]);
         document.getElementById("sbom-modal-step1-error").textContent = "";
       },
 
@@ -1754,6 +1779,7 @@
         const previewBtn = document.getElementById("sbom-modal-preview-btn");
         previewBtn.disabled = true;
         previewBtn.textContent = t("uploadPreviewing");
+        previewBtn.classList.add("control-busy");
 
         this._resetPreview();
         const req = this._preview.begin({ projectID: State.projectID, file: fileInput.files[0] });
@@ -1780,27 +1806,27 @@
 
           const summary = document.getElementById("sbom-preview-summary");
           summary.innerHTML = `
-            <div class="flex flex-wrap gap-x-6 gap-y-2 mb-3 text-sm">
-              <span class="text-gray-500">${t("uploadComponentCount")} <strong class="text-gray-800">${data.summary.component_count}</strong></span>
-              <span class="text-gray-500">${t("uploadVulnCount")} <strong class="${data.summary.vuln_count > 0 ? 'text-red-700' : 'text-green-700'}">${data.summary.vuln_count}</strong></span>
+            <div class="sbom-summary">
+              <span class="sbom-summary-item">${t("uploadComponentCount")} <strong class="sbom-summary-value">${data.summary.component_count}</strong></span>
+              <span class="sbom-summary-item">${t("uploadVulnCount")} <strong class="sbom-summary-value">${data.summary.vuln_count}</strong></span>
             </div>`;
       this._renderPreviewTopology(summary, data.bom_result, data.go_advisories, data.remediation_by_component);
 
           const displayName = data.filename || req.file.name;
           document.getElementById("sbom-preview-title").innerHTML =
-            `${t("uploadPreviewTitle")} <span class="text-gray-600 font-normal text-base break-words">— ${esc(displayName)}</span>`;
+            `${t("uploadPreviewTitle")} <span class="sbom-preview-file">— ${esc(displayName)}</span>`;
           document.getElementById("sbom-version-input").value = "";
 
           const commitBtn = document.getElementById("sbom-modal-commit-btn");
           if (this._existingVersion) {
             document.getElementById("sbom-version-hint").textContent =
               t("uploadDuplicate", this._existingVersion);
-            document.getElementById("sbom-version-hint").classList.add("text-amber-800");
+            document.getElementById("sbom-version-hint").classList.add("status-msg", "status-msg-warning");
             commitBtn.disabled = true;
           } else {
             document.getElementById("sbom-version-hint").textContent =
               t("uploadVersionHint");
-            document.getElementById("sbom-version-hint").classList.remove("text-amber-800");
+            document.getElementById("sbom-version-hint").classList.remove("status-msg", "status-msg-warning");
             commitBtn.disabled = false;
           }
 
@@ -1817,6 +1843,7 @@
           if (this._preview.owns(req)) {
             previewBtn.disabled = false;
             previewBtn.textContent = t("uploadPreview");
+            previewBtn.classList.remove("control-busy");
           }
           this._preview.finish(req);
         }
@@ -1827,6 +1854,8 @@
         const version = document.getElementById("sbom-version-input").value.trim();
         const errEl = document.getElementById("sbom-modal-step2-error");
         errEl.textContent = "";
+        // A blank name is shown under the field; other failures as a message box.
+        errEl.classList.toggle("sbom-field-error", !version);
 
         if (!version) {
           errEl.textContent = t("uploadVersionRequired");
@@ -1855,6 +1884,7 @@
           State.projectID === saving.projectID;
         commitBtn.disabled = true;
         commitBtn.textContent = t("uploadSaving");
+        commitBtn.classList.add("control-busy");
 
         try {
           const resp = await Api.commitSBOM(projectID, version, this._bomResult, this._sha256, this._bomTimestamp, this._previewToken);
@@ -1882,6 +1912,7 @@
             this._saving = null;
             commitBtn.disabled = false;
             commitBtn.textContent = t("uploadCommit");
+            commitBtn.classList.remove("control-busy");
           }
         }
       },
@@ -1902,9 +1933,10 @@
         }).sort((a, b) => a.level - b.level);
 
         const wrap = document.createElement("div");
-        wrap.className = "mt-2 overflow-y-auto max-h-[55vh]";
+        wrap.className = "sbom-preview-topology";
         if (levels.length === 0) {
-          wrap.innerHTML = `<div class="text-gray-400 italic text-sm">無元件資料</div>`;
+          wrap.className = "";
+          wrap.innerHTML = `<div class="status-msg status-msg-info">無元件資料</div>`;
         } else {
           levels.forEach(lvl => wrap.appendChild(this._buildPreviewLevelPanel(lvl, compInfo, bomResult, goAdvisories, remediationByComponent)));
         }
@@ -1913,23 +1945,22 @@
 
       _buildPreviewLevelPanel(level, compInfo, bomResult, goAdvisories, remediationByComponent) {
         const panel = document.createElement("div");
-        panel.className = "mb-4 border border-gray-200 rounded-md overflow-hidden";
+        panel.className = "topology-group sbom-preview-group";
 
         const hdr = document.createElement("div");
-        hdr.className = "bg-gray-50 px-4 py-3 flex items-center justify-between";
+        hdr.className = "topology-group-header sbom-preview-group-header";
         const titleEl = document.createElement("div");
-        titleEl.className = "font-medium";
+        titleEl.className = "topology-group-title";
         if (level.level === 0) {
-          titleEl.innerHTML = `${t("rootLevel")} <span class="text-sm font-normal text-gray-500">${t("topLevelDependencies")}</span>`;
+          titleEl.innerHTML = `<span class="topology-group-name">${t("rootLevel")}</span> <span class="topology-group-desc">${t("topLevelDependencies")}</span>`;
         } else {
-          titleEl.innerHTML = `${t("level", level.level)} <span class="text-sm font-normal text-gray-500">${t("componentsCount", level.components.length)}</span>`;
+          titleEl.innerHTML = `<span class="topology-group-name">${t("level", level.level)}</span> <span class="topology-group-desc">${t("componentsCount", level.components.length)}</span>`;
         }
         const badge = document.createElement("div");
+        badge.className = "topology-group-count";
         if (level.total_vulns > 0) {
-                badge.className = "px-2 py-1 text-xs font-medium bg-red-100 text-red-900 rounded-full";
           localizeText(badge, "vulnerabilities", level.total_vulns);
         } else {
-          badge.className = "px-2 py-1 text-xs font-medium bg-[#95D0C0] text-[#231815] rounded-full";
           localizeText(badge, "noVulnerabilities");
         }
         hdr.appendChild(titleEl);
@@ -1937,7 +1968,7 @@
         panel.appendChild(hdr);
 
         const body = document.createElement("div");
-        body.className = "px-4 py-3";
+        body.className = "topology-group-body";
         body.appendChild(Sbom._buildTopologyList(level, level.components, (comp, trigger) => {
           const info = Object.hasOwn(compInfo, comp) ? compInfo[comp] : {};
           const candidates = Object.hasOwn(goAdvisories, comp) ? goAdvisories[comp] : null;
@@ -1976,14 +2007,6 @@
       }
       return paths;
     }
-    // Shared warning triangle SVG.
-    // sizeClass controls display size/spacing; defaults to inline badge style used in lists.
-    // Pass sizeClass="h-5 w-5 mr-1 flex-shrink-0 mt-0.5" for the larger modal inline variant.
-    const WARN_PATH = `<path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd" />`;
-    function _warnSVG(color, title, sizeClass = "inline h-4 w-4 ml-1") {
-      return `<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" class="${sizeClass} text-${color}-500" viewBox="0 0 20 20" fill="currentColor" title="${title}">${WARN_PATH}</svg>`;
-    }
-
     function _severityFromCvss(score) {
       if (!score) return "Unknown";
       const n = parseFloat(score);
@@ -1995,13 +2018,16 @@
       return "None";
     }
 
+    // Severity marker: a shape (drawn in CSS) plus the translated label,
+    // so the level never depends on colour alone.
     function _severityClass(severity) {
       switch (severity.toLowerCase()) {
-        case "critical": return "bg-red-100 text-red-800";
-        case "high":     return "bg-orange-100 text-orange-800";
-        case "medium":   return "bg-yellow-100 text-yellow-800";
-        case "low":      return "bg-blue-100 text-blue-800";
-        default:         return "bg-gray-100 text-gray-800";
+        case "critical": return "severity-marker severity-critical";
+        case "high":     return "severity-marker severity-high";
+        case "medium":   return "severity-marker severity-medium";
+        case "low":      return "severity-marker severity-low";
+        case "none":     return "severity-marker severity-none";
+        default:         return "severity-marker severity-unknown";
       }
     }
 
@@ -2010,19 +2036,19 @@
       // escape first: vulnerability details are external input, only the
       // markup generated below is allowed to remain as HTML
       return esc(md)
-        .replace(/^### (.*$)/gm, '<h3 class="text-lg font-medium mt-3 mb-2">$1</h3>')
-        .replace(/^## (.*$)/gm,  '<h2 class="text-xl font-medium mt-4 mb-2">$1</h2>')
-        .replace(/^# (.*$)/gm,   '<h1 class="text-2xl font-bold mt-4 mb-3">$1</h1>')
+        .replace(/^### (.*$)/gm, '<h3 class="md-heading">$1</h3>')
+        .replace(/^## (.*$)/gm,  '<h2 class="md-heading">$1</h2>')
+        .replace(/^# (.*$)/gm,   '<h1 class="md-heading">$1</h1>')
         .replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>")
         .replace(/\*(.*?)\*/g,     "<em>$1</em>")
-        .replace(/```([\s\S]*?)```/g, '<pre class="bg-gray-100 p-2 rounded my-2 overflow-x-auto text-sm"><code>$1</code></pre>')
-        .replace(/`(.*?)`/g, '<code class="bg-gray-100 px-1 rounded text-sm">$1</code>')
+        .replace(/```([\s\S]*?)```/g, '<pre class="md-pre"><code>$1</code></pre>')
+        .replace(/`(.*?)`/g, '<code class="md-code">$1</code>')
         .replace(/\[(.*?)\]\((.*?)\)/g, (m, text, href) =>
           /^https?:\/\//i.test(href)
-            ? `<a href="${href}" target="_blank" rel="noopener noreferrer" class="text-blue-600 hover:underline">${text}</a>`
+            ? `<a href="${href}" target="_blank" rel="noopener noreferrer" class="md-link">${text}</a>`
             : text)
-        .replace(/^\s*-\s(.*$)/gm, '<li class="ml-4">$1</li>')
-        .replace(/^\s*(\n)?([^\n]+)/gm, m => /^<(\/)?(h1|h2|h3|pre|li)/i.test(m) ? m : `<p class="my-2">${m}</p>`)
+        .replace(/^\s*-\s(.*$)/gm, '<li class="md-li">$1</li>')
+        .replace(/^\s*(\n)?([^\n]+)/gm, m => /^<(\/)?(h1|h2|h3|pre|li)/i.test(m) ? m : `<p class="md-p">${m}</p>`)
         .replace(/<p><\/p>/g, "");
     }
 
@@ -2056,7 +2082,18 @@
       });
 
       // Search (debounced)
-      document.getElementById("search-input").addEventListener("input", e => Search.schedule(e.target.value));
+      document.getElementById("search-input").addEventListener("input", e => {
+        Search.expand();
+        Search.schedule(e.target.value);
+      });
+      document.getElementById("search-input").addEventListener("focus", () => Search.expand());
+      // A press outside the search area closes the floating results. The
+      // component dialog is excluded: it opens from a result row and hands
+      // focus back to that row when it closes.
+      document.addEventListener("pointerdown", e => {
+        if (e.target.id === "search-input") Search.expand();
+        else if (!e.target.closest?.(".search-controls, #component-modal")) Search.collapse();
+      });
       document.getElementById("search-input").addEventListener("keydown", e => {
         if (e.key === "Escape") Search.clear();
       });

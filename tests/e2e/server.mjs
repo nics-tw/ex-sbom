@@ -58,18 +58,12 @@ export async function startServer(binary, dbPath, { failScan = false, historical
   }
 }
 
-// The suite verifies interactions, not visual styling. Keep the UI's hidden
-// class behavior without relying on CDN availability during a test.
+// The pages load only local assets; any request to another host is blocked so
+// a test never depends on the network.
 export async function useLocalAssets(context) {
   await context.route("**/*", route => {
     const url = new URL(route.request().url());
     if (url.hostname === "127.0.0.1") return route.continue();
-    if (url.hostname === "cdn.tailwindcss.com") {
-      return route.fulfill({
-        contentType: "application/javascript",
-        body: 'const css = document.createElement("style"); css.textContent = ".hidden{display:none!important}"; document.head.append(css);',
-      });
-    }
     return route.abort();
   });
 }

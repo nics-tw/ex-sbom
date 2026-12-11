@@ -1,0 +1,362 @@
+/* SPDX-License-Identifier: MIT */
+
+/* Compare view: controls, summary, level groups and the two-sided table. */
+
+/* ── Compare view ───────────────────────────────────────────────────────── */
+
+.diff-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--space-12);
+  padding: var(--space-16) var(--space-20);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-8);
+  background-color: var(--color-surface);
+}
+
+.diff-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-inline-size: 0;
+}
+
+.diff-select {
+  inline-size: 100%;
+  font-family: var(--font-mono);
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+
+.diff-swap {
+  inline-size: 36px;
+  padding: 0;
+}
+
+.diff-swap-icon {
+  inline-size: 16px;
+  block-size: 16px;
+}
+
+.diff-result:not(:empty) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  margin-block-start: var(--space-16);
+}
+
+.diff-result > .status-msg-loading {
+  align-self: flex-start;
+}
+
+/* Change signs: the sign carries the meaning; its colour only repeats it. */
+.diff-sign {
+  font-weight: 700;
+}
+
+.diff-sign-added {
+  color: var(--color-severity-none);
+}
+
+.diff-sign-removed {
+  color: var(--color-status-error);
+}
+
+.diff-sign-changed {
+  color: var(--color-status-warning);
+}
+
+.diff-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-16);
+  padding: var(--space-12) var(--space-16);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-8);
+  background-color: var(--color-surface);
+  color: var(--color-text-main);
+  font-size: var(--text-md);
+  line-height: var(--line-md);
+}
+
+.diff-summary-text {
+  min-inline-size: 0;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.diff-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-12);
+  margin-inline-start: auto;
+}
+
+.diff-legend-item,
+.diff-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.diff-legend-item {
+  font-weight: 600;
+}
+
+.diff-chip {
+  font-weight: 500;
+}
+
+/* On the muted group header the count chips sit on white. */
+.diff-group-header .diff-chip {
+  background-color: var(--color-surface);
+}
+
+/* Level groups: same card and header as the topology groups. */
+.diff-group {
+  min-inline-size: 0;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-8);
+  background-color: var(--color-surface);
+}
+
+.diff-group-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-8);
+  box-sizing: border-box;
+  min-block-size: 40px;
+  padding: var(--space-8) var(--space-16);
+  border-radius: 7px 7px 0 0;
+  background-color: var(--color-surface-muted);
+  color: var(--color-text-main);
+  font-size: var(--text-md);
+  line-height: var(--line-md);
+  list-style: none;
+}
+
+summary.diff-group-header {
+  cursor: pointer;
+}
+
+.diff-group-header::-webkit-details-marker {
+  display: none;
+}
+
+.diff-group:not([open]) > .diff-group-header,
+.diff-group-header-static {
+  border-radius: 7px;
+}
+
+/* A level with only a vulnerability-count change has no rows: it is a flat
+   one-line summary, not a card. No chevron, so the title is indented to line
+   up with the others; the transparent border keeps the same alignment. */
+.diff-group:has(> .diff-group-header-static) {
+  border-color: transparent;
+  background-color: transparent;
+}
+
+.diff-group-header-static {
+  padding-inline-start: 36px;
+  background-color: transparent;
+}
+
+.diff-chevron {
+  display: inline-flex;
+  flex: none;
+  inline-size: 12px;
+  block-size: 12px;
+}
+
+.diff-chevron svg {
+  inline-size: 12px;
+  block-size: 12px;
+  transition: transform 150ms;
+}
+
+.diff-group[open] > .diff-group-header .diff-chevron svg {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .diff-chevron svg {
+    transition: none;
+  }
+}
+
+.diff-group-title {
+  font-weight: 600;
+}
+
+.diff-group-counts {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.diff-group-vulns {
+  margin-inline-start: auto;
+  color: var(--color-text-muted);
+  font-size: var(--text-md);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--line-md);
+  white-space: nowrap;
+}
+
+/* Two-sided table; scrolls horizontally inside its region on narrow screens. */
+.diff-scroll {
+  position: relative;
+  max-inline-size: 100%;
+  overflow-x: auto;
+  border-end-start-radius: 7px;
+  border-end-end-radius: 7px;
+}
+
+.diff-table {
+  inline-size: 100%;
+  min-inline-size: 36rem;
+  table-layout: fixed;
+  border-collapse: collapse;
+  color: var(--color-text-main);
+  font-size: var(--text-md);
+  line-height: var(--line-md);
+}
+
+.diff-th {
+  inline-size: 50%;
+  padding: var(--space-8) var(--space-16);
+  border-block: 1px solid var(--color-border-subtle);
+  background-color: var(--color-surface-muted);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: var(--line-sm);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.diff-table tbody tr + tr {
+  border-block-start: 1px solid var(--color-border-subtle);
+}
+
+.diff-table :is(th, td):first-child {
+  border-inline-end: 1px solid var(--color-border-subtle);
+}
+
+.diff-cell {
+  box-sizing: border-box;
+  block-size: 44px;
+  padding: var(--space-4) var(--space-16) var(--space-4) var(--space-12);
+  vertical-align: middle;
+}
+
+/* A 3px bar at the start of a changed side repeats its sign. */
+.diff-cell-added {
+  box-shadow: inset 3px 0 0 var(--color-severity-none);
+}
+
+.diff-cell-removed {
+  box-shadow: inset 3px 0 0 var(--color-status-error);
+}
+
+.diff-cell-changed {
+  box-shadow: inset 3px 0 0 var(--color-status-warning);
+}
+
+.diff-cell-inner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.diff-cell-inner > .diff-sign {
+  flex: none;
+  inline-size: 16px;
+  text-align: center;
+}
+
+.diff-component {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.diff-name {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: var(--text-md);
+  font-weight: 500;
+  line-height: var(--line-md);
+  word-break: break-all;
+}
+
+.diff-cell-end {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.diff-version {
+  min-block-size: 24px;
+  min-inline-size: 24px;
+  max-inline-size: 8rem;
+  padding: var(--space-4);
+  border: 0;
+  border-radius: var(--radius-4);
+  background: none;
+  color: var(--color-link);
+  font-family: var(--font-mono);
+  font-size: var(--text-md);
+  font-weight: 500;
+  line-height: var(--line-md);
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  word-break: break-all;
+}
+
+.diff-version:hover {
+  color: var(--color-brand-primary-hover);
+}
+
+.diff-vulns {
+  min-inline-size: 2rem;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+@media (max-width: 639px) {
+  .diff-controls {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--space-16);
+  }
+
+  .diff-swap {
+    justify-self: start;
+    inline-size: 40px;
+    min-block-size: 40px;
+  }
+
+  .diff-compare {
+    min-block-size: 40px;
+  }
+
+  .diff-version {
+    min-block-size: 36px;
+    min-inline-size: 36px;
+  }
+}
+
+@media (forced-colors: active) {
+  .diff-cell-added,
+  .diff-cell-removed,
+  .diff-cell-changed {
+    border-inline-start: 3px solid CanvasText;
+  }
+}

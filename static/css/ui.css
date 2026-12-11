@@ -1,0 +1,138 @@
+/* SPDX-License-Identifier: MIT */
+
+/* Pieces used by several features: status messages, chips, vulnerability status lines. */
+
+/* ── Messages and states (analysis panel) ───────────────────────────────── */
+
+.status-msg {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+  box-sizing: border-box;
+  margin: 0;
+  padding: var(--space-8) var(--space-12);
+  border: 1px solid transparent;
+  border-radius: var(--radius-6);
+  font-size: var(--text-md);
+  font-weight: 500;
+  line-height: var(--line-md);
+  overflow-wrap: anywhere;
+}
+
+.status-msg-error {
+  border-color: var(--color-status-error);
+  background-color: var(--color-status-error-bg);
+  color: var(--color-status-error);
+}
+
+.status-msg-warning {
+  border-color: var(--color-status-warning);
+  background-color: var(--color-status-warning-bg);
+  color: var(--color-status-warning);
+}
+
+.status-msg-error::before,
+.status-msg-warning::before {
+  content: "";
+  flex: none;
+  inline-size: 14px;
+  block-size: 14px;
+  margin-block-start: 3px;
+  background-color: currentColor;
+  -webkit-mask: var(--icon-warning) center / contain no-repeat;
+  mask: var(--icon-warning) center / contain no-repeat;
+}
+
+.status-msg-info {
+  background-color: var(--color-surface-muted);
+  color: var(--color-text-muted);
+  font-weight: 400;
+}
+
+.status-msg-loading {
+  display: inline-flex;
+  align-items: center;
+  max-inline-size: 100%;
+  padding-block: var(--space-8);
+  background-color: var(--color-brand-surface);
+  color: var(--color-text-main);
+}
+
+/* Busy spinner: an open 270° arc. */
+.status-msg-loading::before {
+  content: "";
+  flex: none;
+  box-sizing: border-box;
+  inline-size: 12px;
+  block-size: 12px;
+  border: 2px solid var(--color-brand-primary);
+  border-inline-end-color: transparent;
+  border-radius: var(--radius-999);
+  animation: status-spin 900ms linear infinite;
+}
+
+@keyframes status-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .status-msg-loading::before {
+    animation: none;
+  }
+}
+
+.status-msg-body {
+  min-inline-size: 0;
+}
+
+.status-msg-detail {
+  font-weight: 400;
+}
+
+@media (forced-colors: active) {
+  .status-msg-error::before,
+  .status-msg-warning::before,
+  .topology-status::before {
+    background-color: CanvasText;
+    forced-color-adjust: none;
+  }
+}
+
+.cd-chip {
+  padding: var(--space-4) var(--space-8);
+  border-radius: var(--radius-4);
+  background-color: var(--color-surface-muted);
+  color: var(--color-text-main);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  line-height: var(--line-sm);
+  overflow-wrap: anywhere;
+}
+
+/* "Known vulnerability" / "Vulnerable dependency" lines in comparison rows and search results */
+.result-status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-block-start: var(--space-4);
+  color: var(--color-text-muted);
+  font-size: var(--text-md);
+  font-weight: 400;
+  line-height: var(--line-md);
+}
+
+.result-status::before {
+  content: "";
+  flex: none;
+  inline-size: 12px;
+  block-size: 12px;
+  background-color: var(--color-status-error);
+  -webkit-mask: var(--icon-warning) center / contain no-repeat;
+  mask: var(--icon-warning) center / contain no-repeat;
+}
+
+.result-status-dependency::before {
+  background-color: var(--color-status-warning);
+  -webkit-mask-image: var(--icon-link);
+  mask-image: var(--icon-link);
+}

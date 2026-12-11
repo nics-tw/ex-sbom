@@ -12,7 +12,7 @@
 // If you seed with -versions N, pass the same N after the sample count.
 // The database migration also creates one empty default project.
 // Compare first requests on fresh processes and repeated requests after startup.
-// Browser times use test CSS, and RSS is sampled rather than an OS high-water mark.
+// Browser times use the application's own CSS, and RSS is sampled rather than an OS high-water mark.
 // Microbenchmarks: go test -tags unit -run '^$' -bench 'BenchmarkSearchAndDiff|BenchmarkTopology' -benchmem ./internal/service/sbom ./internal/handler/topology
 
 import assert from "node:assert/strict";
@@ -257,7 +257,7 @@ const output = {
     platform: process.platform, architecture: process.arch, os_release: os.release(),
     cpu: os.cpus()[0]?.model, processors: os.availableParallelism(), total_ram_bytes: os.totalmem(),
     node: process.version, go: execFileSync("go", ["version"], { encoding: "utf8" }).trim(),
-    browser_viewport: "1280x900", browser_assets: "local-application-assets-with-test-CSS",
+    browser_viewport: "1280x900", browser_assets: "local-application-assets",
   },
   fixture: manifest,
   api: await measureAPI(),

@@ -145,14 +145,7 @@ test("upload dialog keeps keyboard focus and returns it when dismissed", async (
 test("keeps long upload filenames readable with enlarged text", async ({ page, service }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   await page.goto(service.url);
-  // Match the dialog's layout utilities without loading Tailwind from the CDN.
-  await page.addStyleTag({ content: `
-    #sbom-modal .flex { display: flex; }
-    #sbom-modal .gap-3 { gap: .75rem; }
-    #sbom-modal .p-6 { padding: 1.5rem; }
-    #sbom-modal .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    #sbom-filename-display { font-size: 28px; }
-  ` });
+  await page.addStyleTag({ content: "#sbom-filename-display { font-size: 28px; }" });
   const payload = {
     ...sbom("fixture-library", "1.0.0"),
     name: "合成資料-sbom-components-2026-11-23-release.json",
@@ -242,6 +235,13 @@ test("searches, compares, renames and deletes versions across windows and a serv
   await expect(componentDialog).toBeHidden();
   await expect(searchResult).toBeFocused();
   await page.locator("#main-tab-diff").click();
+  // Leaving the search area closes the floating results but keeps the query.
+  await expect(searchResult).toBeHidden();
+  await expect(page.locator("#search-input")).toHaveValue("fixture-library");
+  await page.locator("#search-input").focus();
+  await expect(searchResult).toBeVisible();
+  await page.locator("#panel-diff").click({ position: { x: 5, y: 5 } });
+  await expect(searchResult).toBeHidden();
   await page.locator("#diff-select-a").selectOption("Before");
   await page.locator("#diff-select-b").selectOption("After");
   await page.locator("#diff-compare-btn").click();
@@ -288,10 +288,10 @@ test("searches, compares, renames and deletes versions across windows and a serv
   await second.keyboard.press("Enter");
   const showLess = second.locator("#tab-content").getByRole("button", { name: /Show less/ });
   await expect(showLess).toHaveAttribute("aria-expanded", "true");
-  await expect(showLess).toBeFocused();
-  await second.keyboard.press(browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab");
+  // Expanding moves focus to the first revealed component; the toggle follows the revealed rows.
   await expect(extraComponent).toBeFocused();
-  await showLess.focus();
+  await second.keyboard.press(browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab");
+  await expect(showLess).toBeFocused();
   await second.keyboard.press("Space");
   await expect(extraComponent).toBeHidden();
   await expect(showAll).toBeFocused();
@@ -577,8 +577,8 @@ test("keeps selected version visible and Chinese open label in its accessible na
   const before = page.getByRole("button", { name: "Before", exact: true });
   const after = page.getByRole("button", { name: "After", exact: true });
   await expect(after).toHaveAttribute("aria-pressed", "true");
-  await expect(after).toHaveCSS("text-decoration-line", "underline");
-  await expect(before).toHaveCSS("text-decoration-line", "none");
+  await expect(after).toHaveCSS("font-weight", "600");
+  await expect(before).toHaveCSS("font-weight", "500");
   await page.locator("#lang-zh").click();
   const open = versionRow(page, "Before").locator(".version-load-btn");
   await expect(open).toHaveText("開啟分析");

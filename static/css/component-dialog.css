@@ -1,0 +1,622 @@
+/* SPDX-License-Identifier: MIT */
+
+/* Component-details dialog: info, remediation, paths, vulnerabilities, advisory Markdown. */
+
+/* ── Component-details dialog ───────────────────────────────────────────── */
+
+.component-dialog {
+  box-sizing: border-box;
+  inline-size: min(640px, calc(100% - 2 * var(--space-32)));
+  max-inline-size: none;
+  max-block-size: calc(100% - 112px);
+  margin: 56px auto auto;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-12);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-overlay);
+  color: var(--color-text-main);
+}
+
+.component-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.component-dialog::backdrop {
+  background: var(--color-backdrop);
+}
+
+.component-dialog-frame {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-block-size: 0;
+}
+
+.component-dialog-header {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-12);
+  padding: var(--space-16) var(--space-16) var(--space-16) var(--space-20);
+  border-block-end: 1px solid var(--color-border-subtle);
+}
+
+.component-dialog-title {
+  min-inline-size: 0;
+  margin: 0;
+  padding-block: var(--space-4);
+  color: var(--color-text-main);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: var(--line-lg);
+  overflow-wrap: anywhere;
+}
+
+.component-dialog-close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  inline-size: 32px;
+  block-size: 32px;
+  padding: 0;
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-6);
+  background-color: var(--color-surface);
+  color: var(--color-text-main);
+}
+
+.component-dialog-close:hover {
+  background-color: var(--color-surface-muted);
+}
+
+.component-dialog-close-icon {
+  inline-size: 14px;
+  block-size: 14px;
+}
+
+.component-dialog-body {
+  container: cd-body / inline-size;
+  flex: 1 1 auto;
+  min-block-size: 0;
+  padding: var(--space-20);
+  overflow-y: auto;
+  font-size: var(--text-md);
+  line-height: var(--line-md);
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+}
+
+body .component-dialog-body:focus-visible {
+  outline-offset: -2px;
+}
+
+.component-dialog-body > .status-msg-loading {
+  display: flex;
+  inline-size: fit-content;
+}
+
+.component-dialog-body p,
+.component-dialog-body h3,
+.component-dialog-body h4 {
+  margin: 0;
+}
+
+.cd-section {
+  margin-block-end: var(--space-16);
+  padding-block-end: var(--space-16);
+  border-block-end: 1px solid var(--color-border-subtle);
+}
+
+.cd-mono {
+  font-family: var(--font-mono);
+}
+
+/* Remediation: priority label, sub-headings, lines */
+.remediation-label {
+  box-sizing: border-box;
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  padding: 3px var(--space-8);
+  border-inline-start: 3px solid;
+  border-radius: var(--radius-2);
+  color: var(--color-text-main);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: var(--line-sm);
+}
+
+.remediation-label-urgent {
+  border-inline-start-color: var(--color-status-error);
+  background-color: var(--color-severity-critical-bg);
+  color: var(--color-status-error);
+  font-weight: 700;
+}
+
+.remediation-label-neutral {
+  border-inline-start-color: var(--color-border-control);
+  background-color: var(--color-surface-muted);
+}
+
+.cd-subheading {
+  margin-block: var(--space-12) var(--space-4);
+  color: var(--color-text-main);
+  font-size: var(--text-md);
+  font-weight: 600;
+  line-height: var(--line-md);
+}
+
+.component-dialog-body .cd-subheading {
+  margin-block: var(--space-12) var(--space-4);
+}
+
+.cd-line {
+  color: var(--color-text-main);
+  font-size: var(--text-md);
+  line-height: var(--line-md);
+}
+
+.cd-target {
+  font-family: var(--font-mono);
+  font-weight: 500;
+}
+
+.cd-note {
+  color: var(--color-text-muted);
+}
+
+/* Info row: name · version · licence in 2:1:1 columns; long values wrap in
+   their column. Stacked only on a phone-width body. */
+.cd-info {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-20);
+}
+
+.cd-info-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-inline-size: 0;
+}
+
+.cd-info-label {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: var(--line-sm);
+}
+
+.cd-info-value {
+  color: var(--color-text-main);
+  font-size: var(--text-md);
+  line-height: var(--line-md);
+  overflow-wrap: anywhere;
+}
+
+.cd-info-value.cd-mono {
+  font-weight: 500;
+}
+
+@container cd-body (max-width: 359px) {
+  .cd-info {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-12);
+  }
+}
+
+/* Dependency-vulnerability paths */
+.cd-small-heading {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: var(--line-sm);
+}
+
+.cd-path-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  margin-block-start: var(--space-8);
+}
+
+.cd-path {
+  padding: var(--space-12);
+  border-radius: var(--radius-6);
+  background-color: var(--color-surface-muted);
+}
+
+.cd-path-caption {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: var(--line-sm);
+}
+
+.cd-path-chain {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-4);
+  margin-block-start: var(--space-4);
+  color: var(--color-text-main);
+  font-size: var(--text-md);
+  font-weight: 500;
+  line-height: var(--line-md);
+}
+
+/* A hop (arrow + node) wraps as a unit; a node longer than the card breaks anywhere. */
+.cd-path-hop {
+  display: inline-flex;
+  gap: var(--space-4);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.cd-path-node {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.cd-path-node-end {
+  font-weight: 600;
+}
+
+.cd-path-arrow {
+  flex: none;
+  color: var(--color-text-main);
+}
+
+/* Vulnerability list */
+.cd-count-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-12);
+}
+
+.cd-count-title,
+.cd-count {
+  color: var(--color-text-main);
+  font-size: var(--text-md);
+  font-weight: 600;
+  line-height: var(--line-md);
+}
+
+.cd-count {
+  flex: none;
+  font-size: var(--text-md);
+  line-height: var(--line-md);
+}
+
+.cd-lev-note {
+  margin-block-start: var(--space-4);
+  color: var(--color-text-muted);
+  font-size: var(--text-md);
+  line-height: var(--line-md);
+}
+
+.component-dialog-body .cd-empty {
+  margin-block-start: var(--space-12);
+}
+
+.cd-vuln {
+  margin-block-start: var(--space-12);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-8);
+  background-color: var(--color-surface);
+}
+
+.cd-vuln-header {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: 44px;
+  padding: var(--space-8) var(--space-12);
+  border: 0;
+  border-radius: 7px;
+  background-color: var(--color-surface);
+  color: var(--color-text-main);
+  font: inherit;
+  text-align: start;
+}
+
+.cd-vuln-header:hover,
+.cd-vuln-header[aria-expanded="true"] {
+  background-color: var(--color-surface-muted);
+}
+
+.cd-vuln-header[aria-expanded="true"] {
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+
+.cd-vuln-chevron {
+  flex: none;
+  inline-size: 12px;
+  block-size: 12px;
+  margin-block-start: var(--space-8);
+  transition: transform 150ms;
+}
+
+.cd-vuln-header[aria-expanded="true"] .cd-vuln-chevron {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cd-vuln-chevron {
+    transition: none;
+  }
+}
+
+.cd-vuln-main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-4) var(--space-12);
+  min-inline-size: 0;
+}
+
+/* The id grows, so the tags sit at the right on one line and start under the id when they wrap. */
+.cd-vuln-id {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  padding-block: var(--space-4);
+  font-family: var(--font-mono);
+  font-size: var(--text-md);
+  font-weight: 500;
+  line-height: var(--line-md);
+  overflow-wrap: anywhere;
+}
+
+.cd-vuln-header[aria-expanded="true"] .cd-vuln-id {
+  font-weight: 600;
+}
+
+.cd-vuln-tags {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-8);
+  min-inline-size: 0;
+  min-block-size: 28px;
+}
+
+/* On a muted row (hovered or expanded) the chips sit on white, so they stay chips. */
+.cd-vuln-header:is(:hover, [aria-expanded="true"]) .cd-chip {
+  background-color: var(--color-surface);
+}
+
+/* Severity marker: shape + label, never colour alone. */
+.severity-marker {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  color: var(--color-text-main);
+  font-size: var(--text-md);
+  font-weight: 600;
+  line-height: var(--line-md);
+  white-space: nowrap;
+}
+
+.severity-marker::before {
+  content: "";
+  flex: none;
+  box-sizing: border-box;
+  inline-size: 10px;
+  block-size: 10px;
+  background-color: var(--severity-colour);
+}
+
+.severity-critical { --severity-colour: var(--color-severity-critical); }
+.severity-high     { --severity-colour: var(--color-severity-high); }
+.severity-medium   { --severity-colour: var(--color-severity-medium); }
+.severity-low      { --severity-colour: var(--color-severity-low); }
+.severity-none     { --severity-colour: var(--color-severity-none); }
+.severity-unknown  { --severity-colour: var(--color-severity-unknown); }
+
+/* ◆ */
+.severity-critical::before {
+  inline-size: 8px;
+  block-size: 8px;
+  margin-inline: 1px;
+  transform: rotate(45deg);
+}
+
+/* ▲ */
+.severity-high::before {
+  clip-path: polygon(50% 5%, 100% 95%, 0 95%);
+}
+
+/* ■ */
+.severity-medium::before {
+  inline-size: 9px;
+  block-size: 9px;
+  border-radius: 1.5px;
+}
+
+/* ● */
+.severity-low::before {
+  border-radius: var(--radius-999);
+}
+
+/* ○ */
+.severity-none::before {
+  border: 2px solid var(--severity-colour);
+  border-radius: var(--radius-999);
+  background-color: transparent;
+}
+
+/* □ */
+.severity-unknown::before {
+  inline-size: 9px;
+  block-size: 9px;
+  border: 1.5px solid var(--severity-colour);
+  border-radius: 1.5px;
+  background-color: transparent;
+}
+
+/* Expanded body: content lines up with the id, not the chevron. */
+.cd-vuln-body {
+  padding: var(--space-4) var(--space-12) var(--space-12) var(--space-32);
+  border-end-start-radius: 7px;
+  border-end-end-radius: 7px;
+}
+
+.cd-vuln-body:not(.hidden) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
+.cd-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-inline-size: 0;
+}
+
+.cd-block-heading {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: var(--line-sm);
+}
+
+.cd-block-text {
+  color: var(--color-text-main);
+  font-size: var(--text-md);
+  line-height: var(--line-md);
+  overflow-wrap: anywhere;
+}
+
+.cd-fix-version {
+  font-family: var(--font-mono);
+  font-weight: 500;
+}
+
+.cd-other-versions {
+  font-family: var(--font-mono);
+}
+
+/* Markdown rendered from advisory details */
+.cd-markdown {
+  min-inline-size: 0;
+}
+
+.component-dialog-body .cd-markdown .md-heading {
+  margin: var(--space-12) 0 var(--space-4);
+  color: var(--color-text-main);
+  font-size: var(--text-md);
+  font-weight: 700;
+  line-height: var(--line-md);
+}
+
+.component-dialog-body .cd-markdown > :first-child {
+  margin-block-start: 0;
+}
+
+.component-dialog-body .cd-markdown .md-p {
+  margin-block: var(--space-8) 0;
+}
+
+.component-dialog-body .cd-markdown .md-heading + .md-p,
+.component-dialog-body .cd-markdown .md-li + .md-p:empty {
+  margin-block-start: 0;
+}
+
+.md-li {
+  display: block;
+  position: relative;
+  margin-block-start: var(--space-4);
+  padding-inline-start: var(--space-16);
+}
+
+.md-li::before {
+  content: "•";
+  position: absolute;
+  inset-inline-start: 4px;
+}
+
+.md-code {
+  padding: 0 var(--space-4);
+  border-radius: 3px;
+  background-color: var(--color-surface-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: var(--line-sm);
+}
+
+.md-pre {
+  margin-block: var(--space-8) 0;
+  padding: var(--space-8) var(--space-12);
+  overflow-x: auto;
+  border-radius: var(--radius-4);
+  background-color: var(--color-surface-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: var(--line-sm);
+  white-space: pre;
+  overflow-wrap: normal;
+  scrollbar-width: thin;
+}
+
+.md-pre code {
+  font: inherit;
+}
+
+.component-dialog-body .md-pre .md-p {
+  margin: 0;
+}
+
+.md-link {
+  color: var(--color-link);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  overflow-wrap: anywhere;
+}
+
+.md-link:hover {
+  color: var(--color-brand-primary-hover);
+}
+
+@media (max-width: 639px) {
+  .component-dialog {
+    inline-size: calc(100% - 2 * var(--space-16));
+    max-block-size: calc(100% - 2 * var(--space-16));
+    margin-block-start: var(--space-16);
+  }
+
+  .component-dialog-title {
+    padding-block: 6px;
+  }
+
+  .component-dialog-close {
+    inline-size: 36px;
+    block-size: 36px;
+  }
+}
+
+@media (forced-colors: active) {
+  .severity-marker::before {
+    border-color: CanvasText;
+    background-color: CanvasText;
+    forced-color-adjust: none;
+  }
+  .severity-none::before,
+  .severity-unknown::before {
+    background-color: Canvas;
+  }
+  .remediation-label {
+    border-inline-start-color: CanvasText;
+  }
+}

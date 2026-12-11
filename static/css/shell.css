@@ -1,0 +1,467 @@
+/* SPDX-License-Identifier: MIT */
+
+/* Page frame: tutorial page header and content, language switch, sidebar, top bar, navigation. */
+
+/* ── Shared page header (tutorial page) ─────────────────────────────────── */
+
+.site-container {
+  max-inline-size: 80rem;
+  margin-inline: auto;
+  padding-inline: clamp(var(--space-16), 3vw, var(--space-32));
+}
+
+.site-header {
+  border-block-end: 1px solid var(--color-border-subtle);
+  background-color: var(--color-surface);
+}
+
+.site-header-inner,
+.site-brand {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-12);
+}
+
+.site-header-inner {
+  padding-block: var(--space-16);
+}
+
+.site-brand-title,
+.site-page-title {
+  font-size: var(--text-xl);
+  font-weight: 700;
+  line-height: var(--line-xl);
+}
+
+.site-mark {
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  color: var(--color-brand-primary);
+}
+
+.site-description {
+  color: var(--color-text-muted);
+  font-size: var(--text-md);
+  line-height: var(--line-md);
+}
+
+.site-navigation-link {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 2.25rem;
+  padding: var(--space-4) var(--space-12);
+  border: 1px solid transparent;
+  border-radius: var(--radius-6);
+  color: var(--color-link);
+  font-size: var(--text-md);
+  font-weight: 600;
+  line-height: var(--line-md);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.site-navigation-link:hover {
+  background-color: var(--color-brand-surface);
+  color: var(--color-brand-primary-hover);
+}
+
+/* Two-segment language switch */
+.site-language {
+  display: inline-grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-6);
+  background-color: var(--color-surface);
+}
+
+.language-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+  min-block-size: 26px;
+  padding: 0 var(--space-12);
+  border: 1px solid transparent;
+  border-radius: var(--radius-4);
+  background-color: transparent;
+  color: var(--color-text-main);
+  font-size: var(--text-md);
+  font-weight: 500;
+  line-height: var(--line-md);
+  white-space: nowrap;
+}
+
+.language-btn:hover {
+  background-color: var(--color-surface-muted);
+}
+
+.language-btn.active-language {
+  background-color: var(--color-brand-surface);
+  color: var(--color-text-main);
+  font-weight: 700;
+}
+
+.language-btn.active-language::before {
+  content: "";
+  inline-size: 4px;
+  block-size: 8px;
+  margin-block-end: 2px;
+  border: solid currentColor;
+  border-width: 0 1.75px 1.75px 0;
+  transform: rotate(45deg);
+}
+
+.site-main {
+  padding-block: var(--space-32);
+}
+
+.site-section-title {
+  margin-block-end: var(--space-8);
+  color: var(--color-text-main);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: var(--line-lg);
+}
+
+.tutorial-content {
+  max-inline-size: 72ch;
+  overflow-wrap: anywhere;
+}
+
+.tutorial-section,
+.tutorial-subsection {
+  margin-block-start: var(--space-24);
+}
+
+/* Tutorial text, numbered steps and the shaded list of notes. */
+.tutorial-text {
+  color: var(--color-text-main);
+}
+
+.tutorial-steps {
+  margin: 0;
+  padding-inline-start: var(--space-24);
+  list-style-type: decimal;
+}
+
+.tutorial-notes {
+  margin: var(--space-16) 0 0;
+  padding: var(--space-16) var(--space-16) var(--space-16) var(--space-32);
+  border-radius: var(--radius-4);
+  background-color: var(--color-surface-muted);
+  list-style-type: disc;
+}
+
+.tutorial-steps > li + li,
+.tutorial-notes > li + li {
+  margin-block-start: var(--space-8);
+}
+
+.preserve-whitespace {
+  white-space: pre-line;
+}
+
+/* ── App shell (index page) ──────────────────────────────────────────── */
+
+.app-shell {
+  min-block-size: 100vh;
+}
+
+.app-sidebar {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  padding: var(--space-16) var(--space-24);
+  background-color: var(--color-surface);
+}
+
+.app-sidebar .site-brand {
+  flex-wrap: nowrap;
+  gap: var(--space-8);
+  min-block-size: 36px;
+}
+
+.app-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: 26px;
+  block-size: 26px;
+  border-radius: var(--radius-6);
+  background-color: var(--color-brand-primary);
+  color: var(--color-text-inverse);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.app-sidebar .site-brand-title {
+  font-size: var(--text-lg);
+  line-height: var(--line-lg);
+}
+
+.app-sidebar .site-description {
+  margin-block-start: var(--space-4);
+  font-size: var(--text-sm);
+  line-height: var(--line-sm);
+  /* When the line does not fit, break evenly instead of leaving one character alone. */
+  text-wrap: balance;
+}
+
+.app-scope {
+  margin-block-start: var(--space-24);
+}
+
+.app-sidebar-label {
+  margin-block-end: var(--space-8);
+  color: var(--color-text-main);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  line-height: var(--line-sm);
+}
+
+.app-nav {
+  display: flex;
+  flex-direction: column;
+  margin-block-start: var(--space-24);
+  padding-block-start: var(--space-24);
+  border-block-start: 1px solid var(--color-border-subtle);
+}
+
+.app-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+body .main-tab,
+.app-nav-link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  inline-size: 100%;
+  min-block-size: 40px;
+  padding: 0 var(--space-12) 0 13px;
+  border: 0;
+  border-inline-start: 3px solid transparent;
+  border-radius: var(--radius-6);
+  background-color: transparent;
+  color: var(--color-text-main);
+  font-size: var(--text-md);
+  font-weight: 500;
+  line-height: var(--line-md);
+  text-align: start;
+  text-decoration: none;
+}
+
+body .main-tab:hover,
+.app-nav-link:hover {
+  background-color: var(--color-surface-muted);
+  color: var(--color-text-main);
+}
+
+body .main-tab[aria-pressed="true"] {
+  border-inline-start-color: var(--color-brand-primary);
+  background-color: var(--color-brand-surface);
+  color: var(--color-text-main);
+  font-weight: 700;
+}
+
+.app-nav-icon {
+  flex: none;
+  inline-size: 16px;
+  block-size: 16px;
+}
+
+.app-nav-link {
+  min-block-size: 38px;
+  margin-block-start: var(--space-24);
+}
+
+.app-sidebar .site-language {
+  display: grid;
+  margin-block-start: var(--space-8);
+}
+
+.app-main {
+  display: block;
+  min-block-size: 100vh;
+  background-color: var(--color-bg);
+}
+
+.app-topbar {
+  position: relative;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-16);
+  box-sizing: border-box;
+  min-block-size: var(--topbar-height);
+  padding: var(--space-12) var(--space-32);
+  border-block-end: 1px solid var(--color-border-subtle);
+  background-color: var(--color-surface);
+}
+
+.app-topbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-12);
+}
+
+.app-content {
+  padding: var(--space-32);
+}
+
+.app-card {
+  padding: var(--space-20);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-8);
+  background-color: var(--color-surface);
+}
+
+@media (min-width: 1100px) {
+  .app-sidebar {
+    position: fixed;
+    inset-block: 0;
+    inset-inline-start: 0;
+    z-index: 10;
+    inline-size: var(--sidebar-width);
+    overflow-y: auto;
+    border-inline-end: 1px solid var(--color-border-subtle);
+  }
+  .app-main {
+    margin-inline-start: var(--sidebar-width);
+  }
+  .app-nav {
+    flex: 1 0 auto;
+  }
+  .app-nav-link {
+    margin-block-start: auto;
+  }
+}
+
+@media (max-width: 1099px) {
+  .app-sidebar {
+    gap: var(--space-16);
+    padding: var(--space-16) var(--space-24);
+    border-block-end: 1px solid var(--color-border-subtle);
+  }
+  .app-brand {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: var(--space-12);
+  }
+  .app-scope,
+  .app-nav,
+  .app-nav-link,
+  .app-sidebar .site-language {
+    margin-block-start: 0;
+  }
+  .app-nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-8);
+    padding-block-start: var(--space-16);
+  }
+  .app-nav-group {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  body .main-tab,
+  .app-nav-link {
+    inline-size: auto;
+  }
+  .app-sidebar .site-language {
+    justify-self: start;
+    align-self: flex-start;
+    display: inline-grid;
+  }
+  .app-topbar {
+    padding-inline: var(--space-24);
+  }
+  .app-content {
+    padding: var(--space-24);
+  }
+}
+
+@media (min-width: 640px) and (max-width: 1099px) {
+  .app-sidebar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  .app-brand,
+  .app-scope {
+    grid-column: 1 / -1;
+  }
+  .app-scope {
+    padding-block-end: var(--space-16);
+    border-block-end: 1px solid var(--color-border-subtle);
+  }
+  .app-nav {
+    padding-block-start: 0;
+    border-block-start: 0;
+  }
+  .app-sidebar .site-language {
+    align-self: center;
+  }
+}
+
+@media (max-width: 639px) {
+  .app-sidebar {
+    padding-inline: var(--space-16);
+  }
+  .app-topbar-start {
+    display: none;
+  }
+  .app-nav-group {
+    display: grid;
+    flex: 1 1 100%;
+    grid-template-columns: 1fr 1fr;
+  }
+  .app-nav-group > .main-tab {
+    justify-content: center;
+    gap: var(--space-4);
+    padding-inline: 5px var(--space-8);
+  }
+  .app-sidebar .site-language {
+    display: grid;
+    align-self: stretch;
+  }
+  .language-btn {
+    min-block-size: 36px;
+  }
+  .app-topbar {
+    padding: var(--space-12) var(--space-16);
+  }
+  .app-topbar-actions {
+    flex: 1 1 100%;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .app-content {
+    padding: var(--space-16);
+  }
+  .app-card {
+    padding: var(--space-16);
+  }
+}
+
+@media (forced-colors: active) {
+  .language-btn.active-language {
+    border-color: ButtonText;
+  }
+  body .main-tab[aria-pressed="true"] {
+    border-inline-start-color: ButtonText;
+  }
+}
