@@ -319,6 +319,12 @@ body .sbom-tab-label:focus-visible {
   background-color: var(--color-surface-muted);
 }
 
+/* The row whose details are open in the drawer: filled and bold. */
+.topology-row[aria-current="true"] {
+  background-color: var(--color-brand-surface);
+  font-weight: 700;
+}
+
 .topology-group-body > :last-child .topology-item:last-child .topology-row,
 .topology-group-body > .topology-more:last-child {
   border-end-start-radius: 7px;
@@ -385,9 +391,175 @@ html:lang(en) .topology-status {
   color: var(--color-brand-primary-hover);
 }
 
+/* ── Version panel: list pane and details drawer ────────────────────────── */
+
+/* A version tab fills the content area edge to edge: the pane keeps the page
+   gutter itself, so the details drawer can sit against the right edge right
+   below the tab bar. */
+.app-content:has(> #panel-analysis:not(.hidden) > #tab-content:not([hidden])) {
+  padding: 0;
+}
+
+.topology-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  background-color: var(--color-surface);
+}
+
+.topology-workspace:has(> .component-drawer[open]:not(:modal)) {
+  grid-template-columns: minmax(0, 1fr) 500px;
+}
+
+.topology-pane {
+  min-inline-size: 0;
+  padding: var(--space-20) var(--space-32) var(--space-32);
+}
+
+.topology-workspace:has(> .component-drawer[open]:not(:modal)) > .topology-pane {
+  padding-inline-end: var(--space-24);
+}
+
+/* ── Filter bar: all / only vulnerable, level, name ───────────────────────── */
+
+/* One row while there is room: switch and level on the left, the name field on
+   the right. In a row too narrow for both (beside the drawer at 1440px, or a
+   narrow window) the name field takes its own full-width row. */
+.topology-filter {
+  container: topology-filter / inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-8);
+  margin-block-end: var(--space-16);
+}
+
+.topology-filter-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+/* Two options inside one outline; the chosen one is filled, bold and checked. */
+.topology-scope {
+  display: inline-flex;
+  gap: var(--space-4);
+  box-sizing: border-box;
+  min-inline-size: 0;
+  min-block-size: 36px;
+  margin: 0;
+  padding: var(--space-4);
+  border: 0;
+  border-radius: var(--radius-6);
+  background-color: var(--color-surface);
+  /* Drawn inside the 36px box, as the design's inside stroke. */
+  box-shadow: inset 0 0 0 1px var(--color-border-control);
+}
+
+.topology-scope-option {
+  position: relative;
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+  box-sizing: border-box;
+  min-block-size: 28px;
+  padding: 0 var(--space-8);
+  border-radius: var(--radius-4);
+  color: var(--color-text-main);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: var(--line-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.topology-scope-option:hover {
+  background-color: var(--color-surface-muted);
+}
+
+.topology-scope-option:has(:checked) {
+  background-color: var(--color-brand-surface);
+  font-weight: 700;
+}
+
+.topology-scope-option:has(:focus-visible) {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.topology-scope-check {
+  display: none;
+  flex: none;
+  inline-size: 14px;
+  block-size: 14px;
+}
+
+.topology-scope-option:has(:checked) .topology-scope-check {
+  display: block;
+}
+
+.topology-level-select {
+  min-inline-size: 120px;
+  font-weight: 500;
+}
+
+.topology-filter-field {
+  display: flex;
+  flex: 0 1 280px;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-inline-size: 0;
+  margin-inline-start: auto;
+}
+
+@container topology-filter (max-width: 719px) {
+  .topology-filter-field {
+    flex-basis: 100%;
+  }
+}
+
+.topology-filter-label {
+  color: var(--color-text-main);
+  font-size: var(--text-md);
+  font-weight: 500;
+  line-height: var(--line-md);
+}
+
+.topology-filter-input {
+  inline-size: 100%;
+}
+
+/* The no-match message; empty (no box) while groups are shown. */
+.topology-filter-status:not(:empty) {
+  margin-block-end: var(--space-16);
+}
+
+@media (min-width: 1100px) {
+  /* White down to the bottom of the window: header and tab bar take the rest. */
+  .topology-workspace {
+    min-block-size: calc(100vh - var(--topbar-height) - 52px);
+  }
+  /* The drawer takes the height of the list (at least the rest of the window,
+     at most the window) instead of making the page longer with its content. */
+  .topology-workspace > .component-drawer:not(:modal) {
+    contain: size;
+  }
+}
+
 @media (max-width: 1099px) {
   .analysis-tabbar {
     padding-inline: var(--space-24);
+  }
+  .topology-workspace:has(> .component-drawer[open]:not(:modal)) {
+    grid-template-columns: minmax(0, 1fr) 448px;
+  }
+  .topology-pane {
+    padding: var(--space-20) var(--space-24) var(--space-24);
+  }
+  .topology-workspace:has(> .component-drawer[open]:not(:modal)) > .topology-pane {
+    padding-inline-end: var(--space-16);
   }
 }
 
@@ -414,11 +586,32 @@ html:lang(en) .topology-status {
   .topology-more {
     min-block-size: 44px;
   }
+  .topology-pane {
+    padding: var(--space-16);
+  }
+  /* Switch, level and name each take a full-width row. */
+  .topology-filter-controls {
+    flex: 1 1 100%;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .topology-scope-option {
+    min-block-size: 36px;
+  }
+  .topology-filter-field {
+    flex-basis: 100%;
+  }
 }
 
 @media (forced-colors: active) {
   .history-tab[aria-selected="true"],
   .sbom-tab.tab-active {
     border-width: 2px;
+  }
+  .topology-scope {
+    border: 1px solid CanvasText;
+  }
+  .topology-scope-option:has(:checked) {
+    outline: 1px solid CanvasText;
   }
 }

@@ -4,18 +4,32 @@ import { State } from "../../shared/state.js";
 import { localizeText } from "../../shared/dom.js";
 import { Api } from "../../shared/api.js";
 import { RequestSlot } from "../../shared/request-slot.js";
-import { ResultView } from "../../shared/result-view.js";
+import { searchCounts, sortSearchResults, filterSearchResults, searchFilterHtml, searchResultsHtml } from "./search-results.js";
+
+    // The status box takes the look of a message in the states without a list.
+    const SEARCH_STATE_BOX = {
+      searching: "status-msg status-msg-loading",
+      empty: "status-msg status-msg-info",
+      failed: "status-msg status-msg-error",
+    };
+    const SEARCH_STATE_TEXT = { searching: "searchSearching", empty: "searchNoResults", failed: "searchFailed" };
 
     // ═══════════════════════════════════════════════════════════════════════════
-    // SEARCH — debounced search with event delegation for result clicks
+    // SEARCH — debounced search; a floating panel with category pills and rows
     // ═══════════════════════════════════════════════════════════════════════════
     export const Search = {
       _results: new RequestSlot(),
       _timer: null,
-      _displayed: null,
+      // "idle" | "searching" | "results" | "empty" | "failed"
+      _state: "idle",
+      // The loaded hits, already sorted, and the total the service reported.
+      _rows: [],
+      _total: 0,
+      // The selected pill: "all" | "component" | "vuln".
+      _category: "all",
 
       translate() {
-        if (this._displayed) this._render(this._displayed);
+        if (this._state !== "idle") this._show(this._state, { keepFocus: true });
       },
 
       // The results float over the page. collapse() hides them without
@@ -31,24 +45,82 @@ import { ResultView } from "../../shared/result-view.js";
         if (popover) popover.hidden = false;
       },
 
-      _render(data) {
-        this._displayed = data;
-        ResultView.search(document.getElementById("search-results"), document.getElementById("search-clear-btn"), data);
+      // Renders one state. The pills and the list exist only with results.
+      _show(state, { keepFocus = false } = {}) {
+        this._state = state;
+        const focus = keepFocus ? this._focusPlace() : null;
+        const popover = document.getElementById("search-popover");
+        if (popover) popover.dataset.state = state;
+        const box = document.getElementById("search-status-box");
+        if (box) box.className = "search-status-box" + (SEARCH_STATE_BOX[state] ? " " + SEARCH_STATE_BOX[state] : "");
         const status = document.getElementById("search-status");
         if (status) {
-          if (data.total) localizeText(status, "searchFound", data.total);
-          else localizeText(status, "searchNoResults");
+          if (state === "results") localizeText(status, "searchFound", this._total);
+          else if (SEARCH_STATE_TEXT[state]) localizeText(status, SEARCH_STATE_TEXT[state]);
+          else {
+            delete status.dataset.i18n;
+            delete status.dataset.i18nArgs;
+            status.textContent = "";
+          }
+        }
+        document.getElementById("search-retry-btn")?.classList.toggle("hidden", state !== "failed");
+        const filter = document.getElementById("search-filter");
+        if (filter) filter.innerHTML = state === "results" ? searchFilterHtml(searchCounts(this._rows), this._category) : "";
+        this._renderList();
+        document.getElementById("search-clear-btn")?.classList.toggle("hidden", state === "idle");
+        if (focus) this._restoreFocus(focus);
+      },
+
+      _renderList() {
+        const container = document.getElementById("search-results");
+        if (!container) return;
+        if (this._state === "results") {
+          container.innerHTML = searchResultsHtml(filterSearchResults(this._rows, this._category));
+          container.classList.remove("hidden");
+        } else {
+          container.classList.add("hidden");
+          container.innerHTML = "";
         }
       },
 
+      // Where focus is inside the panel, so a re-render can put it back.
+      _focusPlace() {
+        const active = document.activeElement;
+        if (!active?.closest) return null;
+        if (active.closest("#search-filter")) return { pill: true };
+        const row = active.closest("#search-results .search-row");
+        if (row) return { row: this._rowButtons().indexOf(row) };
+        return null;
+      },
+
+      _restoreFocus(place) {
+        if (place.pill) document.querySelector("#search-filter input:checked")?.focus();
+        else if (place.row >= 0) {
+          const rows = this._rowButtons();
+          rows[Math.min(place.row, rows.length - 1)]?.focus();
+        }
+      },
+
+      _rowButtons() {
+        return Array.from(document.querySelectorAll?.("#search-results .search-row") ?? []);
+      },
+
+      setCategory(category) {
+        if (category === this._category) return;
+        this._category = category;
+        // Only the list changes; focus stays on the pill.
+        this._renderList();
+      },
+
       schedule(value) {
-        this._displayed = null;
         const query = value.trim();
         if (!query) {
           this.clear();
           return;
         }
         this._cancel();
+        this._category = "all";
+        this._show("searching");
         const projectID = State.projectID;
         this._timer = setTimeout(() => {
           this._timer = null;
@@ -63,7 +135,12 @@ import { ResultView } from "../../shared/result-view.js";
       },
 
       async run(q) {
-        if (!State.projectID) return;
+        if (!State.projectID) {
+          this._rows = [];
+          this._total = 0;
+          this._show("empty");
+          return;
+        }
         const req = this._results.begin({ projectID: State.projectID, q });
         // Only render if this is still the latest request and the project +
         // query are unchanged when the response arrives
@@ -71,37 +148,87 @@ import { ResultView } from "../../shared/result-view.js";
           this._results.owns(req) &&
           State.projectID === req.projectID &&
           document.getElementById("search-input").value.trim() === req.q;
-        const status = document.getElementById("search-status");
         try {
           const json = await Api.search(req.projectID, q, req.controller.signal);
           if (!isCurrent()) return;
-          this._render(json.data);
+          const data = json?.data ?? {};
+          this._rows = sortSearchResults(Array.isArray(data.results) ? data.results : []);
+          this._total = Number(data.total) || this._rows.length;
+          this._show(this._rows.length ? "results" : "empty");
         } catch (e) {
           if (e.name === "AbortError" || !isCurrent()) return;
           console.error("Search error:", e);
-          const results = document.getElementById("search-results");
-          results.classList.add("hidden");
-          results.innerHTML = "";
-          document.getElementById("search-clear-btn").classList.remove("hidden");
-          if (status) localizeText(status, "searchFailed");
+          this._rows = [];
+          this._total = 0;
+          this._show("failed");
         } finally {
           this._results.finish(req);
         }
       },
 
-      clear() {
-        this._displayed = null;
+      // 「重試」: the same query again. The button goes away, so focus goes to the field.
+      retry() {
+        const input = document.getElementById("search-input");
+        input?.focus();
+        const query = input?.value.trim();
+        if (!query) return;
         this._cancel();
+        this._show("searching");
+        this.run(query);
+      },
+
+      clear() {
+        this._cancel();
+        this._rows = [];
+        this._total = 0;
+        this._category = "all";
         document.getElementById("search-input").value = "";
-        const container = document.getElementById("search-results");
-        container.classList.add("hidden");
-        container.innerHTML = "";
-        document.getElementById("search-clear-btn").classList.add("hidden");
-        const status = document.getElementById("search-status");
-        if (status) {
-          delete status.dataset.i18n;
-          delete status.dataset.i18nArgs;
-          status.textContent = "";
+        this._show("idle");
+      },
+
+      // Keyboard inside the search area: ↓ from the field into the rows, ↑/↓,
+      // Home/End among the rows, ↑ from the first row back to the field; Esc
+      // anywhere clears the query and results and leaves focus in the field.
+      onKeydown(e) {
+        const input = document.getElementById("search-input");
+        if (e.key === "Escape") {
+          e.preventDefault();
+          this.clear();
+          input?.focus();
+          return;
         }
+        const rows = this._rowButtons();
+        if (!rows.length) return;
+        if (e.target === input) {
+          if (e.key === "ArrowDown") {
+            e.preventDefault();
+            this.expand();
+            rows[0].focus();
+          }
+          return;
+        }
+        const index = rows.indexOf(e.target);
+        if (index < 0) return;
+        let next = null;
+        if (e.key === "ArrowDown") next = rows[Math.min(index + 1, rows.length - 1)];
+        else if (e.key === "ArrowUp") next = index === 0 ? input : rows[index - 1];
+        else if (e.key === "Home") next = rows[0];
+        else if (e.key === "End") next = rows[rows.length - 1];
+        if (!next) return;
+        e.preventDefault();
+        next.focus();
+      },
+
+      // Focus moving to another element outside the search area (Tab, Shift+Tab)
+      // collapses the panel. Focus going into the details dialog opened from a
+      // row, or to nowhere (window blur, a re-rendered row), does not; nor does
+      // focus falling back to an ancestor (#main-content) when a non-focusable
+      // part of the panel is pressed: presses are handled by the pointer rule.
+      onFocusOut(e) {
+        const next = e.relatedTarget;
+        if (!next?.closest) return;
+        if (next.closest("#search-area, #component-modal")) return;
+        if (next.contains?.(e.currentTarget)) return;
+        this.collapse();
       },
     };

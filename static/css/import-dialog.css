@@ -34,6 +34,16 @@
   background: var(--color-backdrop);
 }
 
+/* Hidden while component details opened from the preview are shown; it comes
+   back unchanged (scroll position, typed version name) when they close. */
+.sbom-dialog.sbom-dialog-covered {
+  visibility: hidden;
+}
+
+.sbom-dialog.sbom-dialog-covered::backdrop {
+  background: transparent;
+}
+
 .sbom-dialog-frame {
   display: flex;
   flex: 1 1 auto;
@@ -49,12 +59,17 @@
 }
 
 .sbom-dialog-header {
+  display: flex;
   flex: none;
+  align-items: flex-start;
+  gap: var(--space-12);
   padding: var(--space-16) var(--space-20) var(--space-16) var(--space-24);
   border-block-end: 1px solid var(--color-border-subtle);
 }
 
 .sbom-dialog-title {
+  flex: 1 1 auto;
+  min-inline-size: 0;
   margin: 0;
   padding-block: var(--space-4);
   color: var(--color-text-main);
@@ -134,6 +149,13 @@ html:lang(en) .sbom-filename.sbom-filename-empty {
   font-family: var(--font-sans-latin);
 }
 
+/* Supported formats, under the file row. */
+.sbom-formats-hint {
+  color: var(--color-text-muted);
+  font-size: var(--text-md);
+  line-height: var(--line-md);
+}
+
 /* Error and warning texts are hidden while empty; role="alert" stays. */
 .inline-error:empty {
   display: none;
@@ -149,31 +171,47 @@ html:lang(en) .sbom-filename.sbom-filename-empty {
   display: flex;
   flex: 0 1 content;
   flex-direction: column;
-  gap: var(--space-16);
-  block-size: calc(46px + var(--space-16) + 36px + 4 * 42px + 2px);
+  gap: var(--space-12);
+  block-size: calc(78px + var(--space-12) + 36px + 4 * 42px + 2px);
 }
 
 .sbom-preview:empty {
   display: none;
 }
 
+/* Counts card: components and findings, then one marker per severity level. */
 .sbom-summary {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-8) var(--space-20);
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-8);
   padding: var(--space-12) var(--space-16);
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-8);
   background-color: var(--color-bg);
   color: var(--color-text-main);
   font-size: var(--text-md);
-  font-weight: 700;
   line-height: var(--line-md);
 }
 
-.sbom-summary-value {
-  font-family: var(--font-mono);
-  font-weight: 600;
+.sbom-summary-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-20);
+  font-weight: 700;
+}
+
+.sbom-severity-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-12);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sbom-severity {
+  font-weight: 400;
 }
 
 /* Preview levels share one frame; same rows as the topology view. The list
@@ -259,13 +297,8 @@ body .sbom-preview-topology .topology-row:focus-visible {
   display: none;
 }
 
-/* Duplicate file content: the hint becomes a warning message. */
-.sbom-field-hint.status-msg-warning {
-  margin-block-start: var(--space-8);
-  font-size: var(--text-md);
-  line-height: var(--line-md);
-}
-
+/* Duplicate file content and save errors: message boxes under the hint. */
+.sbom-version-field > .status-msg-warning,
 .sbom-version-field > .status-msg-error {
   margin-block-start: var(--space-8);
 }
@@ -277,14 +310,13 @@ body .sbom-preview-topology .topology-row:focus-visible {
   padding: 0;
   border: 0;
   background-color: transparent;
-  font-weight: 400;
 }
 
 .sbom-version-field:has(.sbom-field-error:not(:empty)) .sbom-version-input {
   border-color: var(--color-status-error);
 }
 
-.sbom-version-field:has(.sbom-field-error:not(:empty)) .sbom-field-hint:not(.status-msg-warning) {
+.sbom-version-field:has(.sbom-field-error:not(:empty)) .sbom-field-hint {
   display: none;
 }
 

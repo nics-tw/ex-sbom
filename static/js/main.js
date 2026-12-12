@@ -46,6 +46,10 @@ import { SbomModal } from "./features/import-dialog/import-dialog.js";
       document.getElementById("sbom-pick-file-btn").addEventListener("click", () => document.getElementById("sbom-file-input").click());
       document.getElementById("sbom-file-input").addEventListener("change", e => SbomModal._onFileSelected(e.target.files));
       document.getElementById("sbom-modal-cancel").addEventListener("click", () => SbomModal.close());
+      // The header close button of either step.
+      document.getElementById("sbom-modal").addEventListener("click", e => {
+        if (e.target.closest?.("[data-sbom-close]")) SbomModal.close();
+      });
       document.getElementById("sbom-modal-preview-btn").addEventListener("click", () => SbomModal.preview());
       document.getElementById("sbom-modal-back-btn").addEventListener("click", () => SbomModal.back());
       document.getElementById("sbom-modal-commit-btn").addEventListener("click", () => SbomModal.commit());
@@ -68,18 +72,27 @@ import { SbomModal } from "./features/import-dialog/import-dialog.js";
         if (e.target.id === "search-input") Search.expand();
         else if (!e.target.closest?.(".search-controls, #component-modal")) Search.collapse();
       });
-      document.getElementById("search-input").addEventListener("keydown", e => {
-        if (e.key === "Escape") Search.clear();
-      });
+      // Keyboard in the search area (field, pills, rows); focus leaving it with
+      // Tab or Shift+Tab collapses the results.
+      document.getElementById("search-area")?.addEventListener("keydown", e => Search.onKeydown(e));
+      document.getElementById("search-area")?.addEventListener("focusout", e => Search.onFocusOut(e));
       document.getElementById("search-clear-btn").addEventListener("click", () => {
         document.getElementById("search-input").focus();
         Search.clear();
       });
+      document.getElementById("search-retry-btn")?.addEventListener("click", () => Search.retry());
+      document.getElementById("search-filter")?.addEventListener("change", e => {
+        if (e.target.name === "search-category" && e.target.checked) Search.setCategory(e.target.value);
+      });
 
-      // Event delegation: search result rows → open component modal
+      // Event delegation: a result row opens the centred details dialog. The
+      // panel steps aside while it is open and comes back before focus returns
+      // to the row.
       document.getElementById("search-results").addEventListener("click", e => {
         const row = e.target.closest("[data-action='show-component']");
-        if (row) ComponentModal.show(row.dataset.sbom, row.dataset.component, row);
+        if (!row) return;
+        Search.collapse();
+        ComponentModal.show(row.dataset.sbom, row.dataset.component, row, { onClose: () => Search.expand() });
       });
 
       // Project switcher, project menu and project dialogs

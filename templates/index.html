@@ -86,17 +86,23 @@
           </div>
           <div class="app-topbar-actions">
             <!-- Search bar -->
-            <div class="search-controls">
+            <div id="search-area" class="search-controls">
               <div class="search-field">
                 <label for="search-input" class="site-visually-hidden" data-shell-i18n="searchLabel">Search components or CVEs</label>
                 <input id="search-input" type="search" placeholder="Search components or CVEs" data-shell-placeholder="searchLabel" class="control-field" />
                 <svg aria-hidden="true" focusable="false" class="search-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
                   <path fill-rule="evenodd" d="M8 4a4 4 0 100 8 4 4 0 000-8zM2 8a6 6 0 1110.89 3.476l4.817 4.817a1 1 0 01-1.414 1.414l-4.816-4.816A6 6 0 012 8z" clip-rule="evenodd" />
                 </svg>
+                <button type="button" id="search-clear-btn" class="hidden search-clear" data-shell-i18n="clearSearch">Clear search</button>
               </div>
-              <button id="search-clear-btn" class="hidden search-clear" data-shell-i18n="clearSearch">Clear search</button>
-              <div id="search-popover" class="search-popover">
-                <p id="search-status" role="status" class="search-status"></p>
+              <div id="search-popover" class="search-popover" data-state="idle">
+                <div class="search-head">
+                  <div id="search-filter" class="search-filter-slot"></div>
+                  <div id="search-status-box" class="search-status-box">
+                    <p id="search-status" role="status" class="search-status"></p>
+                    <button type="button" id="search-retry-btn" class="hidden control-secondary search-retry" data-i18n="retry">Retry</button>
+                  </div>
+                </div>
                 <div id="search-results" class="hidden search-results"></div>
               </div>
             </div>
@@ -165,13 +171,20 @@
         <div id="sbom-modal-step1" class="sbom-step">
           <div class="sbom-dialog-header">
             <h2 id="sbom-pick-title" class="sbom-dialog-title" data-i18n="uploadSelectTitle">Select SBOM file</h2>
+            <button type="button" class="dialog-close" data-sbom-close>
+              <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" class="dialog-close-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+                <path d="M4 4l8 8M12 4l-8 8" />
+              </svg>
+              <span class="site-visually-hidden" data-i18n="close">Close</span>
+            </button>
           </div>
           <div class="sbom-dialog-body">
             <input type="file" id="sbom-file-input" class="hidden" accept=".json,.xml,.spdx" />
             <div class="sbom-file-row">
-              <button id="sbom-pick-file-btn" class="control-secondary" data-i18n="uploadPick" autofocus>Choose file</button>
+              <button id="sbom-pick-file-btn" class="control-secondary" data-i18n="uploadPick" aria-describedby="sbom-formats-hint" autofocus>Choose file</button>
               <span id="sbom-filename-display" class="sbom-filename sbom-filename-empty">尚未選擇檔案</span>
             </div>
+            <p id="sbom-formats-hint" class="sbom-formats-hint" data-i18n="uploadFormats">Supports CycloneDX and SPDX JSON.</p>
             <p id="sbom-modal-step1-error" role="alert" class="inline-error status-msg status-msg-error"></p>
           </div>
           <div class="sbom-dialog-footer">
@@ -184,14 +197,21 @@
         <div id="sbom-modal-step2" class="sbom-step hidden">
           <div class="sbom-dialog-header">
             <h2 id="sbom-preview-title" class="sbom-dialog-title">預覽結果</h2>
+            <button type="button" class="dialog-close" data-sbom-close>
+              <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" class="dialog-close-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+                <path d="M4 4l8 8M12 4l-8 8" />
+              </svg>
+              <span class="site-visually-hidden" data-i18n="close">Close</span>
+            </button>
           </div>
           <div class="sbom-dialog-body">
             <div id="sbom-preview-summary" class="sbom-preview"></div>
             <div class="sbom-version-field">
               <label for="sbom-version-input" class="control-label" data-i18n="uploadVersion">Version name</label>
-              <input id="sbom-version-input" aria-describedby="sbom-version-hint sbom-modal-step2-error" type="text"
+              <input id="sbom-version-input" aria-describedby="sbom-version-hint sbom-duplicate-warning sbom-modal-step2-error" type="text"
                 class="control-field sbom-version-input" />
               <p id="sbom-version-hint" class="sbom-field-hint"></p>
+              <p id="sbom-duplicate-warning" class="inline-error status-msg status-msg-warning"></p>
               <p id="sbom-modal-step2-error" role="alert" class="inline-error status-msg status-msg-error"></p>
             </div>
           </div>

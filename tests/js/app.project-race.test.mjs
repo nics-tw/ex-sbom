@@ -55,12 +55,12 @@ function makeApp() {
   };
   vm.createContext(sandbox);
   // Expose script-scope state and actions for the test.
-  vm.runInContext(appJs + "\n;globalThis.__test = { Project, State, Api, Diff, ComponentModal, Sbom, ResultView };", sandbox);
+  vm.runInContext(appJs + "\n;globalThis.__test = { Project, State, Api, Diff, ComponentModal, Sbom, Search };", sandbox);
 
-  const { Project, State, Api, Diff, ComponentModal, Sbom, ResultView } = sandbox.__test;
+  const { Project, State, Api, Diff, ComponentModal, Sbom, Search } = sandbox.__test;
   // Triggered indirectly via _apply -> MainTab.show("analysis")
   Api.listVersions = () => Promise.resolve({ data: [] });
-  return { Project, State, Api, Diff, ComponentModal, Sbom, ResultView, getElementById, start, pendingTimers };
+  return { Project, State, Api, Diff, ComponentModal, Sbom, Search, getElementById, start, pendingTimers };
 }
 
 function deferred() {
@@ -165,16 +165,15 @@ test("duplicate in-flight diff comparison makes one request", async () => {
 });
 
 test("diff shows vulnerability totals for a destination level without duplicate rows", () => {
-  const { ResultView, getElementById } = makeApp();
-  ResultView._diffRow = row => `<tr><td>${row.name}</td></tr>`;
-  ResultView.diff(getElementById("diff-result"), { by_level: {
+  const { Diff, getElementById } = makeApp();
+  Diff._render({ data: { by_level: {
     0: { changed: [{ name: "moved-package" }], total_vulns_a: 6, total_vulns_b: 5 },
     1: { total_vulns_a: 0, total_vulns_b: 2 },
-  } }, "v1", "v2");
+  } }, a: "v1", b: "v2" });
 
-  const html = getElementById("diff-result").innerHTML;
-  assert.match(html, /Level 1[\s\S]*?>0<\/span> → 2/);
-  assert.equal((html.match(/moved-package/g) || []).length, 1);
+  const html = getElementById("diff-table").innerHTML;
+  assert.match(html, /Level 1<\/span>\s*<span class="diff-level-vulns">Vulnerabilities: 0 → 2</);
+  assert.equal((html.match(/class="diff-name">moved-package</g) || []).length, 1);
   assert.equal((html.match(/<table/g) || []).length, 1);
 });
 
@@ -218,7 +217,7 @@ test("late topology does not render for a replaced tab of the same version", asy
 });
 
 test("changing the diff selection cancels pending results, even if switched back", async () => {
-  const { Diff, State, Api, ResultView, getElementById } = makeApp();
+  const { Diff, State, Api, getElementById } = makeApp();
   State.projectID = "A";
   const first = getElementById("diff-select-a");
   const second = getElementById("diff-select-b");
@@ -231,7 +230,7 @@ test("changing the diff selection cancels pending results, even if switched back
     signal = activeSignal;
     return pending.promise;
   };
-  ResultView.diff = () => { rendered = true; };
+  Diff._render = () => { rendered = true; };
   const request = Diff._run();
   Diff._swap();
   Diff._swap();

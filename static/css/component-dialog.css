@@ -101,23 +101,82 @@ body .component-dialog-body:focus-visible {
   inline-size: fit-content;
 }
 
-.component-dialog-body p,
-.component-dialog-body h3,
-.component-dialog-body h4 {
+.component-dialog-body :is(p, h3, h4, h5, ul, ol, blockquote) {
   margin: 0;
 }
 
-.cd-section {
-  margin-block-end: var(--space-16);
-  padding-block-end: var(--space-16);
-  border-block-end: 1px solid var(--color-border-subtle);
+/* Footer of details opened from the import preview: 「返回預覽結果」. */
+.component-dialog-footer {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  gap: var(--space-8);
+  padding: var(--space-16) var(--space-20);
+  border-block-start: 1px solid var(--color-border-subtle);
 }
 
-.cd-mono {
-  font-family: var(--font-mono);
+.component-dialog-footer.hidden {
+  display: none;
 }
 
-/* Remediation: priority label, sub-headings, lines */
+/* The content: sections and finding rows 16 apart. */
+.cd-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+}
+
+.cd-missing {
+  color: var(--color-text-muted);
+  font-family: var(--font-sans);
+  font-weight: 400;
+}
+
+.cd-keep {
+  white-space: nowrap;
+}
+
+/* A text button that looks like a link (show all, show full text). */
+.cd-link-button {
+  align-self: flex-start;
+  inline-size: fit-content;
+  min-block-size: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-link);
+  font: inherit;
+  font-size: var(--text-md);
+  line-height: var(--line-md);
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.cd-link-button:hover {
+  color: var(--color-brand-primary-hover);
+}
+
+.cd-link-button.hidden {
+  display: none;
+}
+
+.cd-error {
+  align-items: center;
+}
+
+.cd-retry {
+  flex: none;
+  margin-inline-start: var(--space-8);
+}
+
+/* Remediation: priority label, sub-headings, lines, 8 apart */
+.cd-remediation {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
 .remediation-label {
   box-sizing: border-box;
   inline-size: fit-content;
@@ -144,15 +203,10 @@ body .component-dialog-body:focus-visible {
 }
 
 .cd-subheading {
-  margin-block: var(--space-12) var(--space-4);
   color: var(--color-text-main);
   font-size: var(--text-md);
-  font-weight: 600;
+  font-weight: 700;
   line-height: var(--line-md);
-}
-
-.component-dialog-body .cd-subheading {
-  margin-block: var(--space-12) var(--space-4);
 }
 
 .cd-line {
@@ -170,13 +224,22 @@ body .component-dialog-body:focus-visible {
   color: var(--color-text-muted);
 }
 
-/* Info row: name · version · licence in 2:1:1 columns; long values wrap in
-   their column. Stacked only on a phone-width body. */
+/* The lines under 「為什麼列為這個順位？」 read as one block. */
+.cd-reason {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Info row: name · version · licence in 2:1:1 columns, a line above and below;
+   values wrap in their column, at most three lines. Stacked only on a
+   phone-width body. */
 .cd-info {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
   align-items: start;
   gap: var(--space-20);
+  padding-block: var(--space-12);
+  border-block: 1px solid var(--color-border-subtle);
 }
 
 .cd-info-item {
@@ -194,14 +257,22 @@ body .component-dialog-body:focus-visible {
 }
 
 .cd-info-value {
+  display: -webkit-box;
+  overflow: hidden;
   color: var(--color-text-main);
+  font-family: var(--font-mono);
   font-size: var(--text-md);
+  font-weight: 500;
   line-height: var(--line-md);
   overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
 }
 
-.cd-info-value.cd-mono {
-  font-weight: 500;
+.cd-info-value.cd-missing {
+  font-family: var(--font-sans);
+  font-weight: 400;
 }
 
 @container cd-body (max-width: 359px) {
@@ -212,6 +283,12 @@ body .component-dialog-body:focus-visible {
 }
 
 /* Dependency-vulnerability paths */
+.cd-paths {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
 .cd-small-heading {
   color: var(--color-text-muted);
   font-size: var(--text-sm);
@@ -223,13 +300,21 @@ body .component-dialog-body:focus-visible {
   display: flex;
   flex-direction: column;
   gap: var(--space-8);
-  margin-block-start: var(--space-8);
+  padding: 0;
+  list-style: none;
 }
 
 .cd-path {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
   padding: var(--space-12);
   border-radius: var(--radius-6);
   background-color: var(--color-surface-muted);
+}
+
+.cd-path.hidden {
+  display: none;
 }
 
 .cd-path-caption {
@@ -239,18 +324,18 @@ body .component-dialog-body:focus-visible {
   line-height: var(--line-sm);
 }
 
+/* Breaks only before an arrow: a hop (arrow + node) wraps as a unit and a long
+   node wraps inside, aligned after its arrow. */
 .cd-path-chain {
   display: flex;
   flex-wrap: wrap;
   column-gap: var(--space-4);
-  margin-block-start: var(--space-4);
   color: var(--color-text-main);
   font-size: var(--text-md);
   font-weight: 500;
   line-height: var(--line-md);
 }
 
-/* A hop (arrow + node) wraps as a unit; a node longer than the card breaks anywhere. */
 .cd-path-hop {
   display: inline-flex;
   gap: var(--space-4);
@@ -263,16 +348,12 @@ body .component-dialog-body:focus-visible {
   overflow-wrap: anywhere;
 }
 
-.cd-path-node-end {
-  font-weight: 600;
-}
-
 .cd-path-arrow {
   flex: none;
   color: var(--color-text-main);
 }
 
-/* Vulnerability list */
+/* Findings */
 .cd-count-row {
   display: flex;
   align-items: baseline;
@@ -284,44 +365,37 @@ body .component-dialog-body:focus-visible {
 .cd-count {
   color: var(--color-text-main);
   font-size: var(--text-md);
-  font-weight: 600;
+  font-weight: 700;
   line-height: var(--line-md);
 }
 
 .cd-count {
   flex: none;
-  font-size: var(--text-md);
-  line-height: var(--line-md);
 }
 
 .cd-lev-note {
-  margin-block-start: var(--space-4);
+  margin-block-start: calc(-1 * var(--space-8));
   color: var(--color-text-muted);
   font-size: var(--text-md);
   line-height: var(--line-md);
 }
 
-.component-dialog-body .cd-empty {
-  margin-block-start: var(--space-12);
-}
-
 .cd-vuln {
-  margin-block-start: var(--space-12);
   border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-8);
+  border-radius: var(--radius-6);
   background-color: var(--color-surface);
 }
 
+/* Two lines: identifier and severity; then CVSS / EPSS / LEV in three equal columns. */
 .cd-vuln-header {
   display: flex;
   align-items: flex-start;
   gap: var(--space-4);
   box-sizing: border-box;
   inline-size: 100%;
-  min-block-size: 44px;
   padding: var(--space-8) var(--space-12);
   border: 0;
-  border-radius: 7px;
+  border-radius: 5px;
   background-color: var(--color-surface);
   color: var(--color-text-main);
   font: inherit;
@@ -338,11 +412,11 @@ body .component-dialog-body:focus-visible {
   border-end-end-radius: 0;
 }
 
+/* 12px glyph centred in a 24px slot, level with the first line. */
 .cd-vuln-chevron {
   flex: none;
   inline-size: 12px;
-  block-size: 12px;
-  margin-block-start: var(--space-8);
+  block-size: 24px;
   transition: transform 150ms;
 }
 
@@ -359,17 +433,21 @@ body .component-dialog-body:focus-visible {
 .cd-vuln-main {
   display: flex;
   flex: 1 1 auto;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: var(--space-4) var(--space-12);
+  flex-direction: column;
+  gap: var(--space-4);
   min-inline-size: 0;
 }
 
-/* The id grows, so the tags sit at the right on one line and start under the id when they wrap. */
+.cd-vuln-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  min-block-size: 24px;
+}
+
 .cd-vuln-id {
-  flex: 1 1 auto;
   min-inline-size: 0;
-  padding-block: var(--space-4);
   font-family: var(--font-mono);
   font-size: var(--text-md);
   font-weight: 500;
@@ -377,99 +455,61 @@ body .component-dialog-body:focus-visible {
   overflow-wrap: anywhere;
 }
 
+.cd-vuln-id.cd-missing {
+  font-family: var(--font-sans);
+}
+
 .cd-vuln-header[aria-expanded="true"] .cd-vuln-id {
-  font-weight: 600;
+  font-weight: 700;
 }
 
-.cd-vuln-tags {
+.cd-scores {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-12);
+}
+
+/* Values never wrap; the columns stay aligned from row to row. */
+.cd-score {
   display: flex;
-  flex: 0 1 auto;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-4) var(--space-8);
-  min-inline-size: 0;
-  min-block-size: 28px;
-}
-
-/* On a muted row (hovered or expanded) the chips sit on white, so they stay chips. */
-.cd-vuln-header:is(:hover, [aria-expanded="true"]) .cd-chip {
-  background-color: var(--color-surface);
-}
-
-/* Severity marker: shape + label, never colour alone. */
-.severity-marker {
-  display: inline-flex;
-  align-items: center;
   gap: var(--space-4);
-  color: var(--color-text-main);
-  font-size: var(--text-md);
-  font-weight: 600;
-  line-height: var(--line-md);
+  min-inline-size: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: var(--line-sm);
   white-space: nowrap;
 }
 
-.severity-marker::before {
-  content: "";
+.cd-score-label {
   flex: none;
-  box-sizing: border-box;
-  inline-size: 10px;
-  block-size: 10px;
-  background-color: var(--severity-colour);
+  color: var(--color-text-muted);
 }
 
-.severity-critical { --severity-colour: var(--color-severity-critical); }
-.severity-high     { --severity-colour: var(--color-severity-high); }
-.severity-medium   { --severity-colour: var(--color-severity-medium); }
-.severity-low      { --severity-colour: var(--color-severity-low); }
-.severity-none     { --severity-colour: var(--color-severity-none); }
-.severity-unknown  { --severity-colour: var(--color-severity-unknown); }
-
-/* ◆ */
-.severity-critical::before {
-  inline-size: 8px;
-  block-size: 8px;
-  margin-inline: 1px;
-  transform: rotate(45deg);
+.cd-score-value {
+  color: var(--color-text-main);
 }
 
-/* ▲ */
-.severity-high::before {
-  clip-path: polygon(50% 5%, 100% 95%, 0 95%);
+.cd-score-word {
+  font-family: var(--font-sans);
 }
 
-/* ■ */
-.severity-medium::before {
-  inline-size: 9px;
-  block-size: 9px;
-  border-radius: 1.5px;
+/* Phone-width body: one cell per line, labels in a 32px column. */
+@container cd-body (max-width: 359px) {
+  .cd-scores {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+
+  .cd-score-label {
+    inline-size: 32px;
+  }
 }
 
-/* ● */
-.severity-low::before {
-  border-radius: var(--radius-999);
-}
-
-/* ○ */
-.severity-none::before {
-  border: 2px solid var(--severity-colour);
-  border-radius: var(--radius-999);
-  background-color: transparent;
-}
-
-/* □ */
-.severity-unknown::before {
-  inline-size: 9px;
-  block-size: 9px;
-  border: 1.5px solid var(--severity-colour);
-  border-radius: 1.5px;
-  background-color: transparent;
-}
-
-/* Expanded body: content lines up with the id, not the chevron. */
+/* Expanded finding: blocks line up with the identifier, 12 apart. */
 .cd-vuln-body {
   padding: var(--space-4) var(--space-12) var(--space-12) var(--space-32);
-  border-end-start-radius: 7px;
-  border-end-end-radius: 7px;
+  border-end-start-radius: 5px;
+  border-end-end-radius: 5px;
 }
 
 .cd-vuln-body:not(.hidden) {
@@ -508,43 +548,52 @@ body .component-dialog-body:focus-visible {
   font-family: var(--font-mono);
 }
 
-/* Markdown rendered from advisory details */
+/* Markdown rendered from advisory details: headings at body size, lists with
+   a hanging indent, code blocks and tables scroll sideways. */
 .cd-markdown {
   min-inline-size: 0;
 }
 
-.component-dialog-body .cd-markdown .md-heading {
-  margin: var(--space-12) 0 var(--space-4);
+/* Clipped at the bottom of the sixth line (the height is measured by the script). */
+.cd-markdown-clipped {
+  overflow: hidden;
+}
+
+.cd-details-toggle {
+  margin-block-start: var(--space-4);
+}
+
+.component-dialog-body .cd-markdown > * + * {
+  margin-block-start: var(--space-8);
+}
+
+.component-dialog-body .cd-markdown > .md-heading {
   color: var(--color-text-main);
   font-size: var(--text-md);
   font-weight: 700;
   line-height: var(--line-md);
 }
 
-.component-dialog-body .cd-markdown > :first-child {
-  margin-block-start: 0;
+.component-dialog-body .cd-markdown > * + .md-heading {
+  margin-block-start: var(--space-12);
 }
 
-.component-dialog-body .cd-markdown .md-p {
-  margin-block: var(--space-8) 0;
-}
-
-.component-dialog-body .cd-markdown .md-heading + .md-p,
-.component-dialog-body .cd-markdown .md-li + .md-p:empty {
-  margin-block-start: 0;
-}
-
-.md-li {
-  display: block;
-  position: relative;
+.component-dialog-body .cd-markdown > .md-heading + * {
   margin-block-start: var(--space-4);
-  padding-inline-start: var(--space-16);
 }
 
-.md-li::before {
-  content: "•";
-  position: absolute;
-  inset-inline-start: 4px;
+.component-dialog-body .md-list {
+  padding-inline-start: var(--space-20);
+}
+
+.md-li + .md-li {
+  margin-block-start: var(--space-4);
+}
+
+.md-quote {
+  padding-inline-start: var(--space-12);
+  border-inline-start: 3px solid var(--color-border-subtle);
+  color: var(--color-text-muted);
 }
 
 .md-code {
@@ -557,7 +606,6 @@ body .component-dialog-body:focus-visible {
 }
 
 .md-pre {
-  margin-block: var(--space-8) 0;
   padding: var(--space-8) var(--space-12);
   overflow-x: auto;
   border-radius: var(--radius-4);
@@ -574,10 +622,6 @@ body .component-dialog-body:focus-visible {
   font: inherit;
 }
 
-.component-dialog-body .md-pre .md-p {
-  margin: 0;
-}
-
 .md-link {
   color: var(--color-link);
   text-decoration: underline;
@@ -587,6 +631,55 @@ body .component-dialog-body:focus-visible {
 
 .md-link:hover {
   color: var(--color-brand-primary-hover);
+}
+
+/* ── Component-details drawer (version tab) ─────────────────────────────── */
+
+/* Beside the topology list: an in-page drawer (no shadow) with a border on its
+   start side; it stays in view while the list scrolls and scrolls its own body.
+   On phone-width screens it opens as a modal sheet over the whole page. */
+.component-drawer {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background-color: var(--color-surface);
+  color: var(--color-text-main);
+}
+
+.component-drawer[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.component-drawer:not(:modal) {
+  position: sticky;
+  inset: auto;
+  inset-block-start: 0;
+  align-self: start;
+  inline-size: auto;
+  max-inline-size: none;
+  block-size: 100%;
+  max-block-size: 100vh;
+  border-inline-start: 1px solid var(--color-border-subtle);
+}
+
+.component-drawer:modal {
+  inline-size: 100%;
+  max-inline-size: none;
+  block-size: 100%;
+  max-block-size: none;
+}
+
+.component-drawer::backdrop {
+  background: var(--color-backdrop);
+}
+
+/* 「（版本：… · …）」 moves to the next line as a whole and only wraps inside
+   when it is wider than the line. */
+.component-drawer-title-version {
+  display: inline-block;
+  max-inline-size: 100%;
 }
 
 @media (max-width: 639px) {
@@ -607,15 +700,6 @@ body .component-dialog-body:focus-visible {
 }
 
 @media (forced-colors: active) {
-  .severity-marker::before {
-    border-color: CanvasText;
-    background-color: CanvasText;
-    forced-color-adjust: none;
-  }
-  .severity-none::before,
-  .severity-unknown::before {
-    background-color: Canvas;
-  }
   .remediation-label {
     border-inline-start-color: CanvasText;
   }

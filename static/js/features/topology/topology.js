@@ -5,14 +5,18 @@ import { t } from "../../shared/i18n.js";
 import { localizeText, esc } from "../../shared/dom.js";
 import { Api } from "../../shared/api.js";
 import { RequestSlot } from "../../shared/request-slot.js";
-import { ComponentModal } from "../component-dialog/component-dialog.js";
+import { ComponentDrawer } from "../component-dialog/component-dialog.js";
 import { TabBar, tabAfterClose } from "./tab-bar.js";
+import { defaultFilter, prepareLevels, isFiltering, buildFilterBar, showNoMatch } from "./topology-filter.js";
+import { buildLevelPanel, buildRows } from "./topology-list.js";
 
     // ═══════════════════════════════════════════════════════════════════════════
-    // SBOM — version tabs, topology rendering, delete, report download
+    // SBOM — version tabs, topology rendering, filters, details drawer, report download
     // ═══════════════════════════════════════════════════════════════════════════
     export const Sbom = {
       _topology: new RequestSlot(),
+      // Filter of each open version tab, kept while the tab is open.
+      _filters: new Map(),
 
       bindTabBar() {
         TabBar.bind({
@@ -27,12 +31,14 @@ import { TabBar, tabAfterClose } from "./tab-bar.js";
       reset() {
         document.getElementById("file-tabs").innerHTML = "";
         State.uploadedFiles.clear();
+        this._filters.clear();
         this.selectHistory();
       },
 
       // Selects the fixed version history tab; no version panel stays loaded.
       selectHistory() {
         this._topology.cancel();
+        ComponentDrawer.close({ restoreFocus: false });
         document.getElementById("tab-content").innerHTML = "";
         TabBar.select(null);
         updateState({ activeTab: null });
@@ -65,6 +71,7 @@ import { TabBar, tabAfterClose } from "./tab-bar.js";
       },
 
       selectTab(tabEl) {
+        ComponentDrawer.close({ restoreFocus: false });
         TabBar.select(tabEl);
         updateState({ activeTab: tabEl });
 
@@ -101,12 +108,20 @@ import { TabBar, tabAfterClose } from "./tab-bar.js";
         loading.className = "status-msg status-msg-loading";
         localizeText(loading, "loadingTopology");
 
+        // The list pane (title row, filters, groups); the details drawer opens beside it.
         content.innerHTML = "";
-        content.appendChild(header);
+        const workspace = document.createElement("div");
+        workspace.id = "topology-workspace";
+        workspace.className = "topology-workspace";
+        const pane = document.createElement("div");
+        pane.className = "topology-pane";
+        pane.appendChild(header);
         const topology = document.createElement("div");
         topology.id = "active-topology";
         topology.appendChild(loading);
-        content.appendChild(topology);
+        pane.appendChild(topology);
+        workspace.appendChild(pane);
+        content.appendChild(workspace);
 
         this.fetchTopology(fileName);
       },
@@ -204,160 +219,73 @@ import { TabBar, tabAfterClose } from "./tab-bar.js";
 
       _renderTopology(data, fileName, content) {
         content.innerHTML = "";
-
-        const container = document.createElement("div");
-        container.className = "topology-groups";
-
-        const sorted = [...data].sort((a, b) => a.level - b.level);
-        if (sorted.length === 0) {
+        const levels = prepareLevels(data);
+        if (levels.length === 0) {
+          const container = document.createElement("div");
+          container.className = "topology-groups";
           const empty = document.createElement("div");
           empty.className = "status-msg status-msg-info";
           localizeText(empty, "noTopologyData");
           container.appendChild(empty);
-        } else {
-          sorted.forEach(level => container.appendChild(this._buildLevelPanel(level, fileName)));
-        }
-        content.appendChild(container);
-      },
-
-      _buildLevelPanel(level, fileName) {
-        const panel = document.createElement("div");
-        panel.className = "topology-group";
-
-        const header = document.createElement("button");
-        header.type = "button";
-        header.className = "topology-group-header";
-        header.setAttribute("aria-expanded", "true");
-        header.setAttribute("aria-controls", `topology-level-${level.level}`);
-
-        const titleEl = document.createElement("span");
-        titleEl.className = "topology-group-title";
-        titleEl.id = `topology-level-title-${level.level}`;
-        const levelName = document.createElement("span");
-        levelName.className = "topology-group-name";
-        const description = document.createElement("span");
-        description.className = "topology-group-desc";
-        if (level.level === 0) {
-          localizeText(levelName, "rootLevel");
-          localizeText(description, "topLevelDependencies");
-        } else {
-          localizeText(levelName, "level", level.level);
-          localizeText(description, "componentsCount", level.components.length);
-        }
-        titleEl.append(levelName, " ", description);
-
-        const right = document.createElement("span");
-        right.className = "topology-group-count";
-
-        const badge = document.createElement("span");
-        if (level.total_vulns > 0) {
-          localizeText(badge, "vulnerabilities", level.total_vulns);
-        } else {
-          localizeText(badge, "noVulnerabilities");
+          content.appendChild(container);
+          return;
         }
 
-        const foldIcon = document.createElement("span");
-        foldIcon.className = "topology-chevron";
-        foldIcon.setAttribute("aria-hidden", "true");
-        foldIcon.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" focusable="false" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M4.5 2.5L8 6l-3.5 3.5" />
-        </svg>`;
+        const tab = State.activeTab;
+        if (!this._filters.has(tab)) this._filters.set(tab, defaultFilter());
+        const filter = this._filters.get(tab);
+        if (!levels.some(level => String(level.level) === filter.level)) filter.level = "all";
 
-        right.appendChild(badge);
-        header.appendChild(foldIcon);
-        header.appendChild(titleEl);
-        header.appendChild(right);
-        panel.appendChild(header);
-
-        const list = document.createElement("div");
-        list.id = `topology-level-${level.level}`;
-        list.className = "topology-group-body";
-
-        if (level.components.length === 0) {
-          const msg = document.createElement("div");
-          msg.className = "status-msg status-msg-info topology-message";
-          localizeText(msg, "noComponents");
-          list.appendChild(msg);
-        } else {
-          const openComponent = (comp, trigger) => ComponentModal.show(fileName, comp, trigger);
-          list.appendChild(this._buildTopologyList(level, level.components.slice(0, 10), openComponent));
-
-          if (level.components.length > 10) {
-            const additional = document.createElement("div");
-            additional.id = `topology-level-more-${level.level}`;
-            additional.className = "topology-more-list";
-            additional.hidden = true;
-
-            const more = document.createElement("button");
-            more.type = "button";
-            more.className = "topology-more";
-            more.id = `topology-level-toggle-${level.level}`;
-            more.setAttribute("aria-controls", additional.id);
-            more.setAttribute("aria-labelledby", `${more.id} ${titleEl.id}`);
-            const updateMore = expanded => {
-              if (expanded) {
-                additional.appendChild(this._buildTopologyList(level, level.components.slice(10), openComponent));
-              } else {
-                additional.replaceChildren();
-              }
-              additional.hidden = !expanded;
-              more.setAttribute("aria-expanded", String(expanded));
-              if (expanded) localizeText(more, "showLess");
-              else localizeText(more, "showAll", level.components.length);
-            };
-            updateMore(false);
-            more.addEventListener("click", () => {
-              const expand = additional.hidden;
-              updateMore(expand);
-              if (expand) {
-                // The toggle now sits below the revealed rows, so move focus
-                // to the first of them instead of leaving it past the list.
-                additional.querySelector(".topology-row")?.focus();
-              } else {
-                // The toggle jumps up when the rows go away; keep it in view.
-                more.scrollIntoView({ block: "nearest" });
-              }
+        // The row whose details are open in the drawer (one per rendered list).
+        const selection = { level: null, component: null, button: null };
+        const host = document.getElementById("topology-workspace");
+        const row = {
+          isSelected: (level, component) => selection.level === level.level && selection.component === component,
+          built: button => { selection.button = button; },
+          open: (component, button, level) => {
+            selection.button?.removeAttribute("aria-current");
+            Object.assign(selection, { level: level.level, component, button });
+            button.setAttribute("aria-current", "true");
+            ComponentDrawer.show({
+              host, sbomName: fileName, component,
+              onClose: ({ restoreFocus }) => {
+                const target = selection.button;
+                target?.removeAttribute("aria-current");
+                Object.assign(selection, { level: null, component: null, button: null });
+                if (!restoreFocus) return;
+                // Back to the row; when the filter or a folded group hides it, to the name filter.
+                if (target?.isConnected && target.getClientRects().length) target.focus({ preventScroll: true });
+                else document.getElementById("topology-filter-name")?.focus({ preventScroll: true });
+              },
             });
-            list.append(additional, more);
-          }
-        }
+          },
+        };
 
-        header.addEventListener("click", () => {
-          list.hidden = !list.hidden;
-          header.setAttribute("aria-expanded", String(!list.hidden));
+        // Announces the no-match message (a live region without the status role:
+        // the report status keeps that role in this panel).
+        const status = document.createElement("p");
+        status.setAttribute("aria-live", "polite");
+        const groups = document.createElement("div");
+        groups.className = "topology-groups";
+        const panels = levels.map(level => buildLevelPanel(level, row));
+        for (const panel of panels) groups.appendChild(panel.element);
+        const apply = () => {
+          const filtering = isFiltering(filter);
+          let shown = 0;
+          for (const panel of panels) if (panel.refresh(filter, filtering)) shown++;
+          showNoMatch(status, shown === 0);
+        };
+        const bar = buildFilterBar(levels, filter, change => {
+          Object.assign(filter, change);
+          apply();
         });
-
-        panel.appendChild(list);
-        return panel;
+        apply();
+        content.append(bar, status, groups);
       },
 
+      // Rows of a level for the import preview; openComponent(component, button).
       _buildTopologyList(level, components, openComponent) {
-        const list = document.createElement("ul");
-        list.setAttribute("role", "list");
-        list.className = "topology-list";
-        const vulnerable = new Set(level.components_with_vuln ?? []);
-        const vulnerableDependencies = new Set(level.components_with_vuln_dep ?? []);
-
-        for (const component of components) {
-          const item = document.createElement("li");
-          item.className = "topology-item";
-          const button = document.createElement("button");
-          button.type = "button";
-          button.className = "topology-row";
-          button.setAttribute("aria-haspopup", "dialog");
-          button.textContent = component;
-          if (vulnerable.has(component) || vulnerableDependencies.has(component)) {
-            const direct = vulnerable.has(component);
-            const status = document.createElement("span");
-            status.className = direct ? "topology-status topology-status-direct" : "topology-status topology-status-dependency";
-            localizeText(status, direct ? "topologyVulnerableComponent" : "topologyVulnerableDependency");
-            button.appendChild(status);
-          }
-          button.addEventListener("click", () => openComponent(component, button));
-          item.appendChild(button);
-          list.appendChild(item);
-        }
-        return list;
+        return buildRows(level, components, { open: openComponent, isSelected: () => false, built() {} });
       },
 
       renameTab(oldVersion, newVersion) {
@@ -382,6 +310,7 @@ import { TabBar, tabAfterClose } from "./tab-bar.js";
         const tabs = Array.from(tabsContainer.children);
         const selected = tabAfterClose(tabs, tabEl, State.activeTab);
         State.uploadedFiles.delete(version);
+        this._filters.delete(tabEl);
         tabsContainer.removeChild(tabEl);
         if (selected === State.activeTab) TabBar.updateScrollButtons();
         else if (selected) this.selectTab(selected);
@@ -392,5 +321,6 @@ import { TabBar, tabAfterClose } from "./tab-bar.js";
         for (const tab of document.getElementById("file-tabs").children) {
           tab.querySelector(".sbom-tab-close")?.setAttribute("title", t("closeVersion", tab.dataset.version));
         }
+        ComponentDrawer.translate();
       },
     };

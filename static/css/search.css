@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 
-/* Header search field, floating results panel and result rows. */
+/* Header search field, floating results panel (category pills, result rows, states). */
 
 .search-controls {
   position: relative;
@@ -9,81 +9,336 @@
   gap: var(--space-8);
 }
 
+/* The field is drawn by its wrapper: icon, input and 「清除搜尋」 sit inside one frame,
+   and the focus ring goes around the whole field. */
 .search-field {
-  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  box-sizing: border-box;
   inline-size: 300px;
   max-inline-size: 100%;
+  min-block-size: 36px;
+  padding: 0 var(--space-12);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-6);
+  background-color: var(--color-surface);
+}
+
+.search-field:has(.control-field:focus-visible) {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
 }
 
 .search-field .control-field {
-  inline-size: 100%;
-  padding-inline-start: 36px;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  min-block-size: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+}
+
+body .search-field .control-field:focus-visible {
+  outline: none;
+}
+
+/* 「清除搜尋」 replaces the browser's own clear button. */
+.search-field .control-field::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
 }
 
 .search-icon {
-  position: absolute;
-  inset-block-start: 50%;
-  inset-inline-start: var(--space-12);
+  flex: none;
+  order: -1;
   inline-size: 16px;
   block-size: 16px;
   color: var(--color-text-muted);
-  transform: translateY(-50%);
   pointer-events: none;
 }
 
+/* An underlined link inside the field: 24 high, text width + 8. */
 .search-clear:not(.hidden) {
   display: inline-flex;
+  flex: none;
   align-items: center;
   min-block-size: 24px;
   padding: 0 var(--space-4);
   border-radius: var(--radius-4);
   color: var(--color-link);
   font-size: var(--text-sm);
+  font-weight: 500;
   line-height: var(--line-sm);
   text-decoration: underline;
   text-underline-offset: 0.15em;
   white-space: nowrap;
 }
 
-/* Search results float under the search field; the status stays in the DOM. */
+/* The panel floats 4px below the page header, its end edge on the field's end edge.
+   The head stays; the list scrolls. */
 .search-popover {
   position: absolute;
-  inset-block-start: calc(100% + var(--space-8));
+  inset-block-start: calc(100% + 18px);
   inset-inline-end: 0;
   z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
   box-sizing: border-box;
-  inline-size: min(480px, calc(100vw - 2 * var(--space-16)));
-  overflow: hidden;
+  inline-size: min(688px, calc(100vw - 2 * var(--space-16)));
+  max-block-size: calc(100vh - var(--topbar-height) - 4px - var(--space-24));
+  padding: var(--space-16) var(--space-20);
+  border: 1px solid var(--color-border-control);
   border-radius: var(--radius-8);
-}
-
-.search-popover:has(.search-status:not(:empty)),
-.search-popover:has(.search-results:not(.hidden)) {
-  border: 1px solid var(--color-border-subtle);
   background-color: var(--color-surface);
   box-shadow: var(--shadow-overlay);
 }
 
-/* Collapsed after a click elsewhere or a view switch; the query is kept. */
+/* Nothing to show (no query), or collapsed after a press elsewhere, focus leaving
+   the search area, a view switch or details opened from a row; the query is kept. */
+.search-popover[data-state="idle"],
 .search-popover[hidden] {
   display: none;
 }
 
+.search-head {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8) var(--space-16);
+}
+
+.search-filter-slot:empty {
+  display: none;
+}
+
+.search-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.search-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  box-sizing: border-box;
+  min-block-size: 32px;
+  padding: 0 var(--space-12);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-6);
+  background-color: var(--color-surface);
+  color: var(--color-text-main);
+  font-size: var(--text-md);
+  font-weight: 500;
+  line-height: var(--line-md);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.search-pill:hover {
+  background-color: var(--color-surface-muted);
+}
+
+.search-pill:has(:checked) {
+  border-color: var(--color-brand-primary);
+  background-color: var(--color-brand-surface);
+  font-weight: 700;
+}
+
+.search-pill:has(:focus-visible) {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.search-pill-check {
+  display: none;
+  flex: none;
+  inline-size: 14px;
+  block-size: 14px;
+}
+
+.search-pill:has(:checked) .search-pill-check {
+  display: block;
+}
+
+/* With results: the count at the end of the pill row. Without a list (searching,
+   no result, failed) the same box becomes the message. */
+.search-status-box {
+  display: flex;
+  align-items: center;
+  margin-inline-start: auto;
+}
+
 .search-status {
+  margin: 0;
   color: var(--color-text-muted);
   font-size: var(--text-md);
+  font-weight: 500;
   line-height: var(--line-md);
 }
 
-.search-status:not(:empty) {
-  padding: var(--space-8) var(--space-16);
-  border-block-end: 1px solid var(--color-border-subtle);
+.search-status:empty {
+  display: none;
+}
+
+.search-status-box.status-msg {
+  margin-inline-start: 0;
+  padding: var(--space-12);
+}
+
+.search-status-box.status-msg-info,
+.search-status-box.status-msg-error {
+  flex: 1 1 100%;
+}
+
+.search-status-box.status-msg-error {
+  align-items: center;
+}
+
+.search-status-box.status-msg .search-status {
+  color: inherit;
+  font-weight: inherit;
+}
+
+.search-retry:not(.hidden) {
+  flex: none;
+  margin-inline-start: var(--space-8);
 }
 
 .search-results {
-  max-block-size: min(24rem, 60vh);
+  flex: 1 1 auto;
+  min-block-size: 0;
   overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.search-message {
+  padding: var(--space-12);
+}
+
+.search-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.search-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  box-sizing: border-box;
+  inline-size: 100%;
+  padding: var(--space-12);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-6);
   background-color: var(--color-surface);
+  color: var(--color-text-main);
+  font-size: var(--text-md);
+  line-height: var(--line-md);
+  text-align: start;
+}
+
+.search-row:hover,
+.search-row:focus-visible {
+  background-color: var(--color-brand-surface);
+}
+
+/* Inside the scrolling list the ring is drawn inward so it is not clipped. */
+body .search-row:focus-visible {
+  outline-offset: -2px;
+}
+
+.search-row-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-16);
+}
+
+.search-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-4) var(--space-8);
+  min-inline-size: 0;
+}
+
+.search-type,
+.search-level,
+.search-sbom {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: var(--line-sm);
+}
+
+.search-type {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.search-level {
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.search-sbom {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.search-name {
+  color: var(--color-text-main);
+  font-family: var(--font-mono);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.search-row .result-status {
+  flex: none;
+  margin-block-start: 0;
+  color: var(--color-text-main);
+  font-weight: 500;
+}
+
+.search-row .result-status::before {
+  inline-size: 14px;
+  block-size: 14px;
+}
+
+.search-detail {
+  max-inline-size: 100%;
+  color: var(--color-text-muted);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+/* 1024 frame: roomier panel padding, tighter rows. */
+@media (max-width: 1099px) {
+  .search-popover {
+    gap: var(--space-8);
+    inline-size: min(624px, calc(100vw - 2 * var(--space-16)));
+    padding: var(--space-20);
+  }
+
+  .search-list {
+    gap: var(--space-8);
+  }
+
+  .search-row {
+    padding: var(--space-8) var(--space-12);
+  }
 }
 
 @media (max-width: 639px) {
@@ -91,142 +346,45 @@
     position: static;
     flex-wrap: wrap;
   }
+
   .search-field {
     flex: 1 1 100%;
     inline-size: auto;
+    min-block-size: 40px;
   }
+
+  .search-field .control-field {
+    min-block-size: 38px;
+  }
+
   .search-popover {
     inset-block-start: calc(100% - var(--space-4));
     inset-inline: var(--space-16);
     inline-size: auto;
+    max-block-size: 70vh;
+    padding: var(--space-16);
   }
+
   .search-clear:not(.hidden) {
     min-block-size: 36px;
   }
-}
 
-/* ── Search results panel ───────────────────────────────────────────────── */
-
-.search-status[data-i18n="searchFailed"] {
-  display: flex;
-  gap: var(--space-4);
-  margin: var(--space-8);
-  padding: var(--space-8) var(--space-12);
-  border: 1px solid var(--color-status-error);
-  border-radius: var(--radius-6);
-  background-color: var(--color-status-error-bg);
-  color: var(--color-status-error);
-  font-size: var(--text-md);
-  font-weight: 500;
-  line-height: var(--line-md);
-}
-
-.search-status[data-i18n="searchFailed"]::before {
-  content: "";
-  flex: none;
-  inline-size: 14px;
-  block-size: 14px;
-  margin-block-start: 3px;
-  background-color: currentColor;
-  -webkit-mask: var(--icon-warning) center / contain no-repeat;
-  mask: var(--icon-warning) center / contain no-repeat;
-}
-
-.search-message {
-  margin: var(--space-12) var(--space-16);
-}
-
-.search-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.search-item + .search-item {
-  border-block-start: 1px solid var(--color-border-subtle);
-}
-
-.search-row {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-4);
-  box-sizing: border-box;
-  inline-size: 100%;
-  padding: var(--space-12) var(--space-16);
-  border: 0;
-  background-color: transparent;
-  color: var(--color-text-main);
-  font-size: var(--text-md);
-  line-height: var(--line-md);
-  text-align: start;
-}
-
-.search-row > * {
-  max-inline-size: 100%;
-}
-
-.search-row:hover {
-  background-color: var(--color-surface-muted);
-}
-
-.search-row:hover .cd-chip {
-  background-color: var(--color-surface);
-}
-
-/* Inside the scrolling panel the ring is drawn inward so it is not clipped. */
-body .search-row:focus-visible {
-  outline-offset: -2px;
-}
-
-.search-row-title {
-  overflow-wrap: anywhere;
-}
-
-.search-name {
-  font-family: var(--font-mono);
-  font-weight: 500;
-}
-
-.search-version {
-  margin-inline-start: var(--space-4);
-  color: var(--color-text-muted);
-  font-family: var(--font-mono);
-  font-size: var(--text-md);
-  line-height: var(--line-md);
-}
-
-.search-sbom,
-.search-meta,
-.search-desc {
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
-  line-height: var(--line-sm);
-  overflow-wrap: anywhere;
-}
-
-.search-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-4);
-}
-
-.search-row .result-status {
-  margin-block-start: 0;
-}
-
-.search-cve {
-  color: var(--color-text-main);
-  font-family: var(--font-mono);
-  font-size: var(--text-md);
-  font-weight: 600;
-  line-height: var(--line-md);
-  overflow-wrap: anywhere;
+  .search-row-top {
+    flex-direction: column;
+    gap: var(--space-4);
+  }
 }
 
 @media (forced-colors: active) {
-  .result-status::before,
-  .search-status[data-i18n="searchFailed"]::before {
+  .search-field:has(.control-field:focus-visible) {
+    outline-color: Highlight;
+  }
+
+  .search-pill:has(:checked) {
+    outline: 1px solid CanvasText;
+  }
+
+  .result-status::before {
     background-color: CanvasText;
     forced-color-adjust: none;
   }

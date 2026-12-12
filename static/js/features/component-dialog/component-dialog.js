@@ -2,16 +2,53 @@
 
 import { State } from "../../shared/state.js";
 import { t } from "../../shared/i18n.js";
-import { esc } from "../../shared/dom.js";
-import { _getVulnDepPaths, _severityFromCvss, _severityClass, _renderMarkdown } from "../../shared/format.js";
+import { _getVulnDepPaths } from "../../shared/format.js";
 import { Api } from "../../shared/api.js";
 import { RequestSlot } from "../../shared/request-slot.js";
+import { detailsHtml, detailsErrorHtml, pathsHtml, bindDetails, captureDetailsState, restoreDetailsState, openSingleFinding } from "./component-details.js";
+
+    // Both requests of the details; a failed path request is told apart from
+    // "no paths" (the paths section then offers 「重試」).
+    async function fetchDetails(projectID, sbomName, component, signal) {
+      const [compRes, pathsRes] = await Promise.all([
+        Api.getComponent(projectID, sbomName, component, signal).catch(() => null),
+        Api.getVulnDep(projectID, sbomName, component, signal).then(res => ({ res }), () => null),
+      ]);
+      return { data: compRes?.data || null, paths: pathsRes?.res?.data || [], pathsFailed: !pathsRes };
+    }
+
+    // 「重試」 in the paths section: only the paths are requested again; the
+    // section shows "loading", then the paths or the failure; focus stays in
+    // the section (its heading). isCurrent() says whether the view still shows.
+    async function retryPaths(body, view, prefix, isCurrent) {
+      const section = () => body.querySelector(".cd-paths");
+      const show = html => {
+        const old = section();
+        if (!old) return;
+        const holder = document.createElement("div");
+        holder.innerHTML = html;
+        old.replaceWith(...holder.childNodes);
+      };
+      const projectID = State.projectID;
+      show(pathsHtml([], prefix, { loading: true }));
+      document.getElementById(`${prefix}paths-heading`)?.focus({ preventScroll: true });
+      const res = await Api.getVulnDep(projectID, view.sbomName, view.component).then(r => ({ r }), () => null);
+      if (!isCurrent() || State.projectID !== projectID) return;
+      view.paths = res?.r?.data || [];
+      view.pathsFailed = !res;
+      // No path after all: the section goes, as when there was never one.
+      show(pathsHtml(view.paths, prefix, { failed: view.pathsFailed }));
+      (document.getElementById(`${prefix}paths-heading`) || body).focus({ preventScroll: true });
+    }
 
     // ═══════════════════════════════════════════════════════════════════════════
-    // COMPONENT MODAL — lazy-created, event delegation for vuln toggles
+    // COMPONENT MODAL — the centred dialog (compare, search, import preview)
     // ═══════════════════════════════════════════════════════════════════════════
     export const ComponentModal = {
       _details: new RequestSlot(),
+      // { sbomName, component, data, paths, pathsFailed } of a loaded component.
+      _view: null,
+      _onClose: null,
       _ensureModal() {
         if (document.getElementById("component-modal")) return;
         const modal = document.createElement("dialog");
@@ -31,34 +68,42 @@ import { RequestSlot } from "../../shared/request-slot.js";
             <p class="site-visually-hidden" role="status" id="component-modal-status"></p>
             <div class="component-dialog-body" id="component-modal-content"
                  role="region" aria-labelledby="component-modal-title" tabindex="0"></div>
+            <div class="component-dialog-footer hidden" id="component-modal-footer">
+              <button type="button" id="component-modal-back" class="control-secondary"></button>
+            </div>
           </div>`;
         document.body.appendChild(modal);
 
         document.getElementById("component-modal-close").addEventListener("click", () => this.close());
+        document.getElementById("component-modal-back").addEventListener("click", () => this.close());
         modal.addEventListener("cancel", event => {
           event.preventDefault();
           this.close();
         });
 
-        // Event delegation for vuln accordion toggles
-        document.getElementById("component-modal-content").addEventListener("click", e => {
-          const header = e.target.closest("[data-vuln-id]");
-          if (!header) return;
-          const id = header.dataset.vulnId;
-          const details = document.getElementById(`vuln-body-${id}`);
-          if (!details) return;
-          const hidden = details.classList.toggle("hidden");
-          // The chevron (#vuln-chevron-N) turns via CSS on [aria-expanded].
-          header.setAttribute("aria-expanded", String(!hidden));
+        const body = document.getElementById("component-modal-content");
+        bindDetails(body, {
+          retryDetails: () => {
+            const view = this._view;
+            if (view) this.show(view.sbomName, view.component, this._trigger);
+          },
+          retryPaths: () => {
+            const view = this._view;
+            if (view?.data) retryPaths(body, view, "", () => this._view === view && Boolean(document.getElementById("component-modal")?.open));
+          },
         });
       },
 
-      _open(component, trigger) {
+      // footer: the 「返回預覽結果」 row of details opened from the import preview.
+      _open(component, trigger, { footer = false } = {}) {
         const modal = document.getElementById("component-modal");
         const closeButton = document.getElementById("component-modal-close");
         closeButton.setAttribute("aria-label", t("close"));
         document.getElementById("component-modal-title").textContent = t("componentDetailsFor", component);
         document.getElementById("component-modal-status").textContent = "";
+        document.getElementById("component-modal-footer")?.classList.toggle("hidden", !footer);
+        const back = document.getElementById("component-modal-back");
+        if (back) back.textContent = t("backToPreview");
         if (!modal.open) {
           this._trigger = trigger;
           this._projectId = State.projectID;
@@ -70,9 +115,14 @@ import { RequestSlot } from "../../shared/request-slot.js";
 
       close() {
         this._details.cancel();
+        this._view = null;
         const modal = document.getElementById("component-modal");
         if (!modal?.open) return;
         modal.close();
+        // The opener (the import preview) comes back before focus returns to it.
+        const onClose = this._onClose;
+        this._onClose = null;
+        onClose?.();
         const trigger = this._trigger;
         this._trigger = null;
         if (this._projectId === State.projectID && trigger?.isConnected && trigger.getClientRects().length) {
@@ -84,10 +134,16 @@ import { RequestSlot } from "../../shared/request-slot.js";
         }
       },
 
-      async show(sbomName, component, trigger = document.activeElement) {
+      // onClose runs when the dialog closes, before focus returns to the trigger
+      // (a search result: the panel shows itself again).
+      async show(sbomName, component, trigger = document.activeElement, { onClose } = {}) {
         this._ensureModal();
         const req = this._details.begin({ projectID: State.projectID, sbomName, component });
+        const view = { sbomName, component, data: null, paths: [], pathsFailed: false };
+        this._view = view;
+        const opening = !document.getElementById("component-modal")?.open;
         const modal = this._open(component, trigger);
+        if (opening) this._onClose = onClose || null;
         const isCurrent = () => this._details.owns(req) &&
           State.projectID === req.projectID &&
           modal.open;
@@ -97,33 +153,32 @@ import { RequestSlot } from "../../shared/request-slot.js";
           <p class="status-msg status-msg-loading" data-i18n="loading">${t("loading")}</p>`;
 
         try {
-          const [compRes, vulnDepRes] = await Promise.all([
-            Api.getComponent(req.projectID, sbomName, component, req.controller.signal).catch(() => null),
-            Api.getVulnDep(req.projectID, sbomName, component, req.controller.signal).catch(() => null),
-          ]);
+          const result = await fetchDetails(req.projectID, sbomName, component, req.controller.signal);
           if (!isCurrent()) return;
-          if (!compRes?.data) throw new Error(t("componentLoadError"));
-          this._renderDetails(compRes.data, vulnDepRes?.data || []);
+          if (!result.data) throw new Error(t("componentLoadError"));
+          Object.assign(view, result);
+          this._renderDetails(view.data, view.paths, { pathsFailed: view.pathsFailed });
           status.textContent = t("componentLoaded");
         } catch {
           if (!isCurrent()) return;
           status.textContent = t("componentLoadError");
-          document.getElementById("component-modal-content").innerHTML = `
-            <div class="status-msg status-msg-error">
-              <p class="status-msg-body">${t("componentLoadError")}</p>
-            </div>`;
+          document.getElementById("component-modal-content").innerHTML = detailsErrorHtml();
         } finally {
           this._details.finish(req);
         }
       },
 
-      showFromLocal(compKey, compInfo, bomResult, trigger = document.activeElement) {
+      // Details from the import preview, built from the preview's data. onClose
+      // runs when they close (the preview shows itself again); the footer offers
+      // 「返回預覽結果」.
+      showFromLocal(compKey, compInfo, bomResult, trigger = document.activeElement, { onClose } = {}) {
         this._ensureModal();
         // Local render must not be overwritten by a late in-flight response
         this._details.cancel();
-        this._open(compInfo.name || compKey, trigger);
+        this._view = null;
+        this._open(compInfo.name || compKey, trigger, { footer: Boolean(onClose) });
+        this._onClose = onClose || null;
 
-        const vulns = compInfo.vulns || [];
         // Compute vuln dep paths from local dependency map
         const vulnComps = Object.entries(bomResult.ComponentInfo || {})
           .filter(([, info]) => (info.vuln_number || 0) > 0)
@@ -133,150 +188,206 @@ import { RequestSlot } from "../../shared/request-slot.js";
         this._renderDetails({
           name: compInfo.name || compKey,
           version: compInfo.version,
-          vuln_number: compInfo.vuln_number || 0,
-          vulns,
+          vulns: compInfo.vulns || [],
           licences: compInfo.licences,
           remediation: compInfo.remediation,
           lev_archive_status: bomResult.report_source?.lev_archive_status,
         }, paths);
       },
 
-      _renderRemediation({ name, version, remediation: r }) {
-        const priority = {
-          urgent: "remediationUrgent", elevated: "remediationElevated", attention: "remediationAttention",
-          review: "remediationReview", routine: "remediationRoutine",
-        };
-        const percent = new Intl.NumberFormat(State.language, {
-          style: "percent", maximumFractionDigits: 2, roundingMode: "trunc",
-        });
-        function probability(score, partial, cve) {
-          if (score == null) return t("scoreUnavailable");
-          const value = percent.format(score);
-          return (partial ? t("atLeast", value) : value) + (cve ? ` (${cve})` : "");
+      _renderDetails(comp, vulnDepPaths = [], options = {}) {
+        const body = document.getElementById("component-modal-content");
+        body.innerHTML = detailsHtml(comp, vulnDepPaths, "", options);
+        openSingleFinding(body);
+      },
+    };
+
+    // ═══════════════════════════════════════════════════════════════════════════
+    // COMPONENT DRAWER — the same details beside the topology list of a version
+    // tab. Beside the list it is a non-modal dialog (the list stays usable); on a
+    // phone-width screen it is a modal full-screen sheet over the list. The
+    // topology hands over the element to place it in and is told when it closes.
+    // ═══════════════════════════════════════════════════════════════════════════
+    const SHEET_QUERY = "(max-width: 639px)";
+
+    // The drawer title: component, then the SBOM version and, once the details
+    // arrived, the component version. Returns [main text, gap, bracket part].
+    export function drawerTitleParts(component, sbomName, version) {
+      return [
+        t("componentDetailsFor", component),
+        t("drawerTitleGap"),
+        version ? t("drawerTitleVersion", sbomName, version) : t("drawerTitleSbom", sbomName),
+      ];
+    }
+
+    export const ComponentDrawer = {
+      _details: new RequestSlot(),
+      _element: null,
+      // { sbomName, component, version, data, paths, failed, onClose } while open.
+      _view: null,
+
+      _ensure(host) {
+        let drawer = this._element;
+        if (!drawer) {
+          drawer = document.createElement("dialog");
+          drawer.id = "component-drawer";
+          drawer.className = "component-drawer";
+          drawer.setAttribute("aria-labelledby", "component-drawer-title");
+          drawer.innerHTML = `
+            <div class="component-dialog-frame">
+              <div class="component-dialog-header">
+                <h2 class="component-dialog-title" id="component-drawer-title"></h2>
+                <button type="button" id="component-drawer-close" class="component-dialog-close">
+                  <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" class="component-dialog-close-icon" fill="none" viewBox="0 0 14 14" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-width="1.5" d="M3 11 11 3M3 3l8 8" />
+                  </svg>
+                </button>
+              </div>
+              <p class="site-visually-hidden" role="status" id="component-drawer-status"></p>
+              <div class="component-dialog-body" id="component-drawer-content"
+                   role="region" aria-labelledby="component-drawer-title" tabindex="0"></div>
+            </div>`;
+          host.appendChild(drawer);
+          this._element = drawer;
+          document.getElementById("component-drawer-close").addEventListener("click", () => this.close());
+          // Esc: the sheet gets "cancel"; beside the list the dialog is not modal.
+          drawer.addEventListener("cancel", event => {
+            event.preventDefault();
+            this.close();
+          });
+          drawer.addEventListener("keydown", event => {
+            if (event.key !== "Escape" || event.defaultPrevented) return;
+            event.preventDefault();
+            this.close();
+          });
+          const body = document.getElementById("component-drawer-content");
+          bindDetails(body, {
+            retryDetails: () => {
+              const view = this._view;
+              if (view) this.show({ host: drawer.parentNode, sbomName: view.sbomName, component: view.component, onClose: view.onClose });
+            },
+            retryPaths: () => {
+              const view = this._view;
+              if (view?.data) retryPaths(body, view, "drawer-", () => this._view === view && drawer.open);
+            },
+          });
+          window.matchMedia?.(SHEET_QUERY).addEventListener?.("change", () => this._changeMode());
+        } else if (drawer.parentNode !== host) {
+          host.appendChild(drawer);
         }
-        function kev(status, ids) {
-          if (status === "listed") return [t("kevListed"), ...(ids || [])].join(" · ");
-          return t(status === "unlisted" ? "kevUnlisted" : "kevUnknown");
-        }
-        let nextStep = t(r.upgrade ? "verifyWithScan" : "reviewAdvisory");
-        if (r.indirect) nextStep = t("checkParent");
-        if (r.priority === "urgent") nextStep = t("checkDeployment") + " " + nextStep;
-        if (r.kev_status === "listed" && !r.installed_confirmed) nextStep = t("confirmInstalled");
-        const current = r.installed_version || version;
-        const scores = [
-          "CVSS: " + (r.cvss ?? t("scoreUnavailable")),
-          "EPSS: " + probability(r.epss, r.epss_partial, r.epss_cve),
-        ];
-        if (!r.lev_disabled) scores.push("LEV: " + probability(r.lev, r.lev_partial, r.lev_cve));
-        if (r.driver_kev_status === "listed") {
-          scores.push(t("knownExploitation"));
-        } else {
-          scores.push(t(r.lev_disabled ? "enabledMaximum" : "exploitationSignal") + ": " + probability(r.likelihood, !r.likelihood_complete));
-        }
-        const driverKEV = kev(r.driver_kev_status, r.driver_kev_ids);
-        const componentKEV = kev(r.kev_status, r.kev_ids);
-        const target = r.upgrade ? `${current} → ${r.upgrade}` : [current, t("noVerifiedVersion")].filter(Boolean).join(" · ");
-        return `<section aria-labelledby="remediation-action" class="cd-section cd-remediation">
-          <h3 id="remediation-action" class="remediation-label ${r.priority === "urgent" ? "remediation-label-urgent" : "remediation-label-neutral"}">${t(priority[r.priority] || "remediationReview")}</h3>
-          <h4 class="cd-subheading">${t("upgradeToTest")}</h4>
-          <p class="cd-line cd-target">${esc(r.display_name || name)} · ${esc(target)}</p>
-          ${r.upgrade ? `<p class="cd-line cd-note">${esc(t("expectedCoverage", r.covered, r.total))}</p>` : ""}
-          ${r.residual_kev?.length ? `<p class="cd-line cd-note">${esc(t("residualKEV", r.residual_kev.join(", ")))}</p>` : ""}
-          <h4 class="cd-subheading">${t("confirmFix")}</h4>
-          <p class="cd-line">${nextStep}</p>
-          <h4 class="cd-subheading">${t("priorityReason")}</h4>
-          ${r.driver_id ? `<p class="cd-line cd-note">${esc(t("priorityFinding", r.driver_id))}</p>` : ""}
-          <p class="cd-line cd-note">${esc(driverKEV)}</p>
-          <p class="cd-line cd-note">${esc(scores.join(" · "))}</p>
-          ${componentKEV !== driverKEV ? `<p class="cd-line cd-note">${t("componentKEV")} · ${esc(componentKEV)}</p>` : ""}
-        </section>`;
+        return drawer;
       },
 
-      _renderDetails(comp, vulnDepPaths = []) {
-        const { name, version, vuln_number = 0, vulns: _vulns = [],
-                remediation, licences, lev_archive_status } = comp;
-        const levDisabled = lev_archive_status === "disabled";
-        const vulns = _vulns ?? [];
+      // Opens beside the list or as the sheet, whichever fits the screen.
+      _open(drawer) {
+        const sheet = Boolean(window.matchMedia?.(SHEET_QUERY).matches);
+        if (drawer.open && Boolean(drawer.matches?.(":modal")) === sheet) return;
+        if (drawer.open) drawer.close();
+        if (sheet) drawer.showModal();
+        else drawer.show();
+      },
 
-        let html = `
-          ${remediation ? this._renderRemediation(comp) : ""}
-          <div class="cd-section cd-info">
-            <div class="cd-info-item cd-info-name">
-              <h3 class="cd-info-label">${t("componentName")}</h3>
-              <p class="cd-info-value cd-mono">${esc(name) || "—"}</p>
-            </div>
-            <div class="cd-info-item cd-info-version">
-              <h3 class="cd-info-label">${t("componentVersion")}</h3>
-              <p class="cd-info-value cd-mono">${esc(version) || "—"}</p>
-            </div>
-            <div class="cd-info-item cd-info-license">
-              <h3 class="cd-info-label">${t("componentLicense")}</h3>
-              <p class="cd-info-value">${esc(licences) || "—"}</p>
-            </div>
-          </div>`;
+      // The screen crossed the phone width while open: same content, other mode.
+      _changeMode() {
+        const drawer = this._element;
+        if (!drawer?.open || !this._view) return;
+        const body = document.getElementById("component-drawer-content");
+        const focused = drawer.contains(document.activeElement) ? document.activeElement : null;
+        const scroll = body.scrollTop;
+        this._open(drawer);
+        body.scrollTop = scroll;
+        focused?.focus({ preventScroll: true });
+      },
 
-        if (vulnDepPaths.length > 0) {
-          html += `<div class="cd-section cd-paths">
-            <h3 class="cd-small-heading">${t("dependencyVulnPaths")}</h3>
-            <div class="cd-path-list">`;
-          vulnDepPaths.forEach((path, i) => {
-            html += `<div class="cd-path">
-              <div class="cd-path-caption">${t("vulnerablePath", i + 1)}</div>
-              <div class="cd-path-chain">
-                ${path.path.map((p, j) => {
-                  const arrow = j > 0 ? `<span aria-hidden="true" class="cd-path-arrow">→</span>` : "";
-                  const vuln = p === path.end;
-                  return `<span class="cd-path-hop">${arrow}<span class="cd-path-node${vuln ? " cd-path-node-end" : ""}">${esc(p)}${vuln ? ` ${t("vulnerableComponent")}` : ""}</span></span>`;
-                }).join("")}
-              </div>
-            </div>`;
-          });
-          html += `</div></div>`;
+      isOpen() {
+        return Boolean(this._element?.open && this._view);
+      },
+
+      async show({ host, sbomName, component, onClose }) {
+        const drawer = this._ensure(host);
+        const req = this._details.begin({ projectID: State.projectID, sbomName, component });
+        const view = { sbomName, component, version: "", data: null, paths: [], pathsFailed: false, failed: false, onClose };
+        this._view = view;
+        const closeButton = document.getElementById("component-drawer-close");
+        const status = document.getElementById("component-drawer-status");
+        const body = document.getElementById("component-drawer-content");
+        closeButton.setAttribute("aria-label", t("close"));
+        this._renderTitle();
+        status.textContent = t("loading");
+        body.innerHTML = `<p class="status-msg status-msg-loading" data-i18n="loading">${t("loading")}</p>`;
+        body.scrollTop = 0;
+        this._open(drawer);
+        closeButton.focus({ preventScroll: true });
+        const isCurrent = () => this._details.owns(req) && this._view === view &&
+          State.projectID === req.projectID && drawer.open;
+
+        try {
+          const result = await fetchDetails(req.projectID, sbomName, component, req.controller.signal);
+          if (!isCurrent()) return;
+          if (!result.data) throw new Error(t("componentLoadError"));
+          Object.assign(view, result);
+          view.version = result.data.version || "";
+          this._renderTitle();
+          body.innerHTML = detailsHtml(view.data, view.paths, "drawer-", { pathsFailed: view.pathsFailed });
+          openSingleFinding(body);
+          status.textContent = t("componentLoaded");
+        } catch {
+          if (!isCurrent()) return;
+          view.failed = true;
+          status.textContent = t("componentLoadError");
+          body.innerHTML = this._errorHtml();
+        } finally {
+          this._details.finish(req);
         }
+      },
 
-        html += `<div class="cd-vulns">
-          <div class="cd-count-row">
-            <h3 class="cd-count-title">${t("vulnerabilityCount")}</h3>
-            <span class="cd-count">${vuln_number}</span>
-          </div>`;
+      _errorHtml() {
+        return detailsErrorHtml();
+      },
 
-        if (vulns.length > 0) {
-          if (levDisabled) {
-            html += `<p class="cd-lev-note">${t("levDisabled")}</p>`;
-          }
-          vulns.forEach((vuln, i) => {
-            const severity  = _severityFromCvss(vuln.cvss_score);
-            const sevClass  = _severityClass(severity);
-            html += `
-              <div class="cd-vuln">
-                <button type="button" class="cd-vuln-header"
-                        data-vuln-id="${i}" aria-controls="vuln-body-${i}" aria-expanded="false">
-                  <svg aria-hidden="true" id="vuln-chevron-${i}" xmlns="http://www.w3.org/2000/svg" class="cd-vuln-chevron" focusable="false" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M4.5 2.5L8 6l-3.5 3.5" />
-                  </svg>
-                  <span class="cd-vuln-main">
-                    <span class="cd-vuln-id">${esc(vuln.id) || t("vulnerabilityId")}</span>
-                    <span class="cd-vuln-tags">
-                      ${vuln.cvss_score ? `<span class="cd-chip">CVSS: ${esc(vuln.cvss_score)}</span>` : ""}
-                      ${vuln.epss       ? `<span class="cd-chip">EPSS: ${vuln.epss_partial ? esc(t("epssLowerBound", vuln.epss)) : esc(vuln.epss)}</span>` : ""}
-                      ${levDisabled ? "" : `<span class="cd-chip">LEV: ${vuln.lev ? (vuln.lev_partial ? esc(t("atLeast", vuln.lev)) : esc(vuln.lev)) : t("levUnavailable")}</span>`}
-                      <span class="${sevClass}">${t("severity" + severity)}</span>
-                    </span>
-                  </span>
-                </button>
-                <div id="vuln-body-${i}" class="cd-vuln-body hidden">
-                  ${vuln.summary           ? `<div class="cd-block"><h4 class="cd-block-heading">${t("summary")}</h4><p class="cd-block-text">${esc(vuln.summary)}</p></div>` : ""}
-                  ${vuln.details           ? `<div class="cd-block"><h4 class="cd-block-heading">${t("details")}</h4><div class="cd-block-text cd-markdown">${_renderMarkdown(vuln.details)}</div></div>` : ""}
-                  ${vuln.suggest_fix_version  ? `<div class="cd-block"><h4 class="cd-block-heading">${t("fixVersion")}</h4><p class="cd-block-text cd-fix-version">${esc(vuln.suggest_fix_version)}</p></div>` : ""}
-                  ${vuln.other_fix_versions   ? `<div class="cd-block"><h4 class="cd-block-heading">${t("otherFixVersions")}</h4><p class="cd-block-text cd-other-versions">${esc(vuln.other_fix_versions)}</p></div>` : ""}
-                </div>
-              </div>`;
-          });
-        } else {
-          html += `<div class="status-msg status-msg-info cd-empty">${t("noVulnerabilitiesFound")}</div>`;
+      _renderTitle() {
+        const { component, sbomName, version } = this._view;
+        const [main, gap, bracket] = drawerTitleParts(component, sbomName, version);
+        const part = document.createElement("span");
+        part.className = "component-drawer-title-version";
+        part.textContent = bracket;
+        const title = document.getElementById("component-drawer-title");
+        title.replaceChildren(main, gap, part);
+        // The bracket part is an inline block, which would put an extra space in
+        // the computed name; the name is given as written.
+        title.setAttribute("aria-label", main + gap + bracket);
+      },
+
+      // restoreFocus=false when the caller moves focus itself (tab switch, project switch).
+      close({ restoreFocus = true } = {}) {
+        this._details.cancel();
+        const view = this._view;
+        this._view = null;
+        if (this._element?.open) this._element.close();
+        view?.onClose?.({ restoreFocus });
+      },
+
+      // Language change: the title and the loaded details again in the new
+      // language, keeping open vulnerabilities, the scroll position and focus.
+      translate() {
+        const view = this._view;
+        if (!view || !this._element?.open) return;
+        document.getElementById("component-drawer-close").setAttribute("aria-label", t("close"));
+        this._renderTitle();
+        const body = document.getElementById("component-drawer-content");
+        if (view.failed) {
+          body.innerHTML = this._errorHtml();
+          return;
         }
-
-        html += "</div>";
-        document.getElementById("component-modal-content").innerHTML = html;
+        if (!view.data) return;
+        const opened = captureDetailsState(body);
+        const focusInside = body.contains(document.activeElement);
+        const focusedVuln = focusInside ? document.activeElement.closest?.("[data-vuln-id]")?.dataset.vulnId : null;
+        const scroll = body.scrollTop;
+        body.innerHTML = detailsHtml(view.data, view.paths, "drawer-", { pathsFailed: view.pathsFailed });
+        restoreDetailsState(body, opened);
+        body.scrollTop = scroll;
+        if (focusedVuln != null) body.querySelector(`[data-vuln-id="${focusedVuln}"]`)?.focus({ preventScroll: true });
+        else if (focusInside) body.focus({ preventScroll: true });
       },
     };

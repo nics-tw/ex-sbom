@@ -167,7 +167,7 @@ async function measureBrowser() {
         },
         diff: {
           path: diff,
-          selector: "#diff-result tbody tr",
+          selector: "#panel-diff tbody tr.diff-row",
           expected: Math.ceil(manifest.components_per_version / 5),
           action: "#diff-compare-btn",
         },

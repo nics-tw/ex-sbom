@@ -98,18 +98,7 @@
   }
 }
 
-.cd-chip {
-  padding: var(--space-4) var(--space-8);
-  border-radius: var(--radius-4);
-  background-color: var(--color-surface-muted);
-  color: var(--color-text-main);
-  font-size: var(--text-sm);
-  font-weight: 400;
-  line-height: var(--line-sm);
-  overflow-wrap: anywhere;
-}
-
-/* "Known vulnerability" / "Vulnerable dependency" lines in comparison rows and search results */
+/* "Known vulnerability" / "Vulnerable dependency" lines in search results */
 .result-status {
   display: flex;
   align-items: center;
@@ -135,6 +124,87 @@
   background-color: var(--color-status-warning);
   -webkit-mask-image: var(--icon-link);
   mask-image: var(--icon-link);
+}
+
+/* Severity marker (component details, compare table): shape + label, never colour alone. */
+.severity-marker {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  color: var(--color-text-main);
+  font-size: var(--text-md);
+  font-weight: 600;
+  line-height: var(--line-md);
+  white-space: nowrap;
+}
+
+.severity-marker::before {
+  content: "";
+  flex: none;
+  box-sizing: border-box;
+  inline-size: 10px;
+  block-size: 10px;
+  background-color: var(--severity-colour);
+}
+
+.severity-critical { --severity-colour: var(--color-severity-critical); }
+.severity-high     { --severity-colour: var(--color-severity-high); }
+.severity-medium   { --severity-colour: var(--color-severity-medium); }
+.severity-low      { --severity-colour: var(--color-severity-low); }
+.severity-none     { --severity-colour: var(--color-severity-none); }
+.severity-unknown  { --severity-colour: var(--color-severity-unknown); }
+
+/* ◆ */
+.severity-critical::before {
+  inline-size: 8px;
+  block-size: 8px;
+  margin-inline: 1px;
+  transform: rotate(45deg);
+}
+
+/* ▲ */
+.severity-high::before {
+  clip-path: polygon(50% 5%, 100% 95%, 0 95%);
+}
+
+/* ■ */
+.severity-medium::before {
+  inline-size: 9px;
+  block-size: 9px;
+  border-radius: 1.5px;
+}
+
+/* ● */
+.severity-low::before {
+  border-radius: var(--radius-999);
+}
+
+/* ○ */
+.severity-none::before {
+  border: 2px solid var(--severity-colour);
+  border-radius: var(--radius-999);
+  background-color: transparent;
+}
+
+/* □ */
+.severity-unknown::before {
+  inline-size: 9px;
+  block-size: 9px;
+  border: 1.5px solid var(--severity-colour);
+  border-radius: 1.5px;
+  background-color: transparent;
+}
+
+@media (forced-colors: active) {
+  .severity-marker::before {
+    border-color: CanvasText;
+    background-color: CanvasText;
+    forced-color-adjust: none;
+  }
+  .severity-none::before,
+  .severity-unknown::before {
+    background-color: Canvas;
+  }
 }
 
 /* ── Busy button (import dialog, project dialogs) ──────────────────────── */

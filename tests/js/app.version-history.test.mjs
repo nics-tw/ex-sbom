@@ -416,20 +416,20 @@ test("component details show one LEV note for disabled scans and retain individu
 
   ComponentModal._renderDetails({ vulns, lev_archive_status: "disabled" });
   assert.equal((content.innerHTML.match(/LEV was disabled at scan time/g) || []).length, 1);
-  assert.doesNotMatch(content.innerHTML, /Unavailable or unverified/);
+  assert.doesNotMatch(content.innerHTML, />LEV</);
 
   ComponentModal._renderDetails({
     vulns: [vulns[0], { ...vulns[1], epss: "0.5", epss_partial: true, lev: "0.37", lev_partial: true }],
     lev_archive_status: "configured",
   });
   assert.doesNotMatch(content.innerHTML, /LEV was disabled/);
-  assert.match(content.innerHTML, /Unavailable or unverified/);
-  assert.match(content.innerHTML, /At least 0\.5 \(missing alias scores\)/);
-  assert.match(content.innerHTML, /LEV: At least 0\.37<\/span>/);
+  assert.match(content.innerHTML, /LEV<\/span> <span class="cd-score-value cd-missing">Unavailable<\/span>/);
+  assert.match(content.innerHTML, /EPSS<\/span> <span class="cd-score-value"><span class="cd-score-word">At least<\/span> 50\.00%<\/span>/);
+  assert.match(content.innerHTML, /LEV<\/span> <span class="cd-score-value"><span class="cd-score-word">At least<\/span> 37\.00%<\/span>/);
 
   ComponentModal._renderDetails({ vulns });
   assert.doesNotMatch(content.innerHTML, /LEV was disabled/);
-  assert.match(content.innerHTML, /Unavailable or unverified/);
+  assert.match(content.innerHTML, /LEV<\/span> <span class="cd-score-value cd-missing">Unavailable<\/span>/);
 });
 
 test("component remediation separates the verified target from individual advisory candidates", () => {
@@ -455,7 +455,7 @@ test("component remediation separates the verified target from individual adviso
   assert.match(action, /Expected coverage: 1\/2 findings/);
   assert.match(action, /without confirmed coverage: CVE-B/);
   assert.ok(action.indexOf("import the updated SBOM") < action.indexOf("GHSA-example"));
-  assert.match(action, /EPSS: 0% · LEV: At least 9.99%/);
+  assert.match(action, /EPSS: 0\.00% · LEV: At least 9\.99%/);
   assert.match(action, /Component KEV status · Listed by CISA KEV · CVE-A · CVE-B/);
   assert.doesNotMatch(action, /9\.9<|9\.9 /);
   assert.match(details, /Advisory fix candidate<\/h4><p[^>]*>9\.9<\/p>/);
@@ -466,7 +466,7 @@ test("component remediation separates the verified target from individual adviso
   ComponentModal._renderDetails(comp);
   [action] = content.innerHTML.split("</section>");
   assert.match(action, /已知遭利用（CISA KEV）/);
-  assert.match(action, /EPSS: 0% · LEV: 至少 9.99%/);
+  assert.match(action, /EPSS: 0\.00% · LEV: 至少 9\.99%/);
   assert.doesNotMatch(action, /100%/);
   assert.match(action, /example \(module-b\) · 1.0 → 1.1/);
   assert.match(action, /確認上游相依元件/);
@@ -480,7 +480,7 @@ test("component remediation separates the verified target from individual adviso
   assert.match(action, /無已驗證版本/);
   assert.match(action, /參閱各筆公告的修補或緩解措施/);
   assert.match(action, /KEV 未知/);
-  assert.match(action, /已啟用來源最大值（LEV 停用）: 至少 0%/);
+  assert.match(action, /已啟用來源最大值（LEV 停用）: 至少 0\.00%/);
   assert.match(action, /決定順位的弱點：&lt;example&gt;/);
   assert.doesNotMatch(action, /→|預計涵蓋|<example>/);
   assert.match(details, /公告所列的候選修補版本<\/h4><p[^>]*>9\.9<\/p>/);

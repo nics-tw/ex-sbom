@@ -1,18 +1,25 @@
 /* SPDX-License-Identifier: MIT */
 
-/* Compare view: controls, summary, level groups and the two-sided table. */
+/* Compare view: control card (selects, swap, compare, pills, summary, messages)
+   and one comparison table with level rows. */
 
-/* ── Compare view ───────────────────────────────────────────────────────── */
+/* ── Control card ───────────────────────────────────────────────────────── */
+
+.diff-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  padding: var(--space-16) var(--space-20);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-8);
+  background-color: var(--color-surface);
+}
 
 .diff-controls {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
   align-items: end;
   gap: var(--space-12);
-  padding: var(--space-16) var(--space-20);
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-8);
-  background-color: var(--color-surface);
 }
 
 .diff-field {
@@ -29,334 +36,375 @@
   text-overflow: ellipsis;
 }
 
-.diff-swap {
-  inline-size: 36px;
-  padding: 0;
-}
-
-.diff-swap-icon {
-  inline-size: 16px;
-  block-size: 16px;
-}
-
-.diff-result:not(:empty) {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-16);
-  margin-block-start: var(--space-16);
-}
-
-.diff-result > .status-msg-loading {
-  align-self: flex-start;
-}
-
-/* Change signs: the sign carries the meaning; its colour only repeats it. */
-.diff-sign {
-  font-weight: 700;
-}
-
-.diff-sign-added {
-  color: var(--color-severity-none);
-}
-
-.diff-sign-removed {
-  color: var(--color-status-error);
-}
-
-.diff-sign-changed {
-  color: var(--color-status-warning);
-}
-
-.diff-summary {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-8) var(--space-16);
-  padding: var(--space-12) var(--space-16);
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-8);
-  background-color: var(--color-surface);
-  color: var(--color-text-main);
-  font-size: var(--text-md);
-  line-height: var(--line-md);
-}
-
-.diff-summary-text {
-  min-inline-size: 0;
-  font-weight: 500;
-  overflow-wrap: anywhere;
-}
-
-.diff-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-12);
-  margin-inline-start: auto;
-}
-
-.diff-legend-item,
-.diff-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-4);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.diff-legend-item {
-  font-weight: 600;
-}
-
-.diff-chip {
-  font-weight: 500;
-}
-
-/* On the muted group header the count chips sit on white. */
-.diff-group-header .diff-chip {
-  background-color: var(--color-surface);
-}
-
-/* Level groups: same card and header as the topology groups. */
-.diff-group {
-  min-inline-size: 0;
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-8);
-  background-color: var(--color-surface);
-}
-
-.diff-group-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-4) var(--space-8);
-  box-sizing: border-box;
-  min-block-size: 40px;
-  padding: var(--space-8) var(--space-16);
-  border-radius: 7px 7px 0 0;
-  background-color: var(--color-surface-muted);
-  color: var(--color-text-main);
-  font-size: var(--text-md);
-  line-height: var(--line-md);
-  list-style: none;
-}
-
-summary.diff-group-header {
-  cursor: pointer;
-}
-
-.diff-group-header::-webkit-details-marker {
+/* Message row: pills and summary, or one message; nothing before a comparison. */
+.diff-result:empty {
   display: none;
 }
 
-.diff-group:not([open]) > .diff-group-header,
-.diff-group-header-static {
+.diff-result > .status-msg {
+  align-items: center;
+  padding-block: var(--space-12);
+}
+
+.diff-result > .status-msg-loading {
+  display: flex;
+}
+
+.diff-retry {
+  margin-inline-start: var(--space-8);
+}
+
+.diff-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8) var(--space-16);
+}
+
+/* Filter pills: radios styled as buttons; the selected one has a check. */
+.diff-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.diff-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  box-sizing: border-box;
+  min-block-size: 32px;
+  padding: 0 var(--space-12);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-6);
+  background-color: var(--color-surface);
+  color: var(--color-text-main);
+  font-size: var(--text-md);
+  font-weight: 500;
+  line-height: var(--line-md);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.diff-pill:hover {
+  background-color: var(--color-surface-muted);
+}
+
+.diff-pill:has(:checked) {
+  border-color: var(--color-brand-primary);
+  background-color: var(--color-brand-surface);
+}
+
+.diff-pill:has(:focus-visible) {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.diff-pill-check {
+  display: none;
+  flex: none;
+  inline-size: 14px;
+  block-size: 14px;
+}
+
+.diff-pill:has(:checked) .diff-pill-check {
+  display: block;
+}
+
+.diff-summary {
+  margin: 0;
+  color: var(--color-text-main);
+  font-size: var(--text-md);
+  font-weight: 500;
+  line-height: var(--line-md);
+}
+
+/* ── Comparison table ───────────────────────────────────────────────────── */
+
+.diff-table-card {
+  margin-block-start: var(--space-16);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-8);
+  background-color: var(--color-surface);
+  container-type: inline-size;
+}
+
+.diff-table-card > .diff-no-match {
+  margin: var(--space-16);
+}
+
+.diff-scroll {
+  max-inline-size: 100%;
+  overflow-x: auto;
   border-radius: 7px;
 }
 
-/* A level with only a vulnerability-count change has no rows: it is a flat
-   one-line summary, not a card. No chevron, so the title is indented to line
-   up with the others; the transparent border keeps the same alignment. */
-.diff-group:has(> .diff-group-header-static) {
-  border-color: transparent;
-  background-color: transparent;
-}
-
-.diff-group-header-static {
-  padding-inline-start: 36px;
-  background-color: transparent;
-}
-
-.diff-chevron {
-  display: inline-flex;
-  flex: none;
-  inline-size: 12px;
-  block-size: 12px;
-}
-
-.diff-chevron svg {
-  inline-size: 12px;
-  block-size: 12px;
-  transition: transform 150ms;
-}
-
-.diff-group[open] > .diff-group-header .diff-chevron svg {
-  transform: rotate(90deg);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .diff-chevron svg {
-    transition: none;
-  }
-}
-
-.diff-group-title {
-  font-weight: 600;
-}
-
-.diff-group-counts {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: var(--space-4);
-}
-
-.diff-group-vulns {
-  margin-inline-start: auto;
-  color: var(--color-text-muted);
-  font-size: var(--text-md);
-  font-variant-numeric: tabular-nums;
-  line-height: var(--line-md);
-  white-space: nowrap;
-}
-
-/* Two-sided table; scrolls horizontally inside its region on narrow screens. */
-.diff-scroll {
-  position: relative;
-  max-inline-size: 100%;
-  overflow-x: auto;
-  border-end-start-radius: 7px;
-  border-end-end-radius: 7px;
-}
-
+/* Column widths of the design (1440: 82 220 180 110 174 144 144, 8 between
+   columns and 16 at the ends); each column carries its share of the gaps. */
 .diff-table {
   inline-size: 100%;
-  min-inline-size: 36rem;
+  min-inline-size: 902px;
   table-layout: fixed;
   border-collapse: collapse;
   color: var(--color-text-main);
   font-size: var(--text-md);
   line-height: var(--line-md);
-}
-
-.diff-th {
-  inline-size: 50%;
-  padding: var(--space-8) var(--space-16);
-  border-block: 1px solid var(--color-border-subtle);
-  background-color: var(--color-surface-muted);
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
-  font-weight: 500;
-  line-height: var(--line-sm);
   text-align: start;
-  overflow-wrap: anywhere;
 }
 
-.diff-table tbody tr + tr {
-  border-block-start: 1px solid var(--color-border-subtle);
+.diff-col-change    { inline-size: 102px; }
+.diff-col-component { inline-size: 228px; }
+.diff-col-version   { inline-size: 188px; }
+.diff-col-vulns     { inline-size: 118px; }
+.diff-col-cvss      { inline-size: 182px; }
+.diff-col-epss      { inline-size: 152px; }
+.diff-col-lev       { inline-size: 164px; }
+
+/* Narrower card (the 1024 frame: 64 140 134 86 118 140 140). */
+@container (max-width: 1133px) {
+  .diff-col-change    { inline-size: 84px; }
+  .diff-col-component { inline-size: 148px; }
+  .diff-col-version   { inline-size: 142px; }
+  .diff-col-vulns     { inline-size: 94px; }
+  .diff-col-cvss      { inline-size: 126px; }
+  .diff-col-epss      { inline-size: 148px; }
+  .diff-col-lev       { inline-size: 160px; }
+
+  .diff-version {
+    font-size: var(--text-sm);
+    line-height: var(--line-sm);
+  }
 }
 
-.diff-table :is(th, td):first-child {
-  border-inline-end: 1px solid var(--color-border-subtle);
-}
-
-.diff-cell {
-  box-sizing: border-box;
-  block-size: 44px;
-  padding: var(--space-4) var(--space-16) var(--space-4) var(--space-12);
+.diff-table :is(th, td) {
+  padding: var(--space-12) var(--space-4);
+  text-align: start;
   vertical-align: middle;
 }
 
-/* A 3px bar at the start of a changed side repeats its sign. */
-.diff-cell-added {
-  box-shadow: inset 3px 0 0 var(--color-severity-none);
+.diff-table :is(th, td):first-child {
+  padding-inline-start: var(--space-16);
 }
 
-.diff-cell-removed {
-  box-shadow: inset 3px 0 0 var(--color-status-error);
+.diff-table :is(th, td):last-child {
+  padding-inline-end: var(--space-16);
 }
 
-.diff-cell-changed {
-  box-shadow: inset 3px 0 0 var(--color-status-warning);
+.diff-table thead th {
+  padding-block: var(--space-8);
+  border-block-end: 1px solid var(--color-border-subtle);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  line-height: var(--line-sm);
+  white-space: nowrap;
 }
 
-.diff-cell-inner {
+/* Level row: name left, the level's vulnerability change right. */
+.diff-level-row th {
+  padding: var(--space-8) var(--space-16);
+  background-color: var(--color-surface-muted);
+  font-weight: 400;
+}
+
+.diff-level-inner {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-8);
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-16);
 }
 
-.diff-cell-inner > .diff-sign {
-  flex: none;
-  inline-size: 16px;
-  text-align: center;
+.diff-level-title {
+  color: var(--color-text-main);
+  font-weight: 700;
 }
 
-.diff-component {
-  flex: 1 1 auto;
-  min-inline-size: 0;
+.diff-level-vulns {
+  color: var(--color-text-muted);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.diff-row td {
+  border-block-end: 1px solid var(--color-border-subtle);
+  white-space: nowrap;
+}
+
+.diff-table tbody:last-child .diff-row:last-child td {
+  border-block-end: 0;
+}
+
+.diff-change {
+  font-weight: 500;
+}
+
+.diff-row td.diff-component {
+  white-space: normal;
 }
 
 .diff-name {
   display: block;
   font-family: var(--font-mono);
-  font-size: var(--text-md);
-  font-weight: 500;
-  line-height: var(--line-md);
-  word-break: break-all;
+  font-weight: 700;
+  overflow-wrap: anywhere;
 }
 
-.diff-cell-end {
+/* 「具有已知漏洞」 / 「相依元件具有漏洞」 below the name. */
+.diff-marker {
   display: flex;
-  flex: none;
   align-items: center;
-  gap: var(--space-8);
+  gap: var(--space-4);
+  block-size: 22px;
+  margin-block-start: var(--space-4);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.diff-marker + .diff-marker {
+  margin-block-start: 0;
+}
+
+.diff-marker::before {
+  content: "";
+  flex: none;
+  inline-size: 14px;
+  block-size: 14px;
+  background-color: var(--color-status-error);
+  -webkit-mask: var(--icon-warning) center / contain no-repeat;
+  mask: var(--icon-warning) center / contain no-repeat;
+}
+
+.diff-marker-dependency::before {
+  background-color: var(--color-status-warning);
+  -webkit-mask-image: var(--icon-link);
+  mask-image: var(--icon-link);
+}
+
+.diff-versions {
+  font-family: var(--font-mono);
+}
+
+/* Long versions (build metadata) wrap inside their column. */
+.diff-row td.diff-versions {
+  white-space: normal;
+}
+
+.diff-arrow {
+  margin-inline: var(--space-4);
+  color: var(--color-text-muted);
+  font-family: var(--font-sans);
 }
 
 .diff-version {
+  display: inline-flex;
+  align-items: center;
   min-block-size: 24px;
-  min-inline-size: 24px;
-  max-inline-size: 8rem;
-  padding: var(--space-4);
+  padding: 0;
   border: 0;
-  border-radius: var(--radius-4);
   background: none;
   color: var(--color-link);
   font-family: var(--font-mono);
   font-size: var(--text-md);
   font-weight: 500;
   line-height: var(--line-md);
-  text-align: start;
   text-decoration: underline;
+  text-align: start;
   text-underline-offset: 0.15em;
-  word-break: break-all;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
 }
 
 .diff-version:hover {
   color: var(--color-brand-primary-hover);
 }
 
-.diff-vulns {
-  min-inline-size: 2rem;
+.diff-number {
   font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  text-align: end;
+  font-weight: 500;
+}
+
+.diff-sides {
+  white-space: normal;
+}
+
+/* Cells do not wrap; a long "a → b" may break at the arrow rather than run
+   into the next column. */
+.diff-value-missing,
+.diff-value-words {
+  white-space: nowrap;
+}
+
+.diff-cvss .severity-marker {
+  font-family: var(--font-sans);
+}
+
+html:lang(en) .diff-cvss .severity-marker {
+  font-family: var(--font-sans-latin);
+}
+
+.diff-cvss {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  vertical-align: middle;
+}
+
+.diff-probability {
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+}
+
+.diff-value-missing,
+.diff-row-removed :is(.diff-number, .diff-probability) {
+  color: var(--color-text-muted);
+}
+
+.diff-value-words {
+  font-family: var(--font-sans);
+}
+
+html:lang(en) .diff-value-words {
+  font-family: var(--font-sans-latin);
 }
 
 @media (max-width: 639px) {
+  .diff-card {
+    padding: var(--space-16);
+  }
+
   .diff-controls {
     grid-template-columns: minmax(0, 1fr);
-    padding: var(--space-16);
   }
 
   .diff-swap {
     justify-self: start;
-    inline-size: 40px;
-    min-block-size: 40px;
   }
 
-  .diff-compare {
+  .diff-swap,
+  .diff-compare,
+  .diff-pill {
     min-block-size: 40px;
   }
 
   .diff-version {
     min-block-size: 36px;
-    min-inline-size: 36px;
   }
 }
 
 @media (forced-colors: active) {
-  .diff-cell-added,
-  .diff-cell-removed,
-  .diff-cell-changed {
-    border-inline-start: 3px solid CanvasText;
+  .diff-pill:has(:checked) {
+    outline: 1px solid CanvasText;
+  }
+
+  .diff-marker::before {
+    background-color: CanvasText;
+    forced-color-adjust: none;
   }
 }

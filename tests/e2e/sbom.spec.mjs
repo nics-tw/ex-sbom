@@ -147,6 +147,8 @@ async function rowMenuAction(page, version, name) {
 test("upload dialog keeps keyboard focus and returns it when dismissed", async ({ page, service, browserName }) => {
   await page.goto(service.url);
   const trigger = page.locator("#select-sbom-btn");
+  // 「新增版本」 stays disabled until the version list has loaded; focus it once it can act.
+  await expect(trigger).toBeEnabled();
   await trigger.focus();
   await page.keyboard.press("Enter");
   const dialog = page.getByRole("dialog");
@@ -287,16 +289,10 @@ test("searches, compares, renames and deletes versions across windows and a serv
   await page.locator("#diff-select-a").selectOption("Before");
   await page.locator("#diff-select-b").selectOption("After");
   await page.locator("#diff-compare-btn").click();
-  await expect(page.locator("#diff-result")).toContainText("fixture-library");
-  const comparison = page.getByRole("region", { name: /Version comparison at dependency level/ }).first();
-  await expect(comparison.getByRole("columnheader", { name: "Before" })).toBeVisible();
-  await expect(comparison.getByRole("columnheader", { name: "After" })).toBeVisible();
-  const diffSummary = page.locator("#diff-result summary").first();
-  await diffSummary.focus();
-  await page.keyboard.press("Enter");
-  await expect(comparison).toBeHidden();
-  await expect(diffSummary).toBeFocused();
-  await page.keyboard.press("Enter");
+  await expect(page.locator("#diff-table")).toContainText("fixture-library");
+  const comparison = page.getByRole("region", { name: "Version comparison: Before → After" });
+  await expect(comparison.getByRole("columnheader", { name: "Component" })).toBeVisible();
+  await expect(comparison.getByRole("columnheader", { name: "Max CVSS" })).toBeVisible();
   const newVersion = comparison.getByRole("button", { name: /2\.0\.0.*fixture-library.*After/ });
   await newVersion.focus();
   await page.keyboard.press("Space");
@@ -648,27 +644,28 @@ test("keeps selected version visible and Chinese open label in its accessible na
   await expect(open).toHaveAccessibleName(/^開啟分析.*Before/);
 });
 
-test("preserves comparison disclosures and horizontal scroll when translating", async ({ page, service }) => {
+test("preserves the comparison filter and horizontal scroll when translating", async ({ page, service }) => {
   await page.goto(service.url);
   await createProject(page, "Comparison state");
   await upload(page, sbom("diff-fixture", "1.0.0"), "Before");
   await upload(page, sbom("diff-fixture", "2.0.0"), "After");
   await page.locator("#main-tab-diff").click();
-  await page.addStyleTag({ content: "#diff-result [role=region]{width:160px;overflow-x:auto} #diff-result table{min-width:600px}" });
+  await page.addStyleTag({ content: "#diff-table [role=region]{width:160px;overflow-x:auto} #diff-table table{min-width:600px}" });
   await page.locator("#diff-select-a").selectOption("Before");
   await page.locator("#diff-select-b").selectOption("After");
   await page.locator("#diff-compare-btn").click();
-  const region = page.locator("#diff-result [role=region]").first();
+  const region = page.locator("#diff-table [role=region]");
   await expect(region).toBeVisible();
   const scroll = await region.evaluate(el => { el.scrollLeft = 90; return el.scrollLeft; });
   expect(scroll).toBeGreaterThan(0);
   await page.locator("#lang-zh").click();
   expect(await region.evaluate(el => el.scrollLeft)).toBe(scroll);
-  await page.locator("#diff-result summary").first().click();
-  await expect(region).toBeHidden();
+  // The radios are drawn by their labels; a pointer chooses through the label.
+  await page.getByRole("radio", { name: "變更 (1 項)" }).locator("..").click();
+  await expect(page.getByRole("radio", { name: "變更 (1 項)" })).toBeChecked();
+  await expect.poll(() => region.evaluate(el => el.scrollLeft)).toBe(scroll);
   await page.locator("#lang-en").click();
-  await expect(region).toBeHidden();
-  await page.locator("#diff-result summary").first().click();
+  await expect(page.getByRole("radio", { name: "Changed (1)" })).toBeChecked();
   await expect.poll(() => region.evaluate(el => el.scrollLeft)).toBe(scroll);
 });
 
@@ -829,9 +826,12 @@ test("formats Go advisory candidates in preview, saved details and PDF", async (
   await selectProject(page, project, "Go candidate fixture");
   await versionRow(page, "Go release").locator(".version-load-btn").click();
   await page.locator("#active-topology").getByRole("button", { name: component }).click();
-  await expect(advice).toContainText("No verified version");
-  await expect(advice).not.toContainText("v1.2.4");
-  await expect(details).toContainText("v1.2.4");
+  // Inside a version tab the same details open in the drawer beside the list.
+  const savedDetails = page.locator("#component-drawer-content");
+  const savedAdvice = savedDetails.getByRole("region").filter({ has: page.getByRole("heading", { name: "Upgrade to test" }) });
+  await expect(savedAdvice).toContainText("No verified version");
+  await expect(savedAdvice).not.toContainText("v1.2.4");
+  await expect(savedDetails).toContainText("v1.2.4");
   await page.keyboard.press("Escape");
   const response = await page.request.get(new URL(`/projects/${project}/sboms/Go%20release/topology/component?component=${encodeURIComponent(component)}`, service.url).href);
   expect(response.ok()).toBe(true);
@@ -1053,10 +1053,10 @@ test("announces comparison errors and clears them before retry", async ({ page, 
   await page.locator("#diff-select-a").selectOption("Before");
   await page.locator("#diff-select-b").selectOption("Before");
   await compare.press("Enter");
-  await expect(error).toHaveText("Please select two different SBOMs");
+  await expect(error).toHaveText("Please select two different SBOMs.");
   await expect(compare).toBeFocused();
   await page.locator("#lang-zh").click();
-  await expect(error).toHaveText("請選擇兩個不同的 SBOM");
+  await expect(error).toHaveText("請選擇兩個不同的 SBOM。");
 
   await page.locator("#diff-select-b").selectOption("After");
   await expect(error).toHaveCount(0);
@@ -1516,4 +1516,784 @@ test("shows the no-project state after deleting every project and creates one fr
   await expect(page.locator("#analysis-tabbar")).toBeVisible();
   await expect(page.locator("#version-history-list")).toHaveText("尚無版本，請先新增版本。");
   await expect(page.locator("#project-menu-btn")).toBeFocused();
+});
+
+// A CycloneDX file with a dependency tree: root → alpha, gamma; alpha → beta.
+function treeSbom() {
+  const library = (name, version) => ({ type: "library", name, version, "bom-ref": name, purl: `pkg:npm/${name}@${version}` });
+  return {
+    name: "tree.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({
+      bomFormat: "CycloneDX",
+      specVersion: "1.6",
+      version: 1,
+      metadata: { component: { type: "application", name: "fixture", "bom-ref": "root" } },
+      components: [library("alpha", "1.0.0"), library("beta", "2.0.0"), library("gamma", "3.0.0")],
+      dependencies: [
+        { ref: "root", dependsOn: ["alpha", "gamma"] },
+        { ref: "alpha", dependsOn: ["beta"] },
+        { ref: "beta", dependsOn: [] },
+        { ref: "gamma", dependsOn: [] },
+      ],
+    })),
+  };
+}
+
+// Saves the three-component tree as a version (the shared helper expects one component).
+async function uploadTree(page, version) {
+  await showHistory(page);
+  await page.locator("#select-sbom-btn").click();
+  await page.locator("#sbom-file-input").setInputFiles(treeSbom());
+  await page.locator("#sbom-modal-preview-btn").click();
+  await expect(page.locator("#sbom-preview-summary")).toContainText(/Components?[:：]?\s*3\b/i);
+  await savePreview(page, version);
+}
+
+test("opens component details in a drawer beside the topology and a sheet on narrow screens", async ({ page, service }) => {
+  await page.goto(service.url);
+  await createProject(page, "Drawer fixtures");
+  await uploadTree(page, "R1");
+  await upload(page, sbom("other-library", "1.0.0"), "R2");
+  await page.getByRole("tab", { name: "R1", exact: true }).click();
+  const list = page.locator("#active-topology");
+  const alpha = list.getByRole("button", { name: "alpha", exact: true });
+  const gamma = list.getByRole("button", { name: "gamma", exact: true });
+  const drawer = page.locator("#component-drawer");
+  const isModal = () => drawer.evaluate(el => el.matches(":modal"));
+
+  // Opening: a non-modal dialog beside the list, focus on Close, the row marked.
+  await alpha.click();
+  const alphaDetails = page.getByRole("dialog", { name: "Component details for alpha (Version: R1 · 1.0.0)" });
+  await expect(alphaDetails).toBeVisible();
+  await expect(alphaDetails.getByRole("button", { name: "Close" })).toBeFocused();
+  await expect(page.locator("#component-drawer-content")).toContainText("alpha");
+  expect(await isModal()).toBe(false);
+  await expect(alpha).toHaveAttribute("aria-current", "true");
+  await expect(gamma).toBeVisible();
+  const [listBox, drawerBox] = await Promise.all([list.boundingBox(), drawer.boundingBox()]);
+  expect(drawerBox.x).toBeGreaterThanOrEqual(listBox.x + listBox.width);
+  expect(Math.round(drawerBox.width)).toBe(500);
+
+  // Another row: the drawer follows, the marking moves.
+  await gamma.click();
+  await expect(page.getByRole("dialog", { name: "Component details for gamma (Version: R1 · 3.0.0)" })).toBeVisible();
+  await expect(alpha).not.toHaveAttribute("aria-current", "true");
+  await expect(gamma).toHaveAttribute("aria-current", "true");
+
+  // Esc and Close return focus to the row that opened the drawer.
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+  await expect(gamma).toBeFocused();
+  await expect(gamma).not.toHaveAttribute("aria-current", "true");
+  await alpha.focus();
+  await page.keyboard.press("Enter");
+  await expect(alphaDetails).toBeVisible();
+  await alphaDetails.getByRole("button", { name: "Close" }).click();
+  await expect(drawer).toBeHidden();
+  await expect(alpha).toBeFocused();
+
+  // A slow response for an earlier row never replaces the current one.
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  await page.route("**/topology/component?component=alpha", async route => {
+    await held;
+    await route.continue().catch(() => {});
+  }, { times: 1 });
+  await alpha.click();
+  await gamma.click();
+  await expect(page.locator("#component-drawer-title")).toHaveText("Component details for gamma (Version: R1 · 3.0.0)");
+  release();
+  await page.waitForTimeout(300);
+  await expect(page.locator("#component-drawer-title")).toHaveText("Component details for gamma (Version: R1 · 3.0.0)");
+  await expect(page.locator("#component-drawer-content")).toContainText("gamma");
+  await expect(page.locator("#component-drawer-content")).not.toContainText("1.0.0");
+
+  // Language change keeps the drawer open and translates it.
+  await page.locator("#lang-zh").click();
+  await expect(page.getByRole("dialog", { name: "元件詳細資訊：gamma（版本：R1 · 3.0.0）" })).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "關閉" })).toBeVisible();
+  await expect(page.locator("#component-drawer-content")).toContainText("元件名稱");
+  await page.locator("#lang-en").click();
+  await expect(page.locator("#component-drawer-content")).toContainText("Component Name");
+
+  // Switching tabs closes the drawer; it does not come back with the tab.
+  await page.getByRole("tab", { name: "R2", exact: true }).click();
+  await expect(drawer).toHaveCount(0);
+  await page.getByRole("tab", { name: "R1", exact: true }).click();
+  await expect(alpha).toBeVisible();
+  await expect(page.locator("#component-drawer")).toHaveCount(0);
+
+  // Search results still open the centred dialog.
+  await alpha.click();
+  await expect(alphaDetails).toBeVisible();
+  await page.locator("#search-input").fill("beta");
+  const result = page.locator("#search-results").getByRole("button", { name: /beta.*R1/ });
+  await result.click();
+  const centred = page.locator("#component-modal");
+  await expect(centred).toBeVisible();
+  expect(await centred.evaluate(el => el.matches(":modal"))).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(centred).toBeHidden();
+  await expect(alphaDetails).toBeVisible();
+  await page.locator("#search-clear-btn").click();
+
+  // Phone width: the open drawer becomes a full-screen modal sheet, and closing it
+  // returns focus to the row.
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect.poll(isModal).toBe(true);
+  const sheet = await drawer.boundingBox();
+  expect(Math.round(sheet.width)).toBe(390);
+  expect(Math.round(sheet.x)).toBe(0);
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+  await expect(alpha).toBeFocused();
+  await gamma.click();
+  await expect.poll(isModal).toBe(true);
+  await expect(drawer.getByRole("button", { name: "Close" })).toBeFocused();
+  await drawer.getByRole("button", { name: "Close" }).click();
+  await expect(gamma).toBeFocused();
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  // A project switch closes the drawer.
+  await alpha.click();
+  await expect(alphaDetails).toBeVisible();
+  await createProject(page, "Second drawer project");
+  await expect(page.locator("#component-drawer")).toHaveCount(0);
+});
+
+test("filters the topology by vulnerability, level and name, also on a large list", async ({ page, service }) => {
+  await page.goto(service.url);
+  await createProject(page, "Filter fixtures");
+  await uploadTree(page, "Tree");
+  await upload(page, sbom("other-library", "1.0.0"), "Other");
+  // The tree gains 840 extra rows on its first level; two rows are marked vulnerable.
+  const extra = Array.from({ length: 840 }, (_, i) => `bulk-${String(i).padStart(3, "0")}`);
+  await page.route("**/sboms/Tree/topology", async route => {
+    const response = await route.fetch();
+    const json = await response.json();
+    const root = json.data.find(level => level.level === 0);
+    root.components.push(...extra);
+    root.components_with_vuln = ["alpha"];
+    const first = json.data.find(level => level.level === 1);
+    first.components_with_vuln_dep = ["beta"];
+    await route.fulfill({ response, json });
+  });
+  await page.getByRole("tab", { name: "Tree", exact: true }).click();
+  const list = page.locator("#active-topology");
+  const scope = page.getByRole("group", { name: "Components shown" });
+  const all = scope.getByRole("radio", { name: "All Components (843)" });
+  const vulnerable = scope.getByRole("radio", { name: "Vulnerable Only (2)" });
+  const level = page.getByRole("combobox", { name: "Level" });
+  const name = page.getByRole("textbox", { name: "Filter components" });
+  const rows = list.locator(".topology-row:visible");
+  const groups = list.locator(".topology-group:visible");
+  const noMatch = page.getByText("No components match the filters.");
+  // The radios are drawn by their labels; a pointer chooses through the label.
+  const choose = radio => radio.locator("..").click();
+  await expect(all).toBeChecked();
+  await expect(level).toHaveValue("all");
+  await expect(name).toHaveAttribute("placeholder", "Enter component name…");
+  // With room for one row the name field is 280px wide at the right edge of
+  // the bar; in a narrower bar it takes its own full-width row.
+  const fieldBox = () => page.evaluate(() => {
+    const bar = document.querySelector(".topology-filter").getBoundingClientRect();
+    const field = document.querySelector(".topology-filter-field").getBoundingClientRect();
+    const controls = document.querySelector(".topology-filter-controls").getBoundingClientRect();
+    return {
+      width: Math.round(field.width), rightGap: Math.round(bar.right - field.right),
+      fullWidth: Math.round(field.width) === Math.round(bar.width), below: field.top >= controls.bottom,
+    };
+  });
+  await expect.poll(fieldBox).toEqual({ width: 280, rightGap: 0, fullWidth: false, below: false });
+  await page.setViewportSize({ width: 700, height: 720 });
+  await expect.poll(fieldBox).toMatchObject({ rightGap: 0, fullWidth: true, below: true });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await expect.poll(fieldBox).toMatchObject({ width: 280, below: false });
+  await expect(list.getByRole("button", { name: "Show all 842 components" })).toBeVisible();
+
+  // Only vulnerable: own vulnerabilities and vulnerable dependencies.
+  await choose(vulnerable);
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText("alpha");
+  await expect(rows.nth(1)).toContainText("beta");
+  await expect(groups).toHaveCount(2);
+
+  // Level: one group; combined with the switch.
+  await level.selectOption({ label: "Level: 1" });
+  await expect(groups).toHaveCount(1);
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("beta");
+  await choose(all);
+  await expect(rows).toHaveCount(1);
+  await level.selectOption({ label: "Level: Root Level" });
+  await expect(groups).toHaveCount(1);
+  await expect(list.getByRole("button", { name: "Show all 842 components" })).toBeVisible();
+
+  // Name: live, case-insensitive; "show all" counts the matching rows.
+  await name.fill("BULK-1");
+  await expect(rows).toHaveCount(10);
+  await expect(list.getByRole("button", { name: "Show all 100 components" })).toBeVisible();
+  await name.fill("bulk-12");
+  await expect(rows).toHaveCount(10);
+  await expect(list.getByRole("button", { name: /Show all/ })).toHaveCount(0);
+  await name.fill("bulk-839");
+  await expect(rows).toHaveCount(1);
+  await choose(vulnerable);
+  await expect(groups).toHaveCount(0);
+  await expect(noMatch).toBeVisible();
+  await choose(all);
+  await expect(noMatch).toBeHidden();
+
+  // Esc empties the name field and keeps focus there.
+  await name.focus();
+  await page.keyboard.press("Escape");
+  await expect(name).toHaveValue("");
+  await expect(name).toBeFocused();
+  await level.selectOption("all");
+
+  // Large list: every keystroke filters the 843 rows in the browser.
+  const requests = [];
+  page.on("request", request => requests.push(request.url()));
+  await name.pressSequentially("bulk-5", { delay: 20 });
+  await expect(list.getByRole("button", { name: "Show all 100 components" })).toBeVisible();
+  await list.getByRole("button", { name: "Show all 100 components" }).click();
+  await expect(rows).toHaveCount(100);
+  // Focus went to the first revealed row; type at the end of the field again.
+  await name.focus();
+  await page.keyboard.press("End");
+  await page.keyboard.type("0");
+  await expect(rows).toHaveCount(10);
+  expect(requests.filter(url => /\/topology/.test(url))).toEqual([]);
+
+  // A filter that hides the row in the drawer leaves the drawer open; closing it
+  // then puts focus in the name field.
+  await name.fill("alpha");
+  await list.getByRole("button", { name: /^alpha\b/ }).click();
+  await expect(page.locator("#component-drawer")).toBeVisible();
+  await name.fill("gamma");
+  await expect(list.getByRole("button", { name: /^alpha\b/ })).toHaveCount(0);
+  await page.locator("#component-drawer-close").click();
+  await expect(name).toBeFocused();
+
+  // The filter stays with its tab and follows the language.
+  await choose(vulnerable);
+  await page.getByRole("tab", { name: "Other", exact: true }).click();
+  await expect(page.getByRole("radio", { name: "All Components (1)" })).toBeChecked();
+  await expect(page.getByRole("textbox", { name: "Filter components" })).toHaveValue("");
+  await page.getByRole("tab", { name: "Tree", exact: true }).click();
+  await expect(vulnerable).toBeChecked();
+  await expect(name).toHaveValue("gamma");
+  await expect(noMatch).toBeVisible();
+  await page.locator("#lang-zh").click();
+  await expect(page.getByRole("group", { name: "顯示範圍" }).getByRole("radio", { name: "只看含漏洞 (2 個)" })).toBeChecked();
+  await expect(page.getByRole("textbox", { name: "篩選此版本元件" })).toHaveAttribute("placeholder", "輸入元件名稱…");
+  await expect(page.getByText("沒有符合篩選條件的元件。")).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "層級" }).locator("option").first()).toHaveText("層級：全部");
+  await page.locator("#lang-en").click();
+});
+
+test("component details show two-line findings, long advisories, paths and retries", async ({ page, service }) => {
+  await page.goto(service.url);
+  await createProject(page, "Details content");
+  await uploadTree(page, "R1");
+  const longDetails = [
+    "### Overview", "First paragraph of the advisory.", "", "### Affected", "- one", "- two", "- three",
+    "", "```js", "jwt.verify(token, key);", "", "jwt.decode(token);", "```", "",
+    "### References", "[advisory](https://example.com/advisory)", "", "Last line.",
+  ].join("\n");
+  const component = {
+    name: "alpha", version: "1.0.0", licences: "", vuln_number: 3,
+    vulns: [
+      { id: "CVE-2021-1", cvss_score: "0.0", epss: "0", lev: "0.000001", summary: "First", details: longDetails },
+      { id: "CVE-2021-1", cvss_score: "7.2", epss: "0.2061", epss_partial: true },
+      { id: "", cvss_score: "" },
+    ],
+  };
+  const paths = Array.from({ length: 5 }, (_, i) => ({ start: "alpha", end: "beta", path: ["alpha", `hop-${i}`, "beta"] }));
+  let componentCalls = 0;
+  let pathCalls = 0;
+  await page.route("**/topology/component?*", route => (++componentCalls === 1
+    ? route.fulfill({ status: 500, contentType: "application/json", body: "{}" })
+    : route.fulfill({ contentType: "application/json", body: JSON.stringify({ data: component }) })));
+  await page.route("**/topology/component/vuln-dep?*", route => (++pathCalls <= 2
+    ? route.fulfill({ status: 500, contentType: "application/json", body: "{}" })
+    : route.fulfill({ contentType: "application/json", body: JSON.stringify({ data: paths }) })));
+
+  await page.getByRole("tab", { name: "R1", exact: true }).click();
+  await page.locator("#active-topology").getByRole("button", { name: "alpha", exact: true }).click();
+  const content = page.locator("#component-drawer-content");
+
+  // The whole details failed: message and 「重試」.
+  await expect(content).toContainText("Could not load component details. Please try again.");
+  await content.getByRole("button", { name: "Retry" }).click();
+
+  // Loaded, but the paths failed: only that section offers 「重試」.
+  await expect(content).toContainText("Could not load the dependency vulnerability paths. Please try again.");
+  await expect(content.locator(".cd-info")).toContainText("No data");
+  await content.getByRole("button", { name: "Retry" }).click();
+  const showAll = content.getByRole("button", { name: "Show all 5 paths" });
+  await expect(showAll).toBeVisible();
+  await expect(content.locator(".cd-path:visible")).toHaveCount(3);
+  await showAll.click();
+  await expect(content.locator(".cd-path:visible")).toHaveCount(5);
+  await expect(content.getByRole("button", { name: "Show less" })).toBeFocused();
+  await expect(content).toContainText("beta (Vulnerable)");
+
+  // Rows: count with its unit, designed values, and rows with the same id open on their own.
+  await expect(content.locator(".cd-count")).toHaveText("3");
+  const rows = content.locator(".cd-vuln-header");
+  await expect(rows.nth(0)).toContainText("0.00%");
+  await expect(rows.nth(0)).toContainText("< 0.01%");
+  await expect(rows.nth(1)).toContainText("At least 20.61%");
+  await expect(rows.nth(1)).toContainText("Unavailable");
+  await expect(rows.nth(2)).toContainText("No identifier");
+  await expect(rows.nth(2)).toContainText("No data");
+  await rows.nth(1).click();
+  await expect(rows.nth(1)).toHaveAttribute("aria-expanded", "true");
+  await expect(rows.nth(0)).toHaveAttribute("aria-expanded", "false");
+  await expect(content.locator("#drawer-vuln-body-1")).toContainText("The advisory provides no description.");
+
+  // A long advisory is clipped after six lines until 「顯示完整內容」.
+  await rows.nth(0).click();
+  const text = content.locator("#drawer-vuln-details-0");
+  const toggle = content.getByRole("button", { name: "Show full text" });
+  await expect(toggle).toBeVisible();
+  expect(await text.evaluate(el => el.scrollHeight > el.clientHeight + 1)).toBe(true);
+  await expect(text.locator("code").first()).toHaveText("jwt.verify(token, key);\n\njwt.decode(token);");
+  await toggle.click();
+  await expect(content.getByRole("button", { name: "Show less", exact: true }).last()).toHaveAttribute("aria-expanded", "true");
+  expect(await text.evaluate(el => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+  // Collapsed again, keyboard focus on a link in the clipped part shows the full text.
+  await content.locator("[data-action='toggle-details']").click();
+  await expect(content.locator("[data-action='toggle-details']")).toHaveAttribute("aria-expanded", "false");
+  await text.getByRole("link", { name: "advisory" }).focus();
+  await expect(content.locator("[data-action='toggle-details']")).toHaveAttribute("aria-expanded", "true");
+
+  // Language change keeps what was opened.
+  await page.locator("#lang-zh").click();
+  await expect(content.locator(".cd-count")).toHaveText("3 筆");
+  await expect(rows.nth(0)).toHaveAttribute("aria-expanded", "true");
+  await expect(content.getByRole("button", { name: "收合內容" })).toBeVisible();
+  await expect(content.getByRole("button", { name: "顯示較少" })).toBeVisible();
+});
+
+// With one finding there is nothing to scan first, so it is shown open; with
+// two or more, all stay collapsed (the reader picks one).
+test("a component's only finding is open when its details load; several findings stay collapsed", async ({ page, service }) => {
+  await page.goto(service.url);
+  await createProject(page, "Single finding");
+  await uploadTree(page, "R1");
+  const finding = (id, summary) => ({ id, cvss_score: "7.2", epss: "0.2", summary });
+  const components = {
+    alpha: { name: "alpha", version: "1.0.0", licences: "", vuln_number: 1, vulns: [finding("CVE-2021-1", "Only one")] },
+    beta: { name: "beta", version: "2.0.0", licences: "", vuln_number: 2, vulns: [finding("CVE-2021-2", "First"), finding("CVE-2021-3", "Second")] },
+  };
+  await page.route("**/topology/component?*", route => {
+    const name = new URL(route.request().url()).searchParams.get("component");
+    return route.fulfill({ contentType: "application/json", body: JSON.stringify({ data: components[name] }) });
+  });
+  await page.route("**/topology/component/vuln-dep?*", route => route.fulfill({ contentType: "application/json", body: JSON.stringify({ data: [] }) }));
+
+  // The drawer of a version tab.
+  await page.getByRole("tab", { name: "R1", exact: true }).click();
+  const topology = page.locator("#active-topology");
+  await topology.getByRole("button", { name: "alpha", exact: true }).click();
+  const drawer = page.locator("#component-drawer-content");
+  const only = drawer.locator("[data-vuln-id]");
+  await expect(only).toHaveCount(1);
+  await expect(only).toHaveAttribute("aria-expanded", "true");
+  await expect(drawer.getByText("Only one", { exact: true })).toBeVisible();
+
+  // Closed by the reader, it stays closed across a language change …
+  await only.click();
+  await expect(only).toHaveAttribute("aria-expanded", "false");
+  await expect(drawer.getByText("Only one", { exact: true })).toBeHidden();
+  await page.locator("#lang-zh").click();
+  await expect(drawer.locator("[data-vuln-id]")).toHaveAttribute("aria-expanded", "false");
+  await page.locator("#lang-en").click();
+
+  // … two findings: both collapsed.
+  await topology.getByRole("button", { name: "beta", exact: true }).click();
+  await expect(drawer.locator("[data-vuln-id]")).toHaveCount(2);
+  await expect(drawer.locator("[data-vuln-id][aria-expanded='true']")).toHaveCount(0);
+  await expect(drawer.getByText("First", { exact: true })).toBeHidden();
+
+  // … and loading the single finding again shows it open again.
+  await topology.getByRole("button", { name: "alpha", exact: true }).click();
+  await expect(drawer.locator("[data-vuln-id]")).toHaveCount(1);
+  await expect(drawer.locator("[data-vuln-id]")).toHaveAttribute("aria-expanded", "true");
+
+  // The centred dialog (opened from a search result) follows the same rule.
+  await page.locator("#search-input").fill("alpha");
+  await page.locator("#search-results").getByRole("button", { name: /alpha.*R1/ }).first().click();
+  const dialog = page.locator("#component-modal-content");
+  await expect(dialog.locator("[data-vuln-id]")).toHaveCount(1);
+  await expect(dialog.locator("[data-vuln-id]")).toHaveAttribute("aria-expanded", "true");
+  await expect(dialog.getByText("Only one", { exact: true })).toBeVisible();
+});
+
+test("details opened from the import preview hide the preview and return to it with the name kept", async ({ page, service }) => {
+  await page.goto(service.url);
+  await createProject(page, "Preview details");
+  await openPreview(page, sbom("preview-lib", "1.0.0"));
+  await page.locator("#sbom-version-input").fill("Typed name");
+  const previewDialog = page.locator("#sbom-modal");
+  const component = page.locator("#sbom-preview-summary").getByRole("button", { name: "preview-lib" });
+  await component.click();
+  const details = page.getByRole("dialog", { name: "Component details for preview-lib" });
+  await expect(details).toBeVisible();
+  await expect(previewDialog).toBeHidden();
+  await details.getByRole("button", { name: "Back to preview results" }).click();
+  await expect(details).toBeHidden();
+  await expect(previewDialog).toBeVisible();
+  await expect(page.locator("#sbom-version-input")).toHaveValue("Typed name");
+  await expect(component).toBeFocused();
+  // The close button returns the same way.
+  await component.click();
+  await expect(previewDialog).toBeHidden();
+  await details.getByRole("button", { name: "Close" }).click();
+  await expect(previewDialog).toBeVisible();
+  await expect(component).toBeFocused();
+});
+
+test("compares versions in one table with filter pills, per-side values and its states", async ({ page, service }) => {
+  await page.goto(service.url);
+  await createProject(page, "Compare table");
+  await upload(page, sbom("table-fixture", "1.0.0"), "Before");
+  const panel = page.locator("#panel-diff");
+  const status = page.locator("#diff-status");
+
+  // One version: compare and swap are off, the card says why.
+  await page.locator("#main-tab-diff").click();
+  await expect(page.locator("#diff-result")).toHaveText("At least two versions are needed to compare.");
+  await expect(status).toHaveText("At least two versions are needed to compare.");
+  await expect(page.locator("#diff-compare-btn")).toBeDisabled();
+  await expect(page.locator("#diff-swap-btn")).toBeDisabled();
+  await expect(page.locator("#diff-select-a")).toHaveValue("Before");
+  await expect(page.locator("#diff-select-b")).toHaveValue("Before");
+  await page.locator("#main-tab-analysis").click();
+  await upload(page, sbom("table-fixture", "2.0.0"), "After");
+
+  // A failed version list offers 重試 in this view.
+  let failures = 1;
+  await page.route("**/projects/*/versions", route => failures-- > 0 ? route.fulfill({ status: 503 }) : route.continue());
+  await page.locator("#main-tab-diff").click();
+  const retry = panel.getByRole("button", { name: "Retry" });
+  await expect(status).toHaveText("Could not load versions. Reopen Compare Versions and try again.");
+  await retry.click();
+  await expect(page.locator("#diff-select-a")).toBeFocused();
+  await expect(page.locator("#diff-compare-btn")).toBeEnabled();
+  await expect(retry).toHaveCount(0);
+  // B (after) starts on the newest version, A (before) on the one before it.
+  await expect(page.locator("#diff-select-a")).toHaveValue("Before");
+  await expect(page.locator("#diff-select-b")).toHaveValue("After");
+
+  // Same version on both sides: swap is off, compare explains.
+  await page.locator("#diff-select-a").selectOption("After");
+  await page.locator("#diff-select-b").selectOption("After");
+  await expect(page.locator("#diff-swap-btn")).toBeDisabled();
+  await page.locator("#diff-select-a").selectOption("Before");
+  await expect(page.locator("#diff-swap-btn")).toBeEnabled();
+
+  // A crafted result, sent in a scrambled order.
+  const requests = [];
+  await page.route("**/projects/*/diff?*", route => {
+    requests.push(route.request().url());
+    return route.fulfill({ json: { data: { by_level: {
+      1: { added: [{ name: "minimist", version_b: "1.2.5", vulns_b: 1, max_cvss_b: "9.8", max_epss_b: "0.944", max_lev_b: "0.88", has_vuln: true }],
+           removed: [{ name: "moment", version_a: "2.29.1", vulns_a: 2, max_cvss_a: "5.3", max_epss_a: "0.015", max_lev_a: "0.032", has_vuln: true }],
+           changed: [], total_vulns_a: 4, total_vulns_b: 2 },
+      0: { added: [{ name: "lodash", version_b: "4.17.20", vulns_b: 4, max_cvss_b: "9.1", has_vuln: true }],
+           removed: [],
+           changed: [{ name: "axios", version_a: "1.5.1", version_b: "1.6.0", vulns_a: 4, vulns_b: 0, max_cvss_a: "7.5", max_epss_a: "0.084", max_lev_a: "0.12", has_vuln: true, has_vuln_dep: true }],
+           total_vulns_a: 4, total_vulns_b: 5 },
+    } } } });
+  });
+  await page.locator("#diff-compare-btn").click();
+  await expect(status).toHaveText("Showing 2 additions, 1 removals, 1 changes");
+  const region = page.getByRole("region", { name: "Version comparison: Before → After" });
+  await expect(region).toHaveAttribute("tabindex", "0");
+  const table = region.getByRole("table");
+  await expect(table.getByRole("columnheader")).toHaveText(["Change", "Component", "Version", "Vulnerabilities", "Max CVSS", "Max EPSS", "Max LEV"]);
+  const rows = table.locator("tbody tr");
+  await expect(rows).toHaveText([
+    /Level 0\s*Vulnerabilities: 4 → 5/,
+    /Changed\s*axios\s*Vulnerable dependency\s*1\.5\.1→1\.6\.0\s*4 → 0\s*7\.5 → —\s*8\.40% → —\s*12\.00% → —/,
+    /Added\s*lodash\s*Known vulnerability\s*4\.17\.20\s*4\s*9\.1\s*Critical\s*Incomplete\s*Incomplete/,
+    /Level 1\s*Vulnerabilities: 4 → 2/,
+    /Removed\s*moment\s*Known vulnerability\s*2\.29\.1\s*2\s*5\.3\s*1\.50%\s*3\.20%/,
+    /Added\s*minimist\s*Known vulnerability\s*1\.2\.5\s*1\s*9\.8\s*Critical\s*94\.40%\s*88\.00%/,
+  ]);
+  await expect(page.locator("#breadcrumb")).toContainText("Before → After");
+
+  // Pills: one Tab stop, arrows move, the table follows without a request.
+  const all = page.getByRole("radio", { name: "All (4)" });
+  await expect(all).toBeChecked();
+  await all.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("radio", { name: "Added (2)" })).toBeChecked();
+  await expect(rows).toHaveText([/Level 0/, /lodash/, /Level 1/, /minimist/]);
+  await page.keyboard.press("ArrowRight");
+  await expect(rows).toHaveText([/Level 1/, /moment/]);
+  await page.keyboard.press("ArrowRight");
+  await expect(rows).toHaveText([/Level 0/, /axios/]);
+  expect(requests).toHaveLength(1);
+
+  // Translation keeps the filter; the details open from a version link.
+  await page.locator("#lang-zh").click();
+  await expect(page.getByRole("radio", { name: "變更 (1 項)" })).toBeChecked();
+  const regionZh = page.getByRole("region", { name: "版本比對：Before → After" });
+  await expect(regionZh.locator("tbody tr")).toHaveText([/層級 0\s*漏洞：4 → 5/, /變更\s*axios/]);
+  const link = regionZh.getByRole("button", { name: /^1\.6\.0 — SBOM After 的元件 axios$/ });
+  await link.focus();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog", { name: /元件詳細資訊/ });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(link).toBeFocused();
+
+  // A new comparison resets the filter; a failed one shows a fixed sentence.
+  await page.unroute("**/projects/*/diff?*");
+  await page.route("**/projects/*/diff?*", route => route.fulfill({ status: 500, json: { error: "internal detail" } }));
+  await page.locator("#diff-compare-btn").click();
+  const alert = panel.getByRole("alert");
+  await expect(alert).toHaveText("無法比對這兩個版本，請再試一次。");
+  await expect(page.locator("#diff-table")).toBeHidden();
+  await page.unroute("**/projects/*/diff?*");
+  await page.locator("#diff-compare-btn").click();
+  await expect(status).not.toHaveText("載入中...");
+  await expect(page.getByRole("radio", { name: /^全部/ })).toBeChecked();
+});
+
+test("search panel groups results by category in a fixed order, with its states, keyboard and details", async ({ page, service }) => {
+  await page.goto(service.url);
+  await createProject(page, "Search panel");
+  await upload(page, sbom("alpha-lib", "1.0.0"), "R1");
+
+  // The service sends hits in no fixed order; identifiers are not always CVEs.
+  const hit = (extra) => ({ level: 1, has_vuln: false, has_vuln_dep: false, vuln_count: 0, ...extra });
+  const results = [
+    hit({ sbom: "R1", component: "alpha-lib", version: "1.0.0", match_type: "component" }),
+    hit({ sbom: "R1", component: "alpha-lib", version: "1.0.0", match_type: "vuln", vuln_id: "GHSA-aaaa-bbbb-cccc", cvss_score: "5.0", vuln_summary: "Middle", has_vuln: true, vuln_count: 1 }),
+    hit({ sbom: "R2", component: "beta", version: "2.0.0", match_type: "vuln", vuln_id: "MAL-2024-1", vuln_summary: "Malicious package", has_vuln: true, vuln_count: 1, level: 0 }),
+    hit({ sbom: "R1", component: "gamma", version: "3.0.0", match_type: "vuln", vuln_id: "CVE-2024-0001", cvss_score: "9.8", has_vuln: true, vuln_count: 1 }),
+    hit({ sbom: "R2", component: "alpha-lib-extra", version: "4.0.0", match_type: "component", vuln_count: 3, has_vuln_dep: true }),
+  ];
+  let reply = route => route.fulfill({ json: { data: { query: "alpha", results, total: results.length } } });
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  let first = true;
+  await page.route("**/projects/*/search?*", async route => {
+    if (first) {
+      first = false;
+      await held;
+    }
+    await reply(route);
+  });
+
+  const input = page.locator("#search-input");
+  const status = page.locator("#search-status");
+  const popover = page.locator("#search-popover");
+  await input.fill("alpha");
+  await expect(status).toHaveText("Searching…");
+  await expect(popover).toBeVisible();
+  release();
+  await expect(status).toHaveText("Search results: 5");
+  const rows = page.locator("#search-results .search-row");
+  await expect(rows).toHaveText([
+    /^\s*\[Vulnerability\]\s*gamma 3\.0\.0\s*Level 1\s*Version: R1\s*Known vulnerability\s*CVE-2024-0001 · CVSS 9\.8\s*$/,
+    /^\s*\[Vulnerability\]\s*alpha-lib 1\.0\.0\s*Level 1\s*Version: R1\s*Known vulnerability\s*GHSA-aaaa-bbbb-cccc · CVSS 5\.0 · Middle\s*$/,
+    /^\s*\[Vulnerability\]\s*beta 2\.0\.0\s*Root Level\s*Version: R2\s*Known vulnerability\s*MAL-2024-1 · Malicious package\s*$/,
+    /^\s*\[Component\]\s*alpha-lib-extra 4\.0\.0\s*Level 1\s*Version: R2\s*Vulnerable dependency\s*3 vulnerabilities\s*$/,
+    /^\s*\[Component\]\s*alpha-lib 1\.0\.0\s*Level 1\s*Version: R1\s*0 vulnerabilities\s*$/,
+  ]);
+  await expect(page.locator("#search-results .search-type")).not.toContainText(["CVE"]);
+
+  // Pills filter the loaded result in the browser; the count line keeps the total.
+  const components = page.getByRole("radio", { name: "Components (2)" });
+  await expect(page.getByRole("radio", { name: "All (5)" })).toBeChecked();
+  await expect(page.getByRole("radio", { name: "Vulnerabilities (3)" })).not.toBeChecked();
+  // The radios are drawn by their labels; a pointer chooses through the label.
+  await components.locator("..").click();
+  await expect(components).toBeChecked();
+  await expect(rows).toHaveText([/alpha-lib-extra/, /alpha-lib 1\.0\.0/]);
+  await expect(status).toHaveText("Search results: 5");
+  // Arrow keys move between the pills; focus stays on the pill.
+  await components.focus();
+  await page.keyboard.press("ArrowRight");
+  const vulnerabilities = page.getByRole("radio", { name: "Vulnerabilities (3)" });
+  await expect(vulnerabilities).toBeChecked();
+  await expect(vulnerabilities).toBeFocused();
+  await expect(rows).toHaveCount(3);
+  await page.getByRole("radio", { name: "All (5)" }).locator("..").click();
+  await expect(rows).toHaveCount(5);
+
+  // From the field into the rows and back.
+  await input.focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(rows.nth(0)).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(rows.nth(1)).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(rows.nth(4)).toBeFocused();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("ArrowUp");
+  await expect(input).toBeFocused();
+
+  // Leaving the search area with the keyboard collapses the panel and keeps the query.
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("End");
+  await page.keyboard.press("Tab");
+  await expect(popover).toBeHidden();
+  await expect(input).toHaveValue("alpha");
+  await input.focus();
+  await expect(popover).toBeVisible();
+  await page.keyboard.press("Shift+Tab");
+  await expect(popover).toBeHidden();
+  await input.focus();
+  await expect(popover).toBeVisible();
+
+  // Details from a row: the panel steps aside and comes back with focus on that row.
+  const row = rows.filter({ hasText: /\[Component\]\s*alpha-lib 1\.0\.0/ });
+  await row.focus();
+  await page.keyboard.press("Enter");
+  const details = page.getByRole("dialog", { name: /Component details.*alpha-lib/ });
+  await expect(details).toBeVisible();
+  await expect(popover).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(details).toBeHidden();
+  await expect(popover).toBeVisible();
+  await expect(row).toBeFocused();
+
+  // Esc in a row clears the query and the results; focus stays in the field.
+  await page.keyboard.press("Escape");
+  await expect(input).toHaveValue("");
+  await expect(input).toBeFocused();
+  await expect(popover).toBeHidden();
+  await expect(status).toBeEmpty();
+
+  // Failure with 「重試」, then no result.
+  reply = route => route.fulfill({ status: 500 });
+  await input.fill("alpha");
+  await expect(status).toHaveText("Could not complete the search. Please try again.");
+  const retry = page.getByRole("button", { name: "Retry" });
+  await expect(retry).toBeVisible();
+  // The language buttons are outside the search area: pressing them collapses the panel.
+  await page.locator("#lang-zh").click();
+  await expect(status).toHaveText("無法完成搜尋，請再試一次。");
+  await input.focus();
+  await expect(page.getByRole("button", { name: "重試" })).toBeVisible();
+  await page.locator("#lang-en").click();
+  await input.focus();
+  reply = route => route.fulfill({ json: { data: { query: "alpha", results, total: results.length } } });
+  await retry.click();
+  await expect(status).toHaveText("Search results: 5");
+  await expect(input).toBeFocused();
+  await expect(retry).toBeHidden();
+  reply = route => route.fulfill({ json: { data: { query: "zzz", results: [], total: 0 } } });
+  await input.fill("zzz");
+  await expect(status).toHaveText("No results found.");
+  await expect(rows).toHaveCount(0);
+  await expect(page.locator("#search-filter")).toBeEmpty();
+});
+
+test("import dialog shows the supported formats, the full file name, six severity counts and designed errors", async ({ page, service }) => {
+  await page.goto(service.url);
+  await createProject(page, "Import dialog");
+  await showHistory(page);
+  const trigger = page.locator("#select-sbom-btn");
+  const dialog = page.locator("#sbom-modal");
+  const pick = page.locator("#sbom-pick-file-btn");
+  const step1Error = page.locator("#sbom-modal-step1-error");
+
+  // Step 1: formats under the file row; the header close button returns focus.
+  await trigger.click();
+  await expect(dialog.getByText("Supports CycloneDX and SPDX JSON.")).toBeVisible();
+  await expect(pick).toHaveAccessibleDescription("Supports CycloneDX and SPDX JSON.");
+  await page.locator("#sbom-modal-step1").getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(trigger).toBeFocused();
+
+  // Preview errors are told apart by status only; the service's English is not shown.
+  const file = { ...sbom("fixture-remediation", "1.0.0"), name: "fixture-remediation.cdx.json" };
+  const cases = [
+    [400, "Could not read this file. Choose a CycloneDX or SPDX JSON SBOM."],
+    [413, "The file is larger than the upload limit. Choose a smaller file."],
+    [502, "Could not complete the vulnerability scan: the file may have no components that can be looked up, or the scanning service is unavailable."],
+    [500, "Could not preview the SBOM. Please try again."],
+  ];
+  await trigger.click();
+  await page.locator("#sbom-file-input").setInputFiles(file);
+  for (const [status, text] of cases) {
+    await page.route("**/sboms/preview", route => route.fulfill({ status, json: { error: "XML-formatted SBOM is currently not supported" } }), { times: 1 });
+    await page.locator("#sbom-modal-preview-btn").click();
+    await expect(step1Error).toHaveText(text);
+  }
+
+  // While a preview runs, another file cannot be chosen.
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  await page.route("**/sboms/preview", async route => {
+    await held;
+    await route.continue();
+  }, { times: 1 });
+  await page.locator("#sbom-modal-preview-btn").click();
+  await expect(pick).toBeDisabled();
+  await expect(page.locator("#sbom-modal-preview-btn")).toHaveText("Preparing preview…");
+  release();
+
+  // Step 2: the whole file name and the six levels (counted from the listed findings).
+  await expect(page.locator("#sbom-preview-title")).toHaveText("Preview results — fixture-remediation.cdx.json");
+  const summary = page.locator("#sbom-preview-summary .sbom-summary");
+  await expect(summary).toContainText("Components: 1");
+  await expect(summary).toContainText("Vulnerabilities: 3");
+  await expect(page.getByRole("list", { name: "Findings by severity" }).getByRole("listitem"))
+    .toHaveText([/Critical\s+1/, /High\s+0/, /Medium\s+0/, /Low\s+1/, /None\s+0/, /Unknown\s+1/]);
+
+  // A blank name: the error under the field replaces the hint.
+  const versionInput = page.locator("#sbom-version-input");
+  const step2Error = page.locator("#sbom-modal-step2-error");
+  const commit = page.locator("#sbom-modal-commit-btn");
+  await commit.click();
+  await expect(step2Error).toHaveText("Enter a version name.");
+  await expect(versionInput).toHaveAttribute("aria-invalid", "true");
+  await expect(page.locator("#sbom-version-hint")).toBeHidden();
+
+  // 409 keeps the service's sentence (duplicate file and duplicate name differ only in text).
+  await versionInput.fill("Taken");
+  await page.route("**/projects/*/sboms", route => route.fulfill({ status: 409, json: { error: "版本「Taken」已存在" } }), { times: 1 });
+  await commit.click();
+  await expect(step2Error).toHaveText("版本「Taken」已存在");
+  await expect(versionInput).toHaveAttribute("aria-invalid", "false");
+  await expect(commit).toBeEnabled();
+
+  // While saving, 「返回」 is disabled; a rejected preview token asks for a new preview.
+  let releaseSave;
+  const saving = new Promise(resolve => { releaseSave = resolve; });
+  await page.route("**/projects/*/sboms", async route => {
+    await saving;
+    await route.fulfill({ status: 400, json: { error: "invalid preview token; preview the SBOM again" } });
+  }, { times: 1 });
+  await commit.click();
+  await expect(page.locator("#sbom-modal-back-btn")).toBeDisabled();
+  await expect(commit).toHaveText("Saving…");
+  releaseSave();
+  await expect(step2Error).toHaveText("The preview has expired. Preview the file again.");
+  await expect(commit).toBeDisabled();
+  await expect(page.locator("#sbom-modal-back-btn")).toBeEnabled();
+
+  // Back to step 1 and a fresh preview, saved for real.
+  await page.locator("#sbom-modal-back-btn").click();
+  await page.locator("#sbom-modal-preview-btn").click();
+  await expect(versionInput).toBeFocused();
+  await savePreview(page, "First");
+  await expect(dialog).toBeHidden();
+
+  // The same content again: a warning under the hint, saving disabled.
+  await openPreview(page, file);
+  await expect(page.locator("#sbom-duplicate-warning")).toHaveText("This file already exists in version First. Go back and choose another file.");
+  await expect(page.locator("#sbom-version-hint")).toHaveText("Enter a version name, for example v1.0.0.");
+  await expect(commit).toBeDisabled();
+  await expect(versionInput).toHaveAccessibleDescription(/already exists in version First/);
 });
