@@ -221,6 +221,8 @@ import { VersionHistory } from "../version-history/version-history.js";
 
           this.close();
           Sbom.addTab(version);
+          // The new version's tab is selected; the hidden 「新增版本」 cannot keep focus.
+          Sbom.focusActiveTab();
           VersionHistory.load();
         } catch (e) {
           if (!isCurrent()) return;

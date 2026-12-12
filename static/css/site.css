@@ -199,8 +199,7 @@ html:lang(en) body {
 }
 
 .control-primary,
-.control-secondary,
-.control-danger {
+.control-secondary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -217,7 +216,7 @@ html:lang(en) body {
   transition: background-color 150ms, border-color 150ms, color 150ms;
 }
 
-:is(.control-primary, .control-secondary, .control-danger):is(.hidden, [hidden]) {
+:is(.control-primary, .control-secondary):is(.hidden, [hidden]) {
   display: none;
 }
 
@@ -246,12 +245,6 @@ html:lang(en) body {
   color: var(--color-text-main);
 }
 
-.control-danger {
-  border-color: var(--color-status-error);
-  background-color: var(--color-surface);
-  color: var(--color-status-error);
-}
-
 .control-primary:hover:enabled {
   border-color: var(--color-brand-primary-hover);
   background-color: var(--color-brand-primary-hover);
@@ -261,13 +254,8 @@ html:lang(en) body {
   background-color: var(--color-surface-muted);
 }
 
-.control-danger:hover:enabled {
-  background-color: var(--color-status-error-bg);
-}
-
 .control-primary:disabled,
-.control-secondary:disabled,
-.control-danger:disabled {
+.control-secondary:disabled {
   border-color: var(--color-border-subtle);
   background-color: var(--color-surface-muted);
   color: var(--color-text-muted);

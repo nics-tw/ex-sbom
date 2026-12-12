@@ -150,8 +150,9 @@ async function measureBrowser() {
       await useLocalAssets(context);
       const page = await context.newPage();
       await page.goto(baseURL);
-      const selected = page.locator("#project-select");
-      await selected.selectOption({ label: projectName });
+      // The project switcher is a menu in the sidebar.
+      await page.locator("#project-menu-btn").click();
+      await page.locator(`#project-menu [data-project-id="${projectID}"]`).click();
       await page.waitForFunction(version =>
         Array.from(document.querySelectorAll(".version-load-btn")).some(button => button.dataset.version === version),
         firstVersion);

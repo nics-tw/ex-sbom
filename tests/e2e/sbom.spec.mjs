@@ -64,20 +64,39 @@ function sbom(component, version, purl = `pkg:npm/${component}@${version}`) {
   };
 }
 
+// Chooses an action of the project menu by its visible text.
+async function projectMenuAction(page, name) {
+  await page.locator("#project-menu-btn").click();
+  await page.locator("#project-menu").getByRole("menuitem", { name, exact: true }).click();
+}
+
+// The loaded project, as the breadcrumb shows it once the project has loaded.
+function loadedProject(page) {
+  return page.locator("#breadcrumb .breadcrumb-project");
+}
+
 async function createProject(page, name) {
-  await page.locator("#project-input").fill(name);
-  await page.locator("#project-switch-btn").click();
-  await expect(page.locator("#project-current")).toHaveText(`(${name})`);
-  return page.locator("#project-select").inputValue();
+  await projectMenuAction(page, /^(New project|新增專案)$/);
+  await page.locator("#project-name-input").fill(name);
+  const created = page.waitForResponse(response => new URL(response.url()).pathname === "/projects" &&
+    response.request().method() === "POST");
+  await page.locator("#project-name-submit").click();
+  const id = (await (await created).json()).data.project_id;
+  await expect(page.locator("#project-name-dialog")).toBeHidden();
+  await expect(loadedProject(page)).toHaveText(name);
+  return String(id);
 }
 
 async function selectProject(page, id, name) {
-  const select = page.locator("#project-select");
-  await select.selectOption(id);
-  await expect(page.locator("#project-current")).toHaveText(`(${name})`);
+  await page.locator("#project-menu-btn").click();
+  await page.locator(`#project-menu [data-project-id="${id}"]`).click();
+  await expect(page.locator("#project-menu-btn-text")).toHaveText(name);
+  await expect(loadedProject(page)).toHaveText(name);
 }
 
 async function openPreview(page, file) {
+  // 「新增版本」 sits in the version history card.
+  await showHistory(page);
   await page.locator("#select-sbom-btn").click();
   await page.locator("#sbom-file-input").setInputFiles(file);
   await page.locator("#sbom-modal-preview-btn").click();
@@ -89,7 +108,23 @@ async function savePreview(page, version) {
   await page.locator("#sbom-version-input").fill(version);
   await page.locator("#sbom-modal-commit-btn").click();
   await expect(page.locator("#sbom-modal")).toBeHidden();
-  await expect(versionRow(page, version)).toBeVisible();
+  // The saved version opens in its own tab; the version history behind its tab
+  // reloads with the new row.
+  const tab = page.getByRole("tab", { name: version, exact: true });
+  await expect(tab).toHaveAttribute("aria-selected", "true");
+  await expect(tab).toBeFocused();
+  await expect(page.locator("#version-history-list .history-version").filter({ hasText: exactText(version) })).toHaveCount(1);
+}
+
+// Selects the fixed version history tab of the analysis view.
+async function showHistory(page) {
+  await page.locator("#history-tab").click();
+  await expect(page.locator("#history-tab")).toHaveAttribute("aria-selected", "true");
+}
+
+function exactText(text) {
+  const escaped = text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp("^" + escaped + "$");
 }
 
 async function upload(page, file, version) {
@@ -101,6 +136,12 @@ function versionRow(page, version) {
   return page.locator("#version-history-list tr").filter({
     has: page.getByRole("cell", { name: version, exact: true }),
   });
+}
+
+// Chooses an action of a version row's 「⋯」 menu by its visible text.
+async function rowMenuAction(page, version, name) {
+  await versionRow(page, version).locator(".version-menu-btn").click();
+  await page.getByRole("menu").getByRole("menuitem", { name, exact: true }).click();
 }
 
 test("upload dialog keeps keyboard focus and returns it when dismissed", async ({ page, service, browserName }) => {
@@ -178,7 +219,7 @@ test("@smoke creates a project, uploads and previews an SBOM, saves it and downl
   const openVersion = versionRow(page, "First release").locator(".version-load-btn");
   await openVersion.focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("button", { name: "First release", exact: true })).toBeFocused();
+  await expect(page.getByRole("tab", { name: "First release", exact: true })).toBeFocused();
   const reportButton = page.getByRole("button", { name: "Download PDF Report" });
   const reportStatus = page.locator("#tab-content").getByRole("status");
   await page.route("**/report?*", route => route.fulfill({ status: 500 }), { times: 1 });
@@ -204,6 +245,7 @@ test("@smoke creates a project, uploads and previews an SBOM, saves it and downl
   await expect(page.locator("#search-status")).toContainText("搜尋結果");
   await expect(reportStatus).toContainText("請在瀏覽器的下載清單查找");
   await expect(reportStatus).toContainText(download.suggestedFilename());
+  await showHistory(page);
   await expect(versionRow(page, "First release").locator(".version-load-btn")).toHaveAccessibleName(/開啟/);
   await page.locator("#search-clear-btn").focus();
   await page.keyboard.press("Space");
@@ -301,8 +343,10 @@ test("searches, compares, renames and deletes versions across windows and a serv
   await expect(second.getByRole("dialog", { name: /Component details.*fixture-library/i })).toBeVisible();
   await second.keyboard.press("Escape");
   await expect(topologyComponent).toBeFocused();
-  second.once("dialog", dialog => dialog.accept("Renamed"));
-  await versionRow(second, "After").locator(".version-rename-btn").click();
+  await showHistory(second);
+  await rowMenuAction(second, "After", "Rename");
+  await second.locator("#version-rename-input").fill("Renamed");
+  await second.locator("#version-rename-submit").click();
   await expect(versionRow(second, "Renamed")).toBeVisible();
   await second.close();
   await page.reload();
@@ -314,27 +358,32 @@ test("searches, compares, renames and deletes versions across windows and a serv
   await page.goto(service.url);
   await selectProject(page, project, "Two releases");
   await expect(versionRow(page, "Renamed")).toBeVisible();
-  page.once("dialog", dialog => dialog.dismiss());
-  await versionRow(page, "Renamed").locator(".version-delete-btn").click();
+  await rowMenuAction(page, "Renamed", "Delete");
+  await page.locator("#version-delete-cancel").click();
+  await expect(page.locator("#version-delete-dialog")).toBeHidden();
   await expect(versionRow(page, "Renamed")).toBeVisible();
-  page.once("dialog", dialog => dialog.accept());
-  await versionRow(page, "Renamed").locator(".version-delete-btn").click();
+  await rowMenuAction(page, "Renamed", "Delete");
+  await page.locator("#version-delete-submit").click();
   await expect(versionRow(page, "Renamed")).toHaveCount(0);
   await page.reload();
   await selectProject(page, project, "Two releases");
   await expect(versionRow(page, "Before")).toBeVisible();
   await expect(versionRow(page, "Renamed")).toHaveCount(0);
-  page.once("dialog", dialog => dialog.accept("Renamed project"));
-  await page.locator("#project-rename-btn").click();
-  await expect(page.locator("#project-current")).toHaveText("(Renamed project)");
-  page.once("dialog", dialog => dialog.dismiss());
-  await page.locator("#project-delete-btn").click();
-  await expect(page.locator("#project-current")).toHaveText("(Renamed project)");
+  await projectMenuAction(page, "Rename project");
+  await page.locator("#project-name-input").fill("Renamed project");
+  await page.locator("#project-name-submit").click();
+  await expect(loadedProject(page)).toHaveText("Renamed project");
+  await projectMenuAction(page, "Delete project");
+  await page.locator("#project-delete-cancel").click();
+  await expect(page.locator("#project-delete-dialog")).toBeHidden();
+  await expect(loadedProject(page)).toHaveText("Renamed project");
   await expect(versionRow(page, "Before")).toBeVisible();
-  page.once("dialog", dialog => dialog.accept());
-  await page.locator("#project-delete-btn").click();
-  await expect(page.locator("#project-select option").filter({ hasText: "Renamed project" })).toHaveCount(0);
-  await expect(page.locator("#project-current")).toHaveText("(default)");
+  await projectMenuAction(page, "Delete project");
+  await page.locator("#project-delete-submit").click();
+  await expect(loadedProject(page)).toHaveText("default");
+  await page.locator("#project-menu-btn").click();
+  await expect(page.locator("#project-menu").getByRole("menuitemradio", { name: "Renamed project" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await page.close();
 });
 
@@ -343,6 +392,7 @@ test("translates a search error and keeps topology controls when changing langua
   const componentName = "language-fixture";
   await createProject(page, "Language fixtures");
   await upload(page, sbom(componentName, "1.0.0"), "First release");
+  await showHistory(page);
   await versionRow(page, "First release").locator(".version-load-btn").click();
   const level = page.locator("#active-topology button[aria-controls^='topology-level-']").first();
   await expect(level).toBeVisible();
@@ -381,16 +431,19 @@ test("cancels the previous project request and keeps the latest project selected
     await route.fulfill({ response: original });
   }, { times: 1 });
   try {
-    await page.locator("#project-select").selectOption(first);
+    await page.locator("#project-menu-btn").click();
+    await page.locator(`#project-menu [data-project-id="${first}"]`).click();
     await held;
     const cancelled = page.waitForEvent("requestfailed", {
       predicate: request => request.url().endsWith(`/projects/${first}`),
     });
-    await page.locator("#project-select").selectOption(second);
+    await page.locator("#project-menu-btn").click();
+    await page.locator(`#project-menu [data-project-id="${second}"]`).click();
     expect((await cancelled).failure()?.errorText).toMatch(/aborted|cancelled/i);
     releaseFirst();
     await expect(versionRow(page, "Second version")).toBeVisible();
-    await expect(page.locator("#project-select")).toHaveValue(second);
+    await expect(page.locator("#project-menu-btn-text")).toHaveText("Second project");
+    await expect(loadedProject(page)).toHaveText("Second project");
     await expect(versionRow(page, "Second version")).toBeVisible();
     await expect(versionRow(page, "First version")).toHaveCount(0);
   } finally {
@@ -445,6 +498,7 @@ test("shows upload errors and rejects missing resources and oversized uploads wi
   const project = await createProject(page, "Negative cases");
   await upload(page, sbom("fixture-library", "1.0.0"), "Preserved");
 
+  await showHistory(page);
   await page.locator("#select-sbom-btn").click();
   await page.locator("#sbom-file-input").setInputFiles({
     name: "broken.json", mimeType: "application/json", buffer: Buffer.from("{"),
@@ -545,8 +599,7 @@ test("provides bilingual landmarks, field names, and keyboard skip links", async
   const skipLink = page.getByRole("link", { name: "Skip to main content" });
 
   await expect(page.getByRole("navigation", { name: "Site navigation" })).toBeVisible();
-  await expect(page.getByRole("combobox", { name: "Project", exact: true })).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "New project name" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Project: default", exact: true })).toHaveAttribute("aria-haspopup", "menu");
   await expect(page.getByRole("searchbox", { name: "Search components or CVEs" })).toBeVisible();
 
   await page.keyboard.press(browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab");
@@ -556,6 +609,12 @@ test("provides bilingual landmarks, field names, and keyboard skip links", async
 
   await page.getByRole("button", { name: "正體中文" }).click();
   await expect(page.getByRole("searchbox", { name: "搜尋元件或 CVE" })).toBeVisible();
+  const switcher = page.getByRole("button", { name: "專案：default", exact: true });
+  await expect(switcher).toBeVisible();
+  await projectMenuAction(page, "新增專案");
+  await expect(page.getByRole("dialog", { name: "新增專案" }).getByRole("textbox", { name: "專案名稱", exact: true })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(switcher).toBeFocused();
   await page.getByRole("link", { name: "操作教學" }).click();
   await expect(page).toHaveTitle("ex-sbom · 操作教學");
   await expect(main.getByRole("heading", { level: 1, name: "ex-sbom 操作教學" })).toBeVisible();
@@ -572,14 +631,18 @@ test("keeps selected version visible and Chinese open label in its accessible na
   await createProject(page, "Selected versions");
   await upload(page, sbom("selection-fixture", "1.0.0"), "Before");
   await upload(page, sbom("selection-fixture", "2.0.0"), "After");
+  await showHistory(page);
   await versionRow(page, "Before").locator(".version-load-btn").click();
+  await showHistory(page);
   await versionRow(page, "After").locator(".version-load-btn").click();
-  const before = page.getByRole("button", { name: "Before", exact: true });
-  const after = page.getByRole("button", { name: "After", exact: true });
-  await expect(after).toHaveAttribute("aria-pressed", "true");
-  await expect(after).toHaveCSS("font-weight", "600");
+  const before = page.getByRole("tab", { name: "Before", exact: true });
+  const after = page.getByRole("tab", { name: "After", exact: true });
+  await expect(after).toHaveAttribute("aria-selected", "true");
+  await expect(before).toHaveAttribute("aria-selected", "false");
+  await expect(after).toHaveCSS("font-weight", "700");
   await expect(before).toHaveCSS("font-weight", "500");
   await page.locator("#lang-zh").click();
+  await showHistory(page);
   const open = versionRow(page, "Before").locator(".version-load-btn");
   await expect(open).toHaveText("開啟分析");
   await expect(open).toHaveAccessibleName(/^開啟分析.*Before/);
@@ -662,6 +725,7 @@ test("downloads verified remediation findings after storing and reopening an SBO
   expect(latest.remediation_by_component["fixture-remediation"]).toMatchObject({
     installed_version: "1.3.0", upgrade: "1.3.1", covered: 1, total: 1, residual_kev: [],
   });
+  await showHistory(page);
   await versionRow(page, "Repair exercise").locator(".version-load-btn").click();
   const component = await page.request.get(
     new URL(`/projects/${project}/sboms/Repair%20exercise/topology/component?component=fixture-remediation`, service.url).href,
@@ -867,6 +931,7 @@ test("keeps remediation findings and PDF download available when risk feeds fail
   const { bom_result: previewBOM, remediation_by_component } = (await preview.json()).data;
   const assessment = remediation_by_component["fixture-remediation"];
   expect(assessment).toMatchObject({ kev_status: "unknown", priority: "attention" });
+  await showHistory(page);
   await versionRow(page, "Offline risk evidence").locator(".version-load-btn").click();
   const [details] = await Promise.all([
     page.waitForResponse(res => new URL(res.url()).pathname.endsWith("/topology/component")),
@@ -915,20 +980,26 @@ test("keeps remediation findings and PDF download available when risk feeds fail
 
 test("explains a blank project name and lets the user correct it", async ({ page, service }) => {
   await page.goto(service.url);
-  const name = page.locator("#project-input");
+  const name = page.locator("#project-name-input");
+  await projectMenuAction(page, "New project");
   await name.fill("   ");
-  await page.locator("#project-switch-btn").click();
+  await page.locator("#project-name-submit").click();
   await expect(name).toBeFocused();
   await expect(name).toHaveAttribute("aria-invalid", "true");
   await expect(name).toHaveAccessibleDescription("Enter a new project name.");
 
+  // The dialog is modal, so the language changes after closing it.
+  await page.keyboard.press("Escape");
   await page.locator("#lang-zh").click();
+  await projectMenuAction(page, "新增專案");
+  await expect(name).not.toHaveAttribute("aria-invalid");
+  await page.locator("#project-name-submit").click();
   await expect(name).toHaveAccessibleDescription("請輸入新專案名稱。");
   await name.fill("驗收專案");
   await expect(name).not.toHaveAttribute("aria-invalid");
   await expect(page.locator("#project-name-error")).toBeHidden();
-  await page.locator("#project-switch-btn").click();
-  await expect(page.locator("#project-current")).toHaveText("(驗收專案)");
+  await page.locator("#project-name-submit").click();
+  await expect(loadedProject(page)).toHaveText("驗收專案");
 });
 
 test("clears comparison status on reopening", async ({ page, service }) => {
@@ -1012,11 +1083,12 @@ test("provides a labelled and keyboard-scrollable version history region", async
   await page.goto(service.url);
   await createProject(page, "Version history region");
   await upload(page, sbom("history-fixture", "1.0.0"), "First release");
+  await showHistory(page);
   await page.addStyleTag({ content: "#version-history-list table { min-width: 600px; }" });
   const tableRegion = page.getByRole("region", { name: "Version History", exact: true });
   await expect(tableRegion.getByRole("table")).toBeVisible();
   const actions = tableRegion.getByRole("button");
-  await expect(actions).toHaveCount(3);
+  await expect(actions).toHaveCount(2);
   for (const action of await actions.all()) {
     const { width, height } = await action.boundingBox();
     expect(width).toBeGreaterThanOrEqual(24);
@@ -1048,15 +1120,400 @@ test("translates pending and failed version history without interpreting error t
   });
   await page.goto(service.url);
   const history = page.locator("#version-history-list");
+  const add = page.locator("#select-sbom-btn");
   try {
     await expect(history).toHaveText("Loading versions…");
+    await expect(add).toBeDisabled();
     await page.locator("#lang-zh").click();
     await expect(history).toHaveText("正在載入版本…");
   } finally {
     finish();
   }
-  await expect(history).toContainText('無法載入版本：Failure <b>quoted</b> "&"');
+  // The design's message replaces the server text; adding a version stays possible.
+  await expect(history.getByRole("alert")).toHaveText("無法載入版本，請再試一次。");
+  await expect(history.getByRole("button", { name: "重試" })).toBeVisible();
+  await expect(add).toBeEnabled();
   await page.locator("#lang-en").click();
-  await expect(history).toContainText('Could not load versions: Failure <b>quoted</b> "&"');
+  await expect(history.getByRole("alert")).toHaveText("Could not load versions. Please try again.");
+  await expect(history.getByRole("button", { name: "Retry" })).toBeVisible();
+  await expect(history).not.toContainText("Failure");
   await expect(history.locator("b")).toHaveCount(0);
+});
+
+test("retries a failed version history and shows the empty card", async ({ page, service }) => {
+  let failures = 1;
+  await page.route("**/projects/*/versions", route => {
+    if (failures-- > 0) return route.fulfill({ status: 500, json: { error: "unavailable" } });
+    return route.continue();
+  });
+  await page.goto(service.url);
+  const history = page.locator("#version-history-list");
+  const count = page.locator("#version-history-count");
+  const retry = history.getByRole("button", { name: "Retry" });
+  await expect(retry).toBeVisible();
+  await expect(count).toBeHidden();
+  await retry.click();
+  await expect(page.getByRole("heading", { name: "Version History", level: 2 })).toBeFocused();
+  await expect(history).toHaveText("No versions yet. Add a version to start analysis.");
+  await expect(count).toBeHidden();
+  await expect(page.locator("#select-sbom-btn")).toBeEnabled();
+  await page.locator("#lang-zh").click();
+  await expect(history).toHaveText("尚無版本，請先新增版本。");
+});
+
+test("opens versions in one tab bar and keeps the breadcrumb in step", async ({ page, service, browserName }) => {
+  await page.goto(service.url);
+  await createProject(page, "Tab fixtures");
+  await upload(page, sbom("alpha-library", "1.0.0"), "Alpha");
+  await upload(page, sbom("beta-library", "1.0.0"), "Beta");
+  const crumb = page.getByRole("navigation", { name: "Breadcrumb" });
+  const tabs = page.getByRole("tablist", { name: "SBOM Analysis" });
+  const historyTab = tabs.getByRole("tab", { name: "Version History" });
+  const alpha = tabs.getByRole("tab", { name: "Alpha", exact: true });
+  const beta = tabs.getByRole("tab", { name: "Beta", exact: true });
+  const content = page.locator("#tab-content");
+  await expect(crumb).toHaveText(/Tab fixtures\s*›?\s*SBOM Analysis\s*›?\s*Beta/);
+  await expect(crumb.locator("[aria-current='page']")).toHaveText("Beta");
+
+  // Mouse: the history tab, then 「開啟分析」 re-selects an open version.
+  await historyTab.click();
+  await expect(page.getByRole("tabpanel", { name: "Version History" })).toBeVisible();
+  await expect(content).toBeHidden();
+  await expect(page.locator("#version-history-count")).toHaveText("2 versions");
+  await expect(crumb.locator("[aria-current='page']")).toHaveText("Version History");
+  await versionRow(page, "Alpha").locator(".version-load-btn").click();
+  await expect(alpha).toHaveAttribute("aria-selected", "true");
+  await expect(alpha).toBeFocused();
+  await expect(page.getByRole("tabpanel", { name: "Alpha" })).toContainText("alpha-library");
+  await expect(crumb.locator("[aria-current='page']")).toHaveText("Alpha");
+  await expect(tabs.getByRole("tab")).toHaveCount(3);
+
+  // Keyboard: arrows move focus without selecting, Enter or Space selects,
+  // Home and End jump, Tab leaves for the panel.
+  await page.keyboard.press("ArrowLeft");
+  await expect(historyTab).toBeFocused();
+  await expect(alpha).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("End");
+  await expect(beta).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(beta).toHaveAttribute("aria-selected", "true");
+  await expect(beta).toHaveAttribute("tabindex", "0");
+  await expect(alpha).toHaveAttribute("tabindex", "-1");
+  await expect(content).toContainText("beta-library");
+  await expect(crumb.locator("[aria-current='page']")).toHaveText("Beta");
+  await page.keyboard.press("Home");
+  await expect(historyTab).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(beta).toBeFocused();
+  await page.keyboard.press(browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab");
+  await expect(content.getByRole("button", { name: "Download PDF Report" })).toBeFocused();
+
+  // Closing the selected tab selects the one to its left and keeps focus on the tabs.
+  await beta.focus();
+  await page.keyboard.press("Delete");
+  await expect(beta).toHaveCount(0);
+  await expect(alpha).toHaveAttribute("aria-selected", "true");
+  await expect(alpha).toBeFocused();
+  await expect(content).toContainText("alpha-library");
+  await page.locator('#file-tabs [data-version="Alpha"] .sbom-tab-close').click();
+  await expect(alpha).toHaveCount(0);
+  await expect(historyTab).toHaveAttribute("aria-selected", "true");
+  await expect(historyTab).toBeFocused();
+  await expect(crumb.locator("[aria-current='page']")).toHaveText("Version History");
+
+  // Language: breadcrumb, tab list name and count follow.
+  await page.locator("#lang-zh").click();
+  const zhCrumb = page.getByRole("navigation", { name: "目前位置" });
+  await expect(zhCrumb).toHaveText(/Tab fixtures\s*›?\s*SBOM 分析\s*›?\s*版本歷程/);
+  await expect(page.getByRole("tablist", { name: "SBOM 分析" })).toBeVisible();
+  await expect(page.locator("#version-history-count")).toHaveText("共 2 個版本");
+
+  // Compare view: no tab bar; the breadcrumb names the compared pair once shown.
+  await page.locator("#main-tab-diff").click();
+  await expect(page.locator("#analysis-tabbar")).toBeHidden();
+  await expect(zhCrumb.locator("[aria-current='page']")).toHaveText("版本比對");
+  await page.locator("#diff-select-a").selectOption("Alpha");
+  await page.locator("#diff-select-b").selectOption("Beta");
+  await page.locator("#diff-compare-btn").click();
+  await expect(zhCrumb.locator("[aria-current='page']")).toHaveText("Alpha → Beta");
+  await page.locator("#lang-en").click();
+  await expect(crumb).toHaveText(/Tab fixtures\s*›?\s*Compare Versions\s*›?\s*Alpha → Beta/);
+  await page.locator("#main-tab-analysis").click();
+  await expect(page.locator("#analysis-tabbar")).toBeVisible();
+  await expect(crumb.locator("[aria-current='page']")).toHaveText("Version History");
+
+  // Switching project closes the version tabs and returns to the history tab.
+  await versionRow(page, "Beta").locator(".version-load-btn").click();
+  await expect(beta).toHaveAttribute("aria-selected", "true");
+  await createProject(page, "Empty fixtures");
+  await expect(tabs.getByRole("tab")).toHaveCount(1);
+  await expect(historyTab).toHaveAttribute("aria-selected", "true");
+  await expect(crumb).toHaveText(/Empty fixtures\s*›?\s*SBOM Analysis\s*›?\s*Version History/);
+  await expect(page.locator("#version-history-list")).toHaveText("No versions yet. Add a version to start analysis.");
+  await expect(page.locator("#version-history-count")).toBeHidden();
+});
+
+test("version rows open a menu to download the report, rename and delete through dialogs", async ({ page, service }) => {
+  await page.goto(service.url);
+  await createProject(page, "Row fixtures");
+  await upload(page, sbom("alpha-library", "1.0.0"), "Alpha");
+  await upload(page, sbom("beta-library", "1.0.0"), "Beta");
+  await showHistory(page);
+  const count = page.locator("#version-history-count");
+  const notice = page.locator("#version-history-notice");
+  const more = versionRow(page, "Beta").locator(".version-menu-btn");
+  const menu = page.getByRole("menu", { name: "More actions for Beta" });
+  await expect(more).toHaveAccessibleName("More actions for Beta");
+  await expect(page.locator("#version-history-list th").last()).toHaveText("Actions");
+
+  // Keyboard: the menu opens on its first item; Esc returns to 「⋯」.
+  await more.focus();
+  await page.keyboard.press("Enter");
+  await expect(more).toHaveAttribute("aria-expanded", "true");
+  await expect(menu.getByRole("menuitem")).toHaveText(["Download PDF Report", "Rename", "Delete"]);
+  await expect(menu.getByRole("menuitem", { name: "Download PDF Report" })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(menu.getByRole("menuitem", { name: "Rename" })).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(menu.getByRole("menuitem", { name: "Delete" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(more).toHaveAttribute("aria-expanded", "false");
+  await expect(more).toBeFocused();
+
+  // Download from the row: a failure, then the file; the message follows the language.
+  await page.route("**/report?*", route => route.fulfill({ status: 500 }), { times: 1 });
+  await rowMenuAction(page, "Beta", "Download PDF Report");
+  await expect(notice).toHaveText("Could not create the PDF report. Please try again.");
+  await expect(more).toBeFocused();
+  const downloadEvent = page.waitForEvent("download");
+  await rowMenuAction(page, "Beta", "Download PDF Report");
+  const download = await downloadEvent;
+  expect(download.suggestedFilename()).toMatch(/^Beta.*\.pdf$/i);
+  await expect(notice).toContainText(download.suggestedFilename());
+  await page.locator("#lang-zh").click();
+  await expect(notice).toHaveText(`已交由瀏覽器下載 ${download.suggestedFilename()}，請在瀏覽器的下載清單查找。`);
+
+  // Rename: a name in use stays in the dialog; Esc returns to 「⋯」.
+  await rowMenuAction(page, "Beta", "重新命名");
+  const rename = page.getByRole("dialog", { name: "重新命名版本" });
+  const nameField = rename.getByRole("textbox", { name: "版本名稱" });
+  await expect(nameField).toBeFocused();
+  await expect(nameField).toHaveValue("Beta");
+  await nameField.fill("Alpha");
+  await page.locator("#version-rename-submit").click();
+  await expect(page.locator("#version-rename-error")).toHaveText("版本「Alpha」已存在，請改用其他版本名稱。");
+  await expect(nameField).toHaveAttribute("aria-invalid", "true");
+  await expect(nameField).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(rename).toBeHidden();
+  await expect(more).toBeFocused();
+
+  // Rename with the version open in a tab: the row and the tab follow.
+  await versionRow(page, "Beta").locator(".version-load-btn").click();
+  await showHistory(page);
+  await rowMenuAction(page, "Beta", "重新命名");
+  await nameField.fill("Beta 2");
+  await page.locator("#version-rename-submit").click();
+  await expect(rename).toBeHidden();
+  await expect(versionRow(page, "Beta 2").locator(".version-menu-btn")).toBeFocused();
+  await expect(page.getByRole("tab", { name: "Beta 2", exact: true })).toBeVisible();
+
+  // Delete fails: the card says so and offers 重新載入.
+  await page.route("**/sboms/Alpha", route => route.request().method() === "DELETE"
+    ? route.fulfill({ status: 404, json: { error: "SBOM <b>not</b> found" } }) : route.continue(), { times: 1 });
+  await rowMenuAction(page, "Alpha", "刪除");
+  const confirm = page.getByRole("dialog", { name: "刪除版本" });
+  await expect(confirm).toContainText("確定要刪除版本「Alpha」？");
+  await expect(page.locator("#version-delete-cancel")).toBeFocused();
+  await page.locator("#version-delete-submit").click();
+  await expect(confirm).toBeHidden();
+  await expect(notice.getByRole("alert")).toHaveText("無法刪除版本：找不到此版本，可能已被刪除。請重新載入版本清單。");
+  const reload = notice.getByRole("button", { name: "重新載入" });
+  await expect(reload).toBeFocused();
+  await expect(notice.locator("b")).toHaveCount(0);
+  await page.locator("#lang-en").click();
+  await expect(notice.getByRole("alert")).toHaveText(/^Could not delete the version: it could not be found/);
+  await notice.getByRole("button", { name: "Reload" }).click();
+  await expect(notice).toBeEmpty();
+  await expect(page.getByRole("heading", { name: "Version History", level: 2 })).toBeFocused();
+
+  // Delete with the version open in a tab: the row, the tab and one from the count go.
+  await expect(count).toHaveText("2 versions");
+  await rowMenuAction(page, "Beta 2", "Delete");
+  await page.locator("#version-delete-submit").click();
+  await expect(versionRow(page, "Beta 2")).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "Beta 2", exact: true })).toHaveCount(0);
+  await expect(count).toHaveText("1 version");
+  await expect(versionRow(page, "Alpha").locator(".version-load-btn")).toBeFocused();
+  await rowMenuAction(page, "Alpha", "Delete");
+  await page.locator("#version-delete-submit").click();
+  await expect(page.locator("#version-history-list")).toHaveText("No versions yet. Add a version to start analysis.");
+  await expect(count).toBeHidden();
+  await expect(page.locator("#select-sbom-btn")).toBeFocused();
+});
+
+test("opens the project menu from the keyboard and switches projects", async ({ page, service }) => {
+  await page.goto(service.url);
+  await createProject(page, "Alpha");
+  await createProject(page, "Bravo");
+  const switcher = page.locator("#project-menu-btn");
+  const menu = page.locator("#project-menu");
+  const items = menu.locator("[role^='menuitem']");
+  const item = name => menu.getByRole(/^menuitem/.test(name) ? name : "menuitem", { name, exact: true });
+
+  await switcher.focus();
+  await page.keyboard.press("Enter");
+  await expect(switcher).toHaveAttribute("aria-expanded", "true");
+  await expect(items).toHaveText(["default", "Alpha", "Bravo", "New project", "Rename project", "Delete project"]);
+  await expect(items.first()).toBeFocused();
+  await expect(menu.getByRole("menuitemradio", { name: "Bravo" })).toHaveAttribute("aria-checked", "true");
+  await expect(menu.getByRole("menuitemradio", { name: "Alpha" })).toHaveAttribute("aria-checked", "false");
+  await expect(menu.getByRole("group", { name: "Projects" })).toBeVisible();
+  await expect(menu.getByRole("group", { name: "Current project: Bravo" })).toBeVisible();
+
+  await page.keyboard.press("ArrowUp");
+  await expect(item("Delete project")).toBeFocused();
+  await page.keyboard.press("Home");
+  await expect(items.first()).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(item("Delete project")).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(items.first()).toBeFocused();
+  await page.keyboard.press("r");
+  await expect(item("Rename project")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(switcher).toHaveAttribute("aria-expanded", "false");
+  await expect(switcher).toBeFocused();
+
+  // ↑ opens on the last item; Tab closes the menu and keeps focus on the switcher.
+  await page.keyboard.press("ArrowUp");
+  await expect(item("Delete project")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(menu).toBeHidden();
+  await expect(switcher).toBeFocused();
+
+  // Choosing a project from the keyboard switches to it.
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await expect(menu.getByRole("menuitemradio", { name: "Alpha" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(menu).toBeHidden();
+  await expect(switcher).toBeFocused();
+  await expect(loadedProject(page)).toHaveText("Alpha");
+  await expect(switcher).toHaveAccessibleName("Project: Alpha");
+
+  // A press outside closes the menu.
+  await switcher.click();
+  await expect(menu).toBeVisible();
+  const box = await menu.boundingBox();
+  const viewport = page.viewportSize();
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+  await page.mouse.click(viewport.width - 20, viewport.height - 20);
+  await expect(menu).toBeHidden();
+  await expect(switcher).toHaveAttribute("aria-expanded", "false");
+});
+
+test("shows the designed project errors in the dialogs with busy state and focus", async ({ page, service }) => {
+  await page.goto(service.url);
+  await page.locator("#lang-zh").click();
+  await createProject(page, "核心簽章服務");
+  await createProject(page, "資安防護入口網");
+  const switcher = page.locator("#project-menu-btn");
+  const name = page.locator("#project-name-input");
+  const error = page.locator("#project-name-error");
+
+  // Duplicate name: the message names it, the field is marked and focused.
+  await projectMenuAction(page, "新增專案");
+  await expect(page.getByRole("dialog", { name: "新增專案" })).toBeVisible();
+  await name.fill("核心簽章服務");
+  await page.locator("#project-name-submit").click();
+  await expect(error).toHaveText("專案「核心簽章服務」已存在，請改用其他名稱。");
+  await expect(name).toBeFocused();
+  await expect(name).toHaveAttribute("aria-invalid", "true");
+  await expect(name).toHaveAccessibleDescription("專案「核心簽章服務」已存在，請改用其他名稱。");
+  await page.locator("#project-name-cancel").click();
+  await expect(page.locator("#project-name-dialog")).toBeHidden();
+  await expect(switcher).toBeFocused();
+
+  // Rename while the project disappears: busy, then the not-found message.
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  await page.route("**/projects/*", async route => {
+    if (route.request().method() !== "PUT") return route.continue();
+    await held;
+    await route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ error: "Project not found" }) });
+  });
+  await projectMenuAction(page, "重新命名專案");
+  await expect(page.getByRole("dialog", { name: "重新命名專案" })).toBeVisible();
+  await expect(name).toHaveValue("資安防護入口網");
+  await expect(name).toBeFocused();
+  await name.fill("資安防護入口網-v2");
+  await page.locator("#project-name-submit").click();
+  await expect(page.locator("#project-name-submit")).toBeDisabled();
+  await expect(page.locator("#project-name-submit")).toHaveClass(/control-busy/);
+  await expect(page.locator("#project-name-cancel")).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#project-name-dialog")).toBeVisible();
+  release();
+  await expect(error).toHaveText("找不到此專案，可能已被刪除。請重新選擇專案。");
+  await expect(page.locator("#project-name-submit")).toBeDisabled();
+  await expect(page.locator("#project-name-cancel")).toBeFocused();
+  await expect(name).not.toHaveAttribute("aria-invalid");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#project-name-dialog")).toBeHidden();
+  await expect(switcher).toBeFocused();
+  await expect(loadedProject(page)).toHaveText("資安防護入口網");
+  await page.unroute("**/projects/*");
+
+  // Delete confirmation: the project's name in the question, focus on 取消.
+  await projectMenuAction(page, "刪除專案");
+  const confirm = page.getByRole("dialog", { name: "刪除專案" });
+  await expect(confirm).toBeVisible();
+  await expect(page.locator("#project-delete-text")).toHaveText("確定要從應用程式刪除專案「資安防護入口網」？\nSBOM 資料仍保留在資料庫。");
+  await expect(page.locator("#project-delete-cancel")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(confirm).toBeHidden();
+  await expect(switcher).toBeFocused();
+  await expect(loadedProject(page)).toHaveText("資安防護入口網");
+});
+
+test("shows the no-project state after deleting every project and creates one from it", async ({ page, service }) => {
+  await page.goto(service.url);
+  await expect(loadedProject(page)).toHaveText("default");
+  await projectMenuAction(page, "Delete project");
+  await page.locator("#project-delete-submit").click();
+  const empty = page.locator("#project-empty");
+  await expect(empty).toBeVisible();
+  await expect(empty).toHaveText(/No projects yet\. Create a project to get started\.\s*New project/);
+  await expect(page.locator("#project-menu-btn-text")).toHaveText("Select project");
+  await expect(page.locator("#breadcrumb-list")).toHaveText("SBOM Analysis");
+  await expect(page.locator("#analysis-tabbar")).toBeHidden();
+  await expect(page.locator("#history-panel")).toBeHidden();
+  await expect(page.locator("#project-menu-btn")).toBeFocused();
+
+  await page.locator("#project-menu-btn").click();
+  await expect(page.locator("#project-menu [role^='menuitem']")).toHaveText(["New project"]);
+  await page.keyboard.press("Escape");
+
+  await page.locator("#lang-zh").click();
+  await expect(page.locator("#project-empty-text")).toHaveText("尚未建立專案，請先新增專案。");
+  await expect(page.locator("#project-menu-btn-text")).toHaveText("選擇專案");
+  await expect(page.locator("#breadcrumb-list")).toHaveText("SBOM 分析");
+
+  const create = page.locator("#project-empty-create");
+  await create.click();
+  await expect(page.getByRole("dialog", { name: "新增專案" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(create).toBeFocused();
+  await create.click();
+  await page.locator("#project-name-input").fill("第一個專案");
+  await page.locator("#project-name-submit").click();
+  await expect(loadedProject(page)).toHaveText("第一個專案");
+  await expect(empty).toBeHidden();
+  await expect(page.locator("#analysis-tabbar")).toBeVisible();
+  await expect(page.locator("#version-history-list")).toHaveText("尚無版本，請先新增版本。");
+  await expect(page.locator("#project-menu-btn")).toBeFocused();
 });

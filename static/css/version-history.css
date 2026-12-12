@@ -1,12 +1,73 @@
 /* SPDX-License-Identifier: MIT */
 
-/* Version history table and pager. */
+/* Version history card: header with count and 「新增版本」, states, table and pager. */
+
+/* ── Card header ────────────────────────────────────────────────────────── */
+
+.history-card {
+  padding-block-end: var(--space-16);
+}
+
+.history-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8) var(--space-16);
+  min-block-size: 36px;
+  margin-block-end: var(--space-8);
+}
+
+.history-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-8);
+  min-inline-size: 0;
+}
+
+.history-title {
+  margin: 0;
+  color: var(--color-text-main);
+  font-size: var(--text-lg);
+  font-weight: 700;
+  line-height: var(--line-lg);
+}
+
+.history-count {
+  color: var(--color-text-muted);
+  font-size: var(--text-md);
+  font-weight: 400;
+  line-height: var(--line-md);
+}
+
+.history-count[hidden] {
+  display: none;
+}
+
+/* ── States: loading, no project, empty, failed with 「重試」 ───────────────── */
+
+.version-history-list > .status-msg {
+  padding-block: var(--space-12);
+}
+
+.history-error {
+  align-items: center;
+}
+
+.history-retry,
+.history-reload {
+  margin-inline-start: var(--space-8);
+}
+
+/* Message line between the header and the table: a row's report download or a
+   failed delete (with 「重新載入」). Empty when there is nothing to say. */
+.history-notice > .status-msg {
+  margin-block-end: var(--space-8);
+  padding-block: var(--space-12);
+}
 
 /* ── Version history ────────────────────────────────────────────────────── */
-
-.version-history-list {
-  margin-block-start: var(--space-8);
-}
 
 .history-scroll {
   max-inline-size: 100%;
@@ -23,7 +84,6 @@
 .history-table th {
   padding: var(--space-12);
   border-block-end: 1px solid var(--color-border-subtle);
-  background-color: var(--color-surface-muted);
   color: var(--color-text-muted);
   font-size: var(--text-md);
   font-weight: 700;
@@ -32,18 +92,25 @@
   white-space: nowrap;
 }
 
+/* Rows sit 8px apart below each row's line, as drawn: 16px above the
+   buttons, 8px below them. */
 .history-table td {
-  padding: var(--space-8) var(--space-12);
+  padding: var(--space-16) 0 var(--space-8) var(--space-12);
   border-block-end: 1px solid var(--color-border-subtle);
   vertical-align: middle;
+}
+
+/* Columns 24px apart; 12px inside the table's start and end edges. */
+.history-table th {
+  padding-inline-end: 0;
 }
 
 .history-table :is(th, td) + :is(th, td) {
   padding-inline-start: var(--space-24);
 }
 
-.history-row:last-child td {
-  border-block-end: 0;
+.history-table :is(th, td):last-child {
+  padding-inline-end: var(--space-12);
 }
 
 .history-row:hover {
@@ -83,13 +150,37 @@
   gap: var(--space-8);
 }
 
+/* 「⋯」: a 36px square that opens the row menu. */
+.history-more {
+  inline-size: 36px;
+  padding: 0;
+}
+
+/* While its menu is open: a 1.5px brand border (1px border + 0.5px inner line). */
+.history-more[aria-expanded="true"] {
+  border-color: var(--color-brand-primary);
+  box-shadow: inset 0 0 0 0.5px var(--color-brand-primary);
+}
+
+.history-more-icon {
+  flex: none;
+  inline-size: 16px;
+  block-size: 16px;
+}
+
+/* Row menu: text only, 210 wide, items 4px apart. */
+.history-menu {
+  inline-size: 210px;
+  gap: var(--space-4);
+}
+
 .history-pager {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: var(--space-12);
-  padding-block-start: var(--space-12);
+  padding-block-start: var(--space-20);
 }
 
 .history-pager-status {
@@ -110,6 +201,7 @@
 .history-actions .control-sm,
 .history-pager .control-sm {
   min-block-size: 36px;
+  padding: 0 var(--space-16);
   font-size: var(--text-md);
   line-height: var(--line-md);
 }

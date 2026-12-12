@@ -70,7 +70,7 @@ function deferred() {
 }
 
 test("stale A response does not override newer B selection", async () => {
-  const { Project, State, Api, getElementById } = makeApp();
+  const { Project, State, Api } = makeApp();
 
   const pending = new Map();
   Api.getProject = (id, signal) => {
@@ -79,12 +79,8 @@ test("stale A response does not override newer B selection", async () => {
     return d.promise;
   };
 
-  const sel = getElementById("project-select");
-
   // User selects A, then quickly selects B
-  sel.value = "A";
   const getA = Project.get("A");
-  sel.value = "B";
   const getB = Project.get("B");
   assert.equal(pending.get("A").signal?.aborted, true);
 
@@ -99,18 +95,16 @@ test("stale A response does not override newer B selection", async () => {
   assert.equal(State.projectID, "B");
 });
 
-test("response is ignored when selector moved before it arrived", async () => {
-  const { Project, State, Api, getElementById } = makeApp();
+test("response is ignored when the selection moved before it arrived", async () => {
+  const { Project, State, Api } = makeApp();
 
   const d = deferred();
   Api.getProject = () => d.promise;
 
-  const sel = getElementById("project-select");
-  sel.value = "A";
   const getA = Project.get("A");
 
-  // Selector moved on (e.g. options rebuilt after create/delete)
-  sel.value = "B";
+  // Selection moved on (e.g. the list was rebuilt after create/delete)
+  Project._select("B");
   d.resolve({ data: { project_id: "A" } });
   await getA;
 
@@ -118,12 +112,10 @@ test("response is ignored when selector moved before it arrived", async () => {
 });
 
 test("matching response for the current selection still applies", async () => {
-  const { Project, State, Api, getElementById } = makeApp();
+  const { Project, State, Api } = makeApp();
 
   Api.getProject = id => Promise.resolve({ data: { project_id: id } });
 
-  const sel = getElementById("project-select");
-  sel.value = "A";
   await Project.get("A");
 
   assert.equal(State.projectID, "A");
@@ -187,7 +179,7 @@ test("diff shows vulnerability totals for a destination level without duplicate 
 });
 
 test("leaving a project cancels its pending component details even when returning to it", async () => {
-  const { Project, State, Api, ComponentModal, getElementById } = makeApp();
+  const { Project, State, Api, ComponentModal } = makeApp();
   const old = deferred();
   let signal;
   let rendered = false;
@@ -200,10 +192,7 @@ test("leaving a project cancels its pending component details even when returnin
   ComponentModal._renderDetails = () => { rendered = true; };
   State.projectID = "A";
   const request = ComponentModal.show("v1", "old component");
-  const select = getElementById("project-select");
-  select.value = "B";
   await Project.get("B");
-  select.value = "A";
   await Project.get("A");
   old.resolve({ data: { name: "old component" } });
   await request;
@@ -268,9 +257,11 @@ test("search input drops the old project's queued query after switching projects
   input.listeners.get("input")({ target: input });
   assert.equal(pendingTimers.size, 1);
 
-  const selector = getElementById("project-select");
-  selector.value = "B";
-  await selector.listeners.get("change")({ target: selector });
+  // Choosing project B in the project menu.
+  const menu = getElementById("project-menu");
+  const item = { dataset: { action: "select", projectId: "B" }, getAttribute: () => null };
+  menu.listeners.get("click")({ target: { closest: () => item } });
+  await new Promise(resolve => setImmediate(resolve));
   for (const callback of pendingTimers) callback();
   assert.equal(State.projectID, "B");
   assert.deepEqual(queries, []);

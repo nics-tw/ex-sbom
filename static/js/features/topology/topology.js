@@ -1,37 +1,51 @@
 // SPDX-License-Identifier: MIT
 
-import { State } from "../../shared/state.js";
+import { State, updateState } from "../../shared/state.js";
 import { t } from "../../shared/i18n.js";
 import { localizeText, esc } from "../../shared/dom.js";
 import { Api } from "../../shared/api.js";
 import { RequestSlot } from "../../shared/request-slot.js";
 import { ComponentModal } from "../component-dialog/component-dialog.js";
+import { TabBar, tabAfterClose } from "./tab-bar.js";
 
     // ═══════════════════════════════════════════════════════════════════════════
-    // SBOM — file upload, tabs, topology rendering, delete, report download
+    // SBOM — version tabs, topology rendering, delete, report download
     // ═══════════════════════════════════════════════════════════════════════════
     export const Sbom = {
       _topology: new RequestSlot(),
 
+      bindTabBar() {
+        TabBar.bind({
+          onSelectHistory: () => this.selectHistory(),
+          onClose: version => {
+            this.removeTab(version);
+            this.focusActiveTab();
+          },
+        });
+      },
+
       reset() {
         document.getElementById("file-tabs").innerHTML = "";
         State.uploadedFiles.clear();
-        this._clearActiveTab();
+        this.selectHistory();
       },
 
-      _clearActiveTab() {
+      // Selects the fixed version history tab; no version panel stays loaded.
+      selectHistory() {
         this._topology.cancel();
-        State.activeTab = null;
-        document.getElementById("tab-content").innerHTML =
-          `<div id="no-tabs-message" class="status-msg status-msg-info" data-i18n="noFilesUploaded">${t("noFilesUploaded")}</div>`;
+        document.getElementById("tab-content").innerHTML = "";
+        TabBar.select(null);
+        updateState({ activeTab: null });
+      },
+
+      focusActiveTab() {
+        (State.activeTab?.querySelector(".sbom-tab-label") ?? document.getElementById("history-tab"))?.focus();
       },
 
       // autoSelect=true: also select+fetch the tab (default for user-uploaded files).
       // autoSelect=false: only create the tab element (used on project load to avoid N fetches).
       addTab(fileName, autoSelect = true) {
         const tabsContainer = document.getElementById("file-tabs");
-        const noMsg = document.getElementById("no-tabs-message");
-        if (noMsg) noMsg.style.display = "none";
 
         if (State.uploadedFiles.has(fileName)) {
           const existing = Array.from(tabsContainer.children).find(el => el.dataset.version === fileName);
@@ -40,52 +54,19 @@ import { ComponentModal } from "../component-dialog/component-dialog.js";
         }
 
         State.uploadedFiles.add(fileName);
-        const tab = document.createElement("div");
-        tab.className = "sbom-tab";
-        tab.dataset.version = fileName;
-
-        const fileIcon = document.createElement("span");
-        fileIcon.className = "sbom-tab-icon";
-        fileIcon.innerHTML = `<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
-          <path fill-rule="evenodd" d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4z" clip-rule="evenodd" />
-        </svg>`;
-
-        const label = document.createElement("button");
-        label.type = "button";
-        label.setAttribute("aria-controls", "tab-content");
-        label.setAttribute("aria-pressed", "false");
-        label.addEventListener("click", () => this.selectTab(tab));
-        label.className = "sbom-tab-label";
-        label.textContent = fileName;
-
-        const closeBtn = document.createElement("button");
-        closeBtn.type = "button";
-        closeBtn.setAttribute("aria-label", t("closeVersion", fileName));
-        closeBtn.className = "sbom-tab-close";
-        closeBtn.innerHTML = `<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" class="sbom-tab-close-icon" focusable="false" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
-          <path d="M3 3l6 6M9 3l-6 6" />
-        </svg>`;
-        closeBtn.addEventListener("click", e => {
-          e.stopPropagation();
-          const keyboardFocus = document.activeElement === closeBtn;
-          this.removeTab(tab.dataset.version);
-          if (keyboardFocus) (State.activeTab?.querySelector(".sbom-tab-label") ?? tabsContainer.querySelector(".sbom-tab-label") ?? document.getElementById("select-sbom-btn")).focus();
+        const tab = TabBar.create(fileName, {
+          onSelect: () => this.selectTab(tab),
+          onClose: () => this.removeTab(tab.dataset.version),
+          onFocusAfterClose: () => this.focusActiveTab(),
         });
-
-        tab.appendChild(fileIcon);
-        tab.appendChild(label);
-        tab.appendChild(closeBtn);
         tabsContainer.appendChild(tab);
         if (autoSelect) this.selectTab(tab);
+        else TabBar.updateScrollButtons();
       },
 
       selectTab(tabEl) {
-        const previous = State.activeTab;
-        previous?.classList.remove("tab-active");
-        previous?.querySelector(".sbom-tab-label")?.setAttribute("aria-pressed", "false");
-        tabEl.querySelector(".sbom-tab-label")?.setAttribute("aria-pressed", "true");
-        tabEl.classList.add("tab-active");
-        State.activeTab = tabEl;
+        TabBar.select(tabEl);
+        updateState({ activeTab: tabEl });
 
         const fileName = tabEl.dataset.version;
         const content = document.getElementById("tab-content");
@@ -138,25 +119,11 @@ import { ComponentModal } from "../component-dialog/component-dialog.js";
         status.className = "report-status status-msg status-msg-loading";
         localizeText(status, "reportPreparing");
         try {
-          const response = await Api.getReport(projectID, version, State.language);
-          if (!response.ok || response.headers.get("Content-Type")?.split(";")[0] !== "application/pdf") {
-            throw new Error("PDF report unavailable");
-          }
-          const filename = this._reportFilename(response.headers.get("Content-Disposition"));
-          const pdf = await response.blob();
+          const report = await this.fetchReport(projectID, version);
           if (!isCurrent()) return;
-          const url = URL.createObjectURL(pdf);
-          try {
-            const link = document.createElement("a");
-            link.href = url;
-            link.download = filename;
-            link.click();
-          } finally {
-            // Give the browser time to start reading the download.
-            setTimeout(() => URL.revokeObjectURL(url), 30_000);
-          }
+          this.saveReport(report);
           status.className = "report-status status-msg status-msg-info";
-          localizeText(status, "reportDownloadStarted", filename);
+          localizeText(status, "reportDownloadStarted", report.filename);
         } catch {
           if (isCurrent()) {
             status.className = "report-status status-msg status-msg-error";
@@ -164,6 +131,33 @@ import { ComponentModal } from "../component-dialog/component-dialog.js";
           }
         } finally {
           button.removeAttribute("aria-disabled");
+        }
+      },
+
+      // Asks the server for a version's PDF report (the version tab and the
+      // version history row make the same request) and returns { filename, pdf };
+      // throws when no PDF came back.
+      async fetchReport(projectID, version) {
+        const response = await Api.getReport(projectID, version, State.language);
+        if (!response.ok || response.headers.get("Content-Type")?.split(";")[0] !== "application/pdf") {
+          throw new Error("PDF report unavailable");
+        }
+        const filename = this._reportFilename(response.headers.get("Content-Disposition"));
+        const pdf = await response.blob();
+        return { filename, pdf };
+      },
+
+      // Hands a fetched report to the browser's downloads.
+      saveReport({ filename, pdf }) {
+        const url = URL.createObjectURL(pdf);
+        try {
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = filename;
+          link.click();
+        } finally {
+          // Give the browser time to start reading the download.
+          setTimeout(() => URL.revokeObjectURL(url), 30_000);
         }
       },
 
@@ -373,7 +367,7 @@ import { ComponentModal } from "../component-dialog/component-dialog.js";
         tabEl.dataset.version = newVersion;
         const label = tabEl.querySelector(".sbom-tab-label");
         if (label) label.textContent = newVersion;
-        tabEl.querySelector(".sbom-tab-close")?.setAttribute("aria-label", t("closeVersion", newVersion));
+        tabEl.querySelector(".sbom-tab-close")?.setAttribute("title", t("closeVersion", newVersion));
         if (State.uploadedFiles.has(oldVersion)) {
           State.uploadedFiles.delete(oldVersion);
           State.uploadedFiles.add(newVersion);
@@ -385,22 +379,18 @@ import { ComponentModal } from "../component-dialog/component-dialog.js";
         const tabsContainer = document.getElementById("file-tabs");
         const tabEl = Array.from(tabsContainer.children).find(el => el.dataset.version === version);
         if (!tabEl) return;
+        const tabs = Array.from(tabsContainer.children);
+        const selected = tabAfterClose(tabs, tabEl, State.activeTab);
         State.uploadedFiles.delete(version);
-        const wasActive = State.activeTab === tabEl;
         tabsContainer.removeChild(tabEl);
-        if (wasActive) {
-          const next = tabsContainer.querySelector("div");
-          if (next) {
-            this.selectTab(next);
-          } else {
-            this._clearActiveTab();
-          }
-        }
+        if (selected === State.activeTab) TabBar.updateScrollButtons();
+        else if (selected) this.selectTab(selected);
+        else this.selectHistory();
       },
 
       translate() {
         for (const tab of document.getElementById("file-tabs").children) {
-          tab.querySelector(".sbom-tab-close")?.setAttribute("aria-label", t("closeVersion", tab.dataset.version));
+          tab.querySelector(".sbom-tab-close")?.setAttribute("title", t("closeVersion", tab.dataset.version));
         }
       },
     };

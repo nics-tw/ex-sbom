@@ -308,6 +308,52 @@ body .main-tab[aria-pressed="true"] {
   background-color: var(--color-surface);
 }
 
+/* Breadcrumb: plain-text trail; the project name and the last part end with
+   「…」 when the row is too narrow. */
+.app-topbar-start {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.breadcrumb-list {
+  display: flex;
+  align-items: center;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-text-main);
+  font-size: var(--text-md);
+  font-weight: 700;
+  line-height: var(--line-md);
+  white-space: nowrap;
+}
+
+.breadcrumb-item {
+  display: flex;
+  flex: 0 1 auto;
+  min-inline-size: 0;
+}
+
+.breadcrumb-view {
+  flex: none;
+}
+
+.breadcrumb-item + .breadcrumb-item::before {
+  content: "›" / "";
+  flex: none;
+  padding-inline: var(--space-4);
+}
+
+.breadcrumb-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.breadcrumb-project .breadcrumb-text {
+  max-inline-size: 20em;
+}
+
 .app-topbar-actions {
   display: flex;
   flex-wrap: wrap;
@@ -339,6 +385,9 @@ body .main-tab[aria-pressed="true"] {
   }
   .app-main {
     margin-inline-start: var(--sidebar-width);
+  }
+  .analysis-tabbar:not(.hidden) + .app-content {
+    padding-block-start: var(--space-24);
   }
   .app-nav {
     flex: 1 0 auto;
@@ -421,8 +470,12 @@ body .main-tab[aria-pressed="true"] {
   .app-sidebar {
     padding-inline: var(--space-16);
   }
+  .app-topbar {
+    flex-wrap: wrap;
+  }
   .app-topbar-start {
-    display: none;
+    flex-basis: 100%;
+    order: 1;
   }
   .app-nav-group {
     display: grid;

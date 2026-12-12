@@ -4,7 +4,12 @@ export const Api = {
   async _json(url, opts = {}) {
     const resp = await fetch(url, opts);
     const json = await resp.json().catch(() => ({}));
-    if (!resp.ok) throw new Error(json.error || `HTTP ${resp.status}`);
+    if (!resp.ok) {
+      // The status lets callers tell expected failures (404, 409) apart.
+      const error = new Error(json.error || `HTTP ${resp.status}`);
+      error.status = resp.status;
+      throw error;
+    }
     return json;
   },
 

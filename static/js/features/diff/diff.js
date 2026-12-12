@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-import { State } from "../../shared/state.js";
+import { State, updateState } from "../../shared/state.js";
 import { t } from "../../shared/i18n.js";
 import { localizeText, esc } from "../../shared/dom.js";
 import { Api } from "../../shared/api.js";
@@ -33,6 +33,7 @@ import { ComponentModal } from "../component-dialog/component-dialog.js";
 
       _render(comparison, options) {
         this._displayed = comparison;
+        updateState({ comparedPair: { a: comparison.a, b: comparison.b } });
         const result = document.getElementById("diff-result");
         ResultView.diff(result, comparison.data, comparison.a, comparison.b, options);
         document.getElementById("diff-status").textContent = result.firstElementChild?.textContent?.trim() ?? "";
@@ -44,6 +45,7 @@ import { ComponentModal } from "../component-dialog/component-dialog.js";
       },
 
       _showStatusError(key) {
+        updateState({ comparedPair: null });
         const result = document.getElementById("diff-result");
         const message = document.createElement("p");
         message.className = "status-msg status-msg-error";
@@ -55,6 +57,7 @@ import { ComponentModal } from "../component-dialog/component-dialog.js";
 
       _selectionChanged() {
         this._displayed = null;
+        updateState({ comparedPair: null });
         this._comparison.cancel();
         document.getElementById("diff-result").innerHTML = "";
         const status = document.getElementById("diff-status");
@@ -75,6 +78,7 @@ import { ComponentModal } from "../component-dialog/component-dialog.js";
         const b = document.getElementById("diff-select-b").value;
         const resultEl = document.getElementById("diff-result");
         this._displayed = null;
+        updateState({ comparedPair: null });
         const status = document.getElementById("diff-status");
 
         if (!a || !b || a === b) {

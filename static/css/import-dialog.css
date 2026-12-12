@@ -96,32 +96,6 @@
   border-block-start: 1px solid var(--color-border-subtle);
 }
 
-/* Busy button: same colours as the secondary button, with the open-arc spinner. */
-:is(.control-primary, .control-secondary).control-busy:disabled {
-  border-color: var(--color-border-control);
-  background-color: var(--color-surface-muted);
-  color: var(--color-text-main);
-  cursor: wait;
-}
-
-.control-busy::before {
-  content: "";
-  flex: none;
-  box-sizing: border-box;
-  inline-size: 14px;
-  block-size: 14px;
-  border: 2px solid var(--color-brand-primary);
-  border-inline-end-color: transparent;
-  border-radius: var(--radius-999);
-  animation: status-spin 900ms linear infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .control-busy::before {
-    animation: none;
-  }
-}
-
 /* Step 1: file picker row */
 .sbom-file-row {
   display: flex;

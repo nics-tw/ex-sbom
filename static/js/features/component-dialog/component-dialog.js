@@ -79,7 +79,7 @@ import { RequestSlot } from "../../shared/request-slot.js";
           trigger.focus({ preventScroll: true });
         } else {
           const fallback = document.querySelector("dialog[open] button[autofocus]") ||
-            document.getElementById("project-select");
+            document.getElementById("project-menu-btn");
           fallback?.focus({ preventScroll: true });
         }
       },

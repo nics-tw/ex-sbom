@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: MIT
 
-import { State } from "./shared/state.js";
-import { i18n, t } from "./shared/i18n.js";
+import { onStateChange } from "./shared/state.js";
+import { i18n } from "./shared/i18n.js";
 import { bindLanguageSwitcher } from "./shared/language-switcher.js";
 import { Project } from "./features/project/project.js";
 import { Sbom } from "./features/topology/topology.js";
 import { ComponentModal } from "./features/component-dialog/component-dialog.js";
 import { Search } from "./features/search/search.js";
 import { Diff } from "./features/diff/diff.js";
-import { MainTab } from "./features/shell/shell.js";
+import { MainTab, Breadcrumb } from "./features/shell/shell.js";
 import { VersionHistory } from "./features/version-history/version-history.js";
 import { SbomModal } from "./features/import-dialog/import-dialog.js";
 
@@ -16,6 +16,9 @@ import { SbomModal } from "./features/import-dialog/import-dialog.js";
     // APP INIT — wire up all event listeners, then load initial data
     // ═══════════════════════════════════════════════════════════════════════════
     document.addEventListener("DOMContentLoaded", () => {
+      // The breadcrumb follows project, view, selected tab and compared pair.
+      onStateChange(() => Breadcrumb.render());
+
       // Language
       bindLanguageSwitcher(lang => {
         i18n.change(lang);
@@ -23,7 +26,12 @@ import { SbomModal } from "./features/import-dialog/import-dialog.js";
         Diff.translate();
         VersionHistory.translate();
         Sbom.translate();
+        Project.translate();
+        Breadcrumb.render();
       });
+
+      // SBOM 分析 tab bar: version history tab, version tabs, keyboard, scrolling
+      Sbom.bindTabBar();
 
       // Main tab switching
       document.getElementById("main-tab-analysis").addEventListener("click", () => MainTab.show("analysis"));
@@ -74,42 +82,11 @@ import { SbomModal } from "./features/import-dialog/import-dialog.js";
         if (row) ComponentModal.show(row.dataset.sbom, row.dataset.component, row);
       });
 
-      // Project controls
-      const projectName = document.getElementById("project-input");
-      const projectNameError = document.getElementById("project-name-error");
-      projectName.addEventListener("input", () => {
-        if (!projectName.value.trim()) return;
-        projectNameError.hidden = true;
-        projectName.removeAttribute("aria-invalid");
-        projectName.removeAttribute("aria-describedby");
-      });
-      document.getElementById("project-select").addEventListener("change", e => Project.get(e.target.value));
-      document.getElementById("project-switch-btn").addEventListener("click", () => {
-        const name = projectName.value.trim();
-        if (!name) {
-          projectNameError.hidden = false;
-          projectName.setAttribute("aria-invalid", "true");
-          projectName.setAttribute("aria-describedby", projectNameError.id);
-          projectName.focus();
-          return;
-        }
-        projectName.value = "";
-        Project.create(name);
-      });
-      document.getElementById("project-rename-btn").addEventListener("click", () => {
-        if (!State.projectID) return;
-        const sel     = document.getElementById("project-select");
-        const current = sel.options[sel.selectedIndex]?.text || "";
-        const name    = prompt(t("projectRenamePrompt"), current);
-        if (!name?.trim() || name.trim() === current) return;
-        Project.rename(State.projectID, name.trim());
-      });
-      document.getElementById("project-delete-btn").addEventListener("click", () => {
-        if (!State.projectID) return;
-        if (!confirm(t("projectDeleteConfirm"))) return;
-        Project.delete(State.projectID);
-      });
+      // Project switcher, project menu and project dialogs
+      Project.bind();
 
+      // Version history rows: rename and delete dialogs
+      VersionHistory.bind();
 
       // Bootstrap
       Project.load();

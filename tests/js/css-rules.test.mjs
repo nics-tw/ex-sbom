@@ -23,7 +23,6 @@ const SPACING_ONE_OFF = [
   { file: "component-dialog.css", selector: ".severity-critical::before", value: "1px", why: "optical: the rotated 8px diamond takes the 10px box of the other markers" },
   { file: "diff.css", selector: ".diff-group-header-static", value: "36px", why: "computed: lines up with titles that have a chevron, 16px padding + 12px chevron + 8px gap" },
   { file: "import-dialog.css", selector: ".sbom-dialog", value: "56px", why: "computed: same top offset as the component dialog" },
-  { file: "project.css", selector: ".project-select-wrap .control-field", value: "37px", why: "computed: clears the icon, 1px border + 12px inset + 16px icon + 8px" },
   { file: "search.css", selector: ".search-field .control-field", value: "36px", why: "computed: clears the icon, 12px inset + 16px icon + 8px" },
   { file: "search.css", selector: ".search-status[data-i18n=\"searchFailed\"]::before", value: "3px", why: "optical: centres the 14px icon on the 20px first line" },
   { file: "shell.css", selector: ".site-container", value: "3vw", why: "fluid tutorial page gutter between --space-16 and --space-32" },
@@ -52,9 +51,8 @@ const UNSTYLED_CLASSES = {
   // Behaviour hooks: scripts or tests look them up.
   "pager-next": "app.js finds the pager buttons by class",
   "pager-prev": "app.js finds the pager buttons by class",
-  "version-delete-btn": "app.js and the browser tests find the row action by class",
   "version-load-btn": "app.js and the browser tests find the row action by class",
-  "version-rename-btn": "app.js and the tests find the row action by class",
+  "version-menu-btn": "version-history.js and the tests find the row's 「⋯」 button by class",
   // Markers: only written into markup today (candidates for removal).
   "cd-info-license": "marker in the component details info row",
   "cd-info-name": "marker in the component details info row",
@@ -70,7 +68,6 @@ const UNSTYLED_CLASSES = {
   "diff-row-removed": "marker on comparison rows",
   "diff-vulns-before": "marker on the earlier vulnerability count",
   "history-th-actions": "marker on the actions column header",
-  "project-field": "marker on the project select and name field",
   "sbom-summary-item": "marker on preview summary items",
   "search-chip": "marker on search result chips (styled through cd-chip)",
   "site-navigation": "marker on the tutorial page navigation",

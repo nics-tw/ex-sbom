@@ -1,43 +1,91 @@
 /* SPDX-License-Identifier: MIT */
 
-/* Version tabs, version title row and the topology groups and component rows. */
+/* Tab bar (version history tab and version tabs), version title row and the topology groups and component rows. */
 
-/* ── Version tabs and version title row ─────────────────────────────────── */
+/* ── Tab bar and version title row ──────────────────────────────────────── */
 
-.file-tabs-section {
-  margin-block-start: var(--space-24);
-  padding-block-end: var(--space-12);
-  border-block-end: 1px solid var(--color-border-subtle);
-}
-
-.file-tabs {
+.analysis-tabbar {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-8);
+  box-sizing: border-box;
+  min-block-size: 52px;
+  padding: var(--space-4) var(--space-32);
+  border-block-end: 1px solid var(--color-border-subtle);
+  background-color: var(--color-surface);
 }
 
+/* The scroller keeps 4px around the tabs so their focus ring is not clipped. */
+.analysis-tabs {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--space-8);
+  min-inline-size: 0;
+  margin-inline: calc(-1 * var(--space-4));
+  padding: var(--space-4);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.analysis-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+/* Version tabs sit in the tab list next to the version history tab. */
+.file-tabs {
+  display: contents;
+}
+
+.history-tab,
 .sbom-tab {
   display: inline-flex;
+  flex: none;
   align-items: center;
-  gap: var(--space-4);
   box-sizing: border-box;
-  max-inline-size: 100%;
   min-block-size: 32px;
-  padding: 0 var(--space-8) 0 var(--space-12);
-  border: 1px solid var(--color-border-control);
+  border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-6);
   background-color: var(--color-surface);
   color: var(--color-text-main);
   font-size: var(--text-md);
   font-weight: 500;
   line-height: var(--line-md);
+  white-space: nowrap;
 }
 
-/* Selected state is not carried by colour alone: the label also turns semibold. */
+.history-tab {
+  padding: 0 var(--space-12);
+}
+
+.history-tab:hover,
+.sbom-tab:hover {
+  background-color: var(--color-surface-muted);
+}
+
+.sbom-tab {
+  gap: var(--space-4);
+  padding: 0 var(--space-8) 0 var(--space-12);
+}
+
+/* Selected: brand fill, a 1.5px brand border and bold text, so the state is
+   not carried by colour alone. */
+.history-tab[aria-selected="true"],
 .sbom-tab.tab-active {
   border-color: var(--color-brand-primary);
   background-color: var(--color-brand-surface);
-  font-weight: 600;
+  box-shadow: inset 0 0 0 0.5px var(--color-brand-primary);
+  font-weight: 700;
+}
+
+/* The focus ring goes around the whole tab, close button included. */
+body .sbom-tab-label:focus-visible {
+  outline: none;
+}
+
+.sbom-tab:has(> .sbom-tab-label:focus-visible) {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
 }
 
 /* The file icon stays in the DOM (existing structure) but the tabs show none. */
@@ -55,7 +103,6 @@
   color: inherit;
   font: inherit;
   text-align: start;
-  overflow-wrap: anywhere;
 }
 
 .sbom-tab-close {
@@ -81,6 +128,35 @@
 }
 
 .sbom-tab-close-icon {
+  inline-size: 12px;
+  block-size: 12px;
+}
+
+/* Shown only while tabs are cut off on that side; pointer helpers, the keyboard
+   scrolls the focused tab into view. */
+.analysis-tabs-scroll {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: 36px;
+  block-size: 36px;
+  padding: 0;
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-6);
+  background-color: var(--color-surface);
+  color: var(--color-text-main);
+}
+
+.analysis-tabs-scroll[hidden] {
+  display: none;
+}
+
+.analysis-tabs-scroll:hover {
+  background-color: var(--color-surface-muted);
+}
+
+.analysis-tabs-scroll-icon {
   inline-size: 12px;
   block-size: 12px;
 }
@@ -119,9 +195,6 @@
   display: none;
 }
 
-.tab-content {
-  padding-block: var(--space-16);
-}
 
 /* ── Topology groups and component rows ─────────────────────────────────── */
 
@@ -312,7 +385,19 @@ html:lang(en) .topology-status {
   color: var(--color-brand-primary-hover);
 }
 
+@media (max-width: 1099px) {
+  .analysis-tabbar {
+    padding-inline: var(--space-24);
+  }
+}
+
 @media (max-width: 639px) {
+  .analysis-tabbar {
+    padding-inline: var(--space-16);
+  }
+  .history-tab {
+    min-block-size: 36px;
+  }
   .sbom-tab {
     min-block-size: 36px;
     padding-inline-end: 0;
@@ -332,6 +417,7 @@ html:lang(en) .topology-status {
 }
 
 @media (forced-colors: active) {
+  .history-tab[aria-selected="true"],
   .sbom-tab.tab-active {
     border-width: 2px;
   }
