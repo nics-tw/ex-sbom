@@ -24,6 +24,7 @@ import (
 // Sentinel errors returned by Preview — handlers map these to HTTP status codes.
 var (
 	ErrXMLNotSupported      = errors.New("xml format is not supported")
+	ErrInvalidJSON          = errors.New("invalid JSON format")
 	ErrInvalidFileType      = errors.New("unsupported file type")
 	ErrInvalidSBOMFormat    = errors.New("unrecognized SBOM format")
 	ErrSPDXParseFailed      = errors.New("failed to parse SPDX")
@@ -42,6 +43,8 @@ func (s *Service) Preview(rawData []byte) (FormattedSBOM, string, time.Time, err
 func (s *Service) PreviewContext(ctx context.Context, rawData []byte) (FormattedSBOM, string, time.Time, error) {
 	switch detectFileType(rawData) {
 	case fileTypeJSON: // no-op: proceed to format detection below
+	case fileTypeInvalidJSON:
+		return FormattedSBOM{}, "", time.Time{}, ErrInvalidJSON
 	case fileTypeXML:
 		return FormattedSBOM{}, "", time.Time{}, ErrXMLNotSupported
 	default:
@@ -65,7 +68,7 @@ func (s *Service) PreviewContext(ctx context.Context, rawData []byte) (Formatted
 		return bom, HashSBOM(bom), spdxTimestamp(doc), nil
 
 	case sbomFormatCycloneDX:
-		cdxData := downgradeCDXSpecVersion(rawData)
+		cdxData, specDowngraded := downgradeCDXSpecVersionWithFlag(rawData)
 		decoder := cdx.NewBOMDecoder(bytes.NewReader(cdxData), cdx.BOMFileFormatJSON)
 		var bom cdx.BOM
 		if err := decoder.Decode(&bom); err != nil {
@@ -78,6 +81,10 @@ func (s *Service) PreviewContext(ctx context.Context, rawData []byte) (Formatted
 			return result, "", bomTimestamp, err
 		}
 		setReportSpecification(&result, rawData, keySpecVersion, "CycloneDX ")
+		if specDowngraded && result.ReportSource != nil {
+			result.ReportSource.EffectiveSpecification = fmt.Sprintf("CycloneDX %s", maxSupportedCDXSpec)
+			result.ReportSource.SpecDowngraded = true
+		}
 		applyKEV(&result, cisa.Current)
 		applyHistoricalLEV(ctx, &result)
 		sortFormattedSBOM(&result)
@@ -104,16 +111,30 @@ type fileType int
 const (
 	fileTypeUnknown fileType = iota
 	fileTypeJSON
+	fileTypeInvalidJSON
 	fileTypeXML
 )
 
 func detectFileType(data []byte) fileType {
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) == 0 {
+		return fileTypeUnknown
+	}
 	var js json.RawMessage
-	if json.Unmarshal(data, &js) == nil {
+	if json.Unmarshal(trimmed, &js) == nil {
 		return fileTypeJSON
 	}
-	if _, err := xml.NewDecoder(bytes.NewReader(data)).Token(); err == nil {
-		return fileTypeXML
+	if trimmed[0] == '{' || trimmed[0] == '[' {
+		return fileTypeInvalidJSON
+	}
+	if trimmed[0] == '<' {
+		tok, err := xml.NewDecoder(bytes.NewReader(trimmed)).Token()
+		if err == nil {
+			switch tok.(type) {
+			case xml.StartElement, xml.ProcInst, xml.Directive, xml.Comment:
+				return fileTypeXML
+			}
+		}
 	}
 	return fileTypeUnknown
 }
@@ -140,9 +161,14 @@ const maxSupportedCDXSpec = cdx.SpecVersion1_7
 // downgradeCDXSpecVersion leaves supported inputs intact. For newer versions,
 // it substitutes the highest supported version for a best-effort import.
 func downgradeCDXSpecVersion(data []byte) []byte {
+	out, _ := downgradeCDXSpecVersionWithFlag(data)
+	return out
+}
+
+func downgradeCDXSpecVersionWithFlag(data []byte) ([]byte, bool) {
 	var generic map[string]json.RawMessage
 	if err := json.Unmarshal(data, &generic); err != nil {
-		return data
+		return data, false
 	}
 
 	var specVersion string
@@ -150,25 +176,25 @@ func downgradeCDXSpecVersion(data []byte) []byte {
 		_ = json.Unmarshal(raw, &specVersion)
 	}
 	if specVersion == "" {
-		return data
+		return data, false
 	}
 
 	supported := fmt.Sprintf("%s", maxSupportedCDXSpec)
 	if compareSpecVersions(specVersion, supported) <= 0 {
-		return data
+		return data, false
 	}
 
 	encoded, err := json.Marshal(supported)
 	if err != nil {
-		return data
+		return data, false
 	}
 	generic[keySpecVersion] = encoded
 
 	downgraded, err := json.Marshal(generic)
 	if err != nil {
-		return data
+		return data, false
 	}
-	return downgraded
+	return downgraded, true
 }
 
 // compareSpecVersions compares two dotted version strings (e.g. "1.6", "1.10")

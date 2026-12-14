@@ -302,3 +302,37 @@ func TestRemediationUsesRepairCoverageToBreakDriverTies(t *testing.T) {
 	require.Equal(t, 2, got[0].Covered)
 	require.Equal(t, "a-one", got[1].Key)
 }
+
+func TestRemediationElevatesMaliciousPackageAdvisories(t *testing.T) {
+	threshold := RemediationThreshold
+	malDirect := Vuln{ID: "MAL-2025-20690"}
+	malAliased := Vuln{ID: "GHSA-9x64-5r7x-2q53", Aliases: []string{"MAL-2025-20690"}, CVSSScore: "9.8"}
+
+	bom := FormattedSBOM{ComponentInfo: map[string]Component{
+		"confirmed": {
+			Version:          "0.1.1",
+			InstalledVersion: &InstalledVersionEvidence{Ecosystem: "npm", Package: "flatmap-stream", Version: "0.1.1", Confirmed: true},
+			Vulns:            []Vuln{malDirect},
+		},
+		"unconfirmed": {
+			Version: "0.1.1",
+			Vulns:   []Vuln{malAliased},
+		},
+	}}
+
+	got := bom.RemediationAssessments(&threshold)
+	require.Len(t, got, 2)
+	require.Equal(t, "confirmed", got[0].Key)
+	require.Equal(t, RemediationUrgent, got[0].Driver.Priority)
+	require.True(t, got[0].Driver.Malicious)
+
+	require.Equal(t, "unconfirmed", got[1].Key)
+	require.Equal(t, RemediationElevated, got[1].Driver.Priority)
+	require.True(t, got[1].Driver.Malicious)
+
+	display := bom.RemediationByComponent()
+	require.True(t, display["confirmed"].Malicious)
+	require.Equal(t, "urgent", display["confirmed"].Priority)
+	require.True(t, display["unconfirmed"].Malicious)
+	require.Equal(t, "elevated", display["unconfirmed"].Priority)
+}

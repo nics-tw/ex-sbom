@@ -148,12 +148,7 @@ func (s *Service) FindVersionForSBOM(projectID domain.ProjectID, checksum string
 }
 
 func (s *Service) findExactVersion(projectID domain.ProjectID, checksum string, bom FormattedSBOM) (domain.Version, bool, error) {
-	legacy := legacyHashSBOM(bom)
-	checksums := []string{checksum}
-	if legacy != checksum {
-		checksums = append(checksums, legacy)
-	}
-	for _, candidate := range checksums {
+	for _, candidate := range historicalChecksums(checksum, bom) {
 		version, err := s.repo.FindVersionBySHA256(projectID, candidate)
 		if err == nil {
 			return version, false, nil
@@ -179,8 +174,8 @@ func (s *Service) findExactVersion(projectID domain.ProjectID, checksum string, 
 // findVersionWithOldOrder loads the compatibility index once under LockProject.
 func (s *Service) findVersionWithOldOrder(projectID domain.ProjectID, bom FormattedSBOM) (domain.Version, error) {
 	bom = normalizeOldFixVersionDisplay(bom)
-	checksum, legacy := HashSBOM(bom), legacyHashSBOM(bom)
-	if version, loaded := s.cache.findCompatibleVersion(projectID, checksum, legacy); loaded {
+	candidates := historicalChecksums(HashSBOM(bom), bom)
+	if version, loaded := s.cache.findCompatibleVersion(projectID, candidates...); loaded {
 		return version, nil
 	}
 
@@ -197,7 +192,7 @@ func (s *Service) findVersionWithOldOrder(projectID domain.ProjectID, bom Format
 		}
 	}
 	s.cache.setCompatibilityIndex(projectID, rows, len(records))
-	version, _ := s.cache.findCompatibleVersion(projectID, checksum, legacy)
+	version, _ := s.cache.findCompatibleVersion(projectID, candidates...)
 	return version, nil
 }
 

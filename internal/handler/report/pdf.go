@@ -40,12 +40,16 @@ func (h *Handler) CreatePDF(c *gin.Context) {
 	version := c.Param("name")
 	project, bom, err := h.svc.GetReportSnapshot(projectID, version)
 	if err != nil {
-		if errors.Is(err, domain.ErrVersionNotFound) || errors.Is(err, domain.ErrProjectNotFound) {
-			c.JSON(http.StatusNotFound, gin.H{msg.RespErr: err.Error()})
+		if errors.Is(err, domain.ErrVersionNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{msg.RespErr: err.Error(), msg.RespCode: msg.CodeSBOMNotFound})
+			return
+		}
+		if errors.Is(err, domain.ErrProjectNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{msg.RespErr: err.Error(), msg.RespCode: msg.CodeProjectNotFound})
 			return
 		}
 		slog.Error("Failed to load SBOM report", "error", err)
-		c.JSON(http.StatusInternalServerError, gin.H{msg.RespErr: "failed to load SBOM report"})
+		c.JSON(http.StatusInternalServerError, gin.H{msg.RespErr: "failed to load SBOM report", msg.RespCode: msg.CodeInternalError})
 		return
 	}
 
@@ -58,7 +62,7 @@ func (h *Handler) CreatePDF(c *gin.Context) {
 	var body bytes.Buffer
 	if err := pdf.Generate(&body, report); err != nil {
 		slog.Error("Failed to create PDF report", "error", err)
-		c.JSON(http.StatusInternalServerError, gin.H{msg.RespErr: "failed to create PDF"})
+		c.JSON(http.StatusInternalServerError, gin.H{msg.RespErr: "failed to create PDF", msg.RespCode: msg.CodeInternalError})
 		return
 	}
 

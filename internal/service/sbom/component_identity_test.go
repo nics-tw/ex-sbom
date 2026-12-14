@@ -64,6 +64,11 @@ func TestPreviewRetainsFindingsForSameNamePackages(t *testing.T) {
 			affected := bom.ComponentInfo[secondKey]
 			require.Equal(t, "fixture", affected.Name)
 			require.Equal(t, tt.secondVersion, affected.Version)
+			if tt.secondVersion == "NOASSERTION" {
+				require.Equal(t, "2.0.0", affected.EffectiveVersion)
+			} else {
+				require.Empty(t, affected.EffectiveVersion)
+			}
 			require.Equal(t, "2.0.0", affected.ConfirmedInstalledVersion())
 			require.Len(t, affected.Vulns, 1)
 			require.Equal(t, "TEST-1", affected.Vulns[0].ID)
@@ -284,6 +289,87 @@ func TestDiffSBOMsWhenSameNamePackageIsAddedOrRemoved(t *testing.T) {
 	require.Empty(t, removedLevel.Added)
 	require.Empty(t, removedLevel.Changed)
 	require.Equal(t, checksum, HashSBOM(single))
+}
+
+func TestEffectiveComponentVersion(t *testing.T) {
+	require.Equal(t, "0.0.8", effectiveComponentVersion("UNKNOWN", "0.0.8"))
+	require.Equal(t, "0.0.8", effectiveComponentVersion("NOASSERTION", "0.0.8"))
+	require.Empty(t, effectiveComponentVersion("1.0.0", "0.0.8"))
+	require.Empty(t, effectiveComponentVersion("UNKNOWN", "UNKNOWN"))
+}
+
+func TestPreviewSetsEffectiveVersionForUnsupportedEcosystemPURL(t *testing.T) {
+	original := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = original })
+	http.DefaultTransport = sameNameOSVFixture{}
+
+	cases := []struct {
+		name             string
+		raw              string
+		wantVersion      string
+		wantEffective    string
+		wantReportStatus QueryStatus
+		wantCompStatus   QueryStatus
+		wantCompReason   string
+	}{
+		{
+			name: "CycloneDX unsupported ecosystem with UNKNOWN version",
+			raw: `{"bomFormat":"CycloneDX","specVersion":"1.7","version":1,
+				"components":[{"type":"library","bom-ref":"internal-lib","name":"internal-lib","version":"UNKNOWN","purl":"pkg:generic/internal-lib@2.0.0"}]}`,
+			wantVersion:      "UNKNOWN",
+			wantEffective:    "2.0.0",
+			wantReportStatus: QueryNotRun,
+			wantCompStatus:   QueryNotRun,
+			wantCompReason:   QueryReasonUnsupportedEcosystem,
+		},
+		{
+			name: "SPDX unsupported ecosystem with NOASSERTION version",
+			raw: `{"spdxVersion":"SPDX-2.3","SPDXID":"SPDXRef-DOCUMENT","name":"fixture",
+				"dataLicense":"CC0-1.0","documentNamespace":"https://example.org/fixture",
+				"creationInfo":{"created":"2025-01-01T00:00:00Z","creators":["Tool: fixture"]},
+				"packages":[{"SPDXID":"SPDXRef-internal-lib","name":"internal-lib","versionInfo":"NOASSERTION","externalRefs":[
+					{"referenceCategory":"PACKAGE-MANAGER","referenceType":"purl","referenceLocator":"pkg:generic/internal-lib@2.0.0"}]}]}`,
+			wantVersion:      "NOASSERTION",
+			wantEffective:    "2.0.0",
+			wantReportStatus: QueryNotRun,
+			wantCompStatus:   QueryNotRun,
+			wantCompReason:   QueryReasonUnsupportedEcosystem,
+		},
+		{
+			name: "CycloneDX unsupported ecosystem with empty version",
+			raw: `{"bomFormat":"CycloneDX","specVersion":"1.7","version":1,
+				"components":[{"type":"library","bom-ref":"internal-lib","name":"internal-lib","purl":"pkg:generic/internal-lib@2.0.0"}]}`,
+			wantVersion:      "",
+			wantEffective:    "2.0.0",
+			wantReportStatus: QueryNotRun,
+			wantCompStatus:   QueryNotRun,
+			wantCompReason:   QueryReasonUnsupportedEcosystem,
+		},
+		{
+			name: "CycloneDX supported ecosystem with empty version puts PURL version in Version",
+			raw: `{"bomFormat":"CycloneDX","specVersion":"1.7","version":1,
+				"components":[{"type":"library","bom-ref":"fixture","name":"fixture","purl":"pkg:npm/fixture@2.0.0"}]}`,
+			wantVersion:      "2.0.0",
+			wantEffective:    "",
+			wantReportStatus: QueryCompleted,
+			wantCompStatus:   QueryCompleted,
+			wantCompReason:   "",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			bom, _, _, err := (&Service{}).Preview([]byte(tc.raw))
+			require.NoError(t, err)
+			require.Equal(t, tc.wantReportStatus, bom.ReportSource.Status)
+			require.Len(t, bom.Components, 1)
+			comp := bom.ComponentInfo[bom.Components[0]]
+			require.Equal(t, tc.wantVersion, comp.Version)
+			require.Equal(t, tc.wantEffective, comp.EffectiveVersion)
+			require.Equal(t, tc.wantCompStatus, comp.QueryStatus)
+			require.Equal(t, tc.wantCompReason, comp.QueryReason)
+		})
+	}
 }
 
 type sameNameOSVFixture struct{}

@@ -39,6 +39,9 @@ func GetScanResult(localPath string) (map[PackageVersion]models.PackageVulns, Qu
 	}
 
 	result, err := osvscanner.DoScan(scannerAction)
+	if errors.Is(err, osvscanner.ErrNoPackagesFound) {
+		return map[PackageVersion]models.PackageVulns{}, QueryObservation{}, nil
+	}
 	if err != nil && !errors.Is(err, osvscanner.ErrVulnerabilitiesFound) {
 		return nil, QueryObservation{}, err
 	}
@@ -71,12 +74,18 @@ func IdentifyPackage(name, version, locator string) PackageVersion {
 	if err != nil {
 		return PackageVersion{}
 	}
+	ecosystem := EcosystemFromPURL(p)
+	return packageIdentity(name, version, ecosystem, &p)
+}
+
+// EcosystemFromPURL returns the OSV ecosystem string for a parsed PURL, or empty if unsupported.
+func EcosystemFromPURL(p purl.PackageURL) string {
 	info := extractor.Package{PURLType: p.Type}
 	ecosystem := info.Ecosystem()
 	if ecosystem.IsEmpty() {
 		ecosystem = purlecosystem.FromPURL(&p)
 	}
-	return packageIdentity(name, version, ecosystem.String(), &p)
+	return ecosystem.String()
 }
 
 func packageIdentity(name, version, ecosystem string, p *purl.PackageURL) PackageVersion {
@@ -95,7 +104,7 @@ func packageIdentity(name, version, ecosystem string, p *purl.PackageURL) Packag
 	// Keep this identity aligned with the name SCALIBR sends to OSV.
 	switch {
 	case ecosystem == "PyPI":
-		name = normalizePythonName(name)
+		name = NormalizePythonName(name)
 	case ecosystem == "Go" && name == "go":
 		return PackageVersion{Ecosystem: ecosystem, Name: "stdlib", Version: version}
 	case p.Namespace != "" && !isOSPURLType(p.Type):
@@ -128,7 +137,8 @@ func isOSPURLType(purlType string) bool {
 	}
 }
 
-func normalizePythonName(name string) string {
+// NormalizePythonName normalizes PyPI package names per PEP 503.
+func NormalizePythonName(name string) string {
 	var normalized strings.Builder
 	lastSeparator := false
 	for _, char := range strings.ToLower(name) {

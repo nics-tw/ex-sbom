@@ -8,6 +8,7 @@ package sbom
 
 import (
 	"bytes"
+	"encoding/json"
 	"ex-sbom/internal/domain"
 	"ex-sbom/internal/handler/middleware"
 	"ex-sbom/internal/repository"
@@ -225,4 +226,170 @@ func TestPreviewTokenBindsInstalledVersionEvidence(t *testing.T) {
 	assert.NotEqual(t, checksum, changed)
 	assert.False(t, h.validPreviewToken(token, 1, changed, time.Time{}, nil))
 	assert.True(t, h.validPreviewToken(token, 1, checksum, time.Time{}, nil))
+}
+
+type conflictRepo struct {
+	repository.Repository
+	existingBySHA string
+	createErr     error
+	renameErr     error
+}
+
+func (conflictRepo) ProjectExists(_ domain.ProjectID) (bool, error) { return true, nil }
+func (r conflictRepo) FindVersionBySHA256(_ domain.ProjectID, _ string) (domain.Version, error) {
+	return r.existingBySHA, nil
+}
+func (r conflictRepo) CreateSBOM(_ domain.ProjectID, _ domain.Version, _ any, _ time.Time, _ string) error {
+	return r.createErr
+}
+func (r conflictRepo) RenameVersion(_ domain.ProjectID, _, _ domain.Version) error {
+	return r.renameErr
+}
+
+func TestPreviewReturnsStructuredErrorCodes(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := New(ssbom.NewService(notFoundRepo{}, ssbom.NewInMemoryCache()), nil)
+	router := gin.New()
+	router.POST("/preview", func(c *gin.Context) {
+		c.Set(middleware.ProjectIDKey, int64(1))
+		h.Preview(c)
+	})
+
+	for _, tc := range []struct {
+		name     string
+		content  string
+		wantCode string
+	}{
+		{"truncated JSON", `{"bomFormat": "CycloneDX", "components": [`, msg.CodeInvalidJSON},
+		{"XML SBOM", `<?xml version="1.0"?><bom></bom>`, msg.CodeXMLNotSupported},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			writer := multipart.NewWriter(&buf)
+			part, err := writer.CreateFormFile("file", "input.json")
+			assert.NoError(t, err)
+			_, err = part.Write([]byte(tc.content))
+			assert.NoError(t, err)
+			assert.NoError(t, writer.Close())
+
+			req := httptest.NewRequest(http.MethodPost, "/preview", &buf)
+			req.Header.Set("Content-Type", writer.FormDataContentType())
+			w := httptest.NewRecorder()
+			router.ServeHTTP(w, req)
+
+			assert.Equal(t, http.StatusBadRequest, w.Code)
+			var body map[string]any
+			assert.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+			assert.Equal(t, tc.wantCode, body[msg.RespCode])
+		})
+	}
+}
+
+func TestConflictErrorsIncludeCodeAndParams(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	bom := ssbom.FormattedSBOM{}
+	hash := domain.SHA256(ssbom.HashSBOM(bom))
+
+	t.Run("duplicate file on create", func(t *testing.T) {
+		svc := ssbom.NewService(conflictRepo{existingBySHA: "shop1"}, ssbom.NewInMemoryCache())
+		h := New(svc, nil)
+		token, err := h.previewToken(1, hash, time.Time{}, nil)
+		assert.NoError(t, err)
+
+		router := gin.New()
+		router.POST("/sboms", func(c *gin.Context) {
+			c.Set(middleware.ProjectIDKey, int64(1))
+			h.Create(c)
+		})
+		body := fmt.Sprintf(`{"version":"shop2","bom_result":{},"sha256":%q,"preview_token":%q}`, hash, token)
+		req := httptest.NewRequest(http.MethodPost, "/sboms", bytes.NewBufferString(body))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+
+		assert.Equal(t, http.StatusConflict, w.Code)
+		var resp map[string]any
+		assert.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+		assert.Equal(t, msg.CodeDuplicateFile, resp[msg.RespCode])
+		assert.Equal(t, map[string]any{"existing_version": "shop1"}, resp[msg.RespParams])
+	})
+
+	t.Run("duplicate version on rename", func(t *testing.T) {
+		svc := ssbom.NewService(conflictRepo{renameErr: repository.ErrVersionExists}, ssbom.NewInMemoryCache())
+		h := New(svc, nil)
+		router := gin.New()
+		router.PUT("/sboms/:name", func(c *gin.Context) {
+			c.Set(middleware.ProjectIDKey, int64(1))
+			h.Rename(c)
+		})
+		req := httptest.NewRequest(http.MethodPut, "/sboms/v1", bytes.NewBufferString(`{"version":"shop1"}`))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+
+		assert.Equal(t, http.StatusConflict, w.Code)
+		var resp map[string]any
+		assert.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+		assert.Equal(t, msg.CodeVersionExists, resp[msg.RespCode])
+		assert.Equal(t, map[string]any{"version": "shop1"}, resp[msg.RespParams])
+	})
+}
+
+type listVersionsRepo struct {
+	repository.Repository
+	versions []domain.VersionInfo
+}
+
+func (r listVersionsRepo) GetAllVersions(_ domain.ProjectID) ([]domain.VersionInfo, error) {
+	return r.versions, nil
+}
+
+func TestListVersionsIncludesSeverityCountsAndDelta(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	now := time.Now().UTC()
+	cache := ssbom.NewInMemoryCache()
+	cache.Set(1, "v1", ssbom.FormattedSBOM{
+		ComponentInfo: map[string]ssbom.Component{
+			"a": {VulnNumber: 2, Vulns: []ssbom.Vuln{{ID: "1", CVSSScore: "9.8"}, {ID: "2", CVSSScore: "5.0"}}},
+		},
+	})
+	cache.Set(1, "v2", ssbom.FormattedSBOM{
+		ComponentInfo: map[string]ssbom.Component{
+			"a": {VulnNumber: 1, Vulns: []ssbom.Vuln{{ID: "1", CVSSScore: "7.5"}}},
+		},
+	})
+
+	svc := ssbom.NewService(listVersionsRepo{
+		versions: []domain.VersionInfo{
+			{Version: "v2", CreatedAt: now},
+			{Version: "v1", CreatedAt: now.Add(-time.Hour)},
+		},
+	}, cache)
+	h := New(svc, nil)
+
+	router := gin.New()
+	router.GET("/versions", func(c *gin.Context) {
+		c.Set(middleware.ProjectIDKey, int64(1))
+		h.ListVersions(c)
+	})
+
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/versions", nil))
+	assert.Equal(t, http.StatusOK, w.Code)
+
+	var resp struct {
+		Data []versionListItem `json:"data"`
+	}
+	assert.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+	assert.Len(t, resp.Data, 2)
+
+	assert.Equal(t, "v2", resp.Data[0].Version)
+	assert.Equal(t, 1, *resp.Data[0].VulnCount)
+	assert.Equal(t, ssbom.SeverityCounts{High: 1}, *resp.Data[0].SeverityCounts)
+	assert.Equal(t, ssbom.SeverityCounts{Critical: -1, High: 1, Medium: -1}, *resp.Data[0].SeverityDelta)
+
+	assert.Equal(t, "v1", resp.Data[1].Version)
+	assert.Equal(t, 2, *resp.Data[1].VulnCount)
+	assert.Nil(t, resp.Data[1].SeverityDelta)
 }

@@ -99,10 +99,10 @@ func TestAliasGroupCVSSFallback(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			const scannedID = "TEST-PRIMARY"
-			const aliasID = "CVE-2025-1234"
+			const aliasID = "TEST-ALIAS"
 			pkg := models.PackageVulns{
 				Vulnerabilities: []*osvschema.Vulnerability{
-					{Id: scannedID, Aliases: []string{aliasID}},
+					{Id: scannedID},
 					{Id: aliasID, Severity: []*osvschema.Severity{tc.severity}},
 				},
 				Groups: []models.GroupInfo{{IDs: []string{scannedID, aliasID}, MaxSeverity: tc.score}},
@@ -117,4 +117,30 @@ func TestAliasGroupCVSSFallback(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestCountBySeverity(t *testing.T) {
+	bom := FormattedSBOM{
+		ComponentInfo: map[string]Component{
+			"a": {Vulns: []Vuln{
+				{ID: "1", CVSSScore: "9.8"},
+				{ID: "2", CVSSScore: "7.0"},
+				{ID: "3", CVSSScore: "4.0"},
+			}},
+			"b": {Vulns: []Vuln{
+				{ID: "4", CVSSScore: "0.1"},
+				{ID: "5", CVSSScore: "0.0"},
+				{ID: "6", CVSSScore: ""},
+				{ID: "7", CVSSScore: "invalid"},
+			}},
+		},
+	}
+	require.Equal(t, SeverityCounts{
+		Critical: 1,
+		High:     1,
+		Medium:   1,
+		Low:      1,
+		None:     1,
+		Unknown:  2,
+	}, CountBySeverity(bom))
 }

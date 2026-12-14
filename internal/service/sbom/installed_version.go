@@ -45,6 +45,15 @@ func usableVersion(v string) string {
 	}
 }
 
+// effectiveComponentVersion returns the usable scanned/PURL version when the
+// declared version is empty or a placeholder, or empty if no fallback applies.
+func effectiveComponentVersion(declared, scanned string) string {
+	if usableVersion(declared) != "" {
+		return ""
+	}
+	return usableVersion(scanned)
+}
+
 func sameInstalledVersion(ecosystem, a, b string) bool {
 	if ecosystem == "PyPI" {
 		// The parser also accepts infinity as a range boundary.

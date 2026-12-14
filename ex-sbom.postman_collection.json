@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "ex-sbom",
-    "description": "# Overview\n\nThis file is the API documentation of the [ex-sbom](https://github.com/nics-tw/ex-sbom) tool.\n\nAll responses are JSON with the shape `{ \"data\": ... }` on success, `{ \"msg\": \"ok\", ... }` for simple acknowledgements, or `{ \"error\": \"...\" }` on failure (the PDF report endpoint returns a binary `application/pdf` body instead).\n\n## Typical workflow\n\n1. **Create project** to obtain a `projectId`.\n2. **Preview SBOM** by uploading a CycloneDX or SPDX (JSON) file — this parses and scans it without saving.\n3. **Create SBOM** using the values returned by Preview to persist it as a named version.\n4. Explore with the **Topology**, **Analysis** (diff / search) and **PDF report** endpoints.\n\n## Collection variables\n\n- `baseUrl` — the server base URL (default `http://localhost:8080`).\n- `projectId` — the numeric project id returned by *Create project*.\n- `sbomName` — the SBOM version name.\n\n> Note: uploading / previewing an SBOM requires internet access, because osv-scanner queries the OSV API for vulnerability data.",
+    "description": "# Overview\n\nThis file is the API documentation of the [ex-sbom](https://github.com/nics-tw/ex-sbom) tool.\n\nAll responses are JSON with the shape `{ \"data\": ... }` on success, `{ \"msg\": \"ok\", ... }` for simple acknowledgements, or `{ \"error\": \"...\", \"code\": \"...\", \"params\": { ... } }` on failure (`params` included when applicable; the PDF report endpoint returns a binary `application/pdf` body instead).\n\n## Typical workflow\n\n1. **Create project** to obtain a `projectId`.\n2. **Preview SBOM** by uploading a CycloneDX or SPDX (JSON) file — this parses and scans it without saving.\n3. **Create SBOM** using the values returned by Preview to persist it as a named version.\n4. Explore with the **Topology**, **Analysis** (diff / search) and **PDF report** endpoints.\n\n## Collection variables\n\n- `baseUrl` — the server base URL (default `http://localhost:8080`).\n- `projectId` — the numeric project id returned by *Create project*.\n- `sbomName` — the SBOM version name.\n\n> Note: uploading / previewing an SBOM requires internet access, because osv-scanner queries the OSV API for vulnerability data.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -172,7 +172,7 @@
                 "versions"
               ]
             },
-            "description": "Return all stored SBOM versions for the project, newest first."
+            "description": "Return all stored SBOM versions for the project, newest first, including `vuln_count`, `severity_counts`, and `severity_delta` (against the preceding version) when loaded."
           },
           "response": []
         },
@@ -193,7 +193,7 @@
                 "preview"
               ]
             },
-            "description": "Parse an uploaded SBOM file (CycloneDX or SPDX, JSON) and return the parsed result WITHOUT saving it. Use `multipart/form-data` with a `file` field. The response includes `bom_result`, `sha256`, `bom_timestamp`, `preview_token`, `filename`, `existing_version` (non-empty if a version with the same SHA-256 already exists) and a `summary`. Feed these values into `Create SBOM` to persist the result.",
+            "description": "Parse an uploaded SBOM file (CycloneDX or SPDX, JSON) and return the parsed result WITHOUT saving it. Use `multipart/form-data` with a `file` field. The response includes `bom_result` (with `report_source` fields `spec_downgraded`, `effective_specification`, `has_dependency_info`, and `query_status` including `not_run` when no queryable PURLs exist), `sha256`, `bom_timestamp`, `preview_token`, `filename`, `existing_version` (non-empty if a version with the same SHA-256 already exists) and a `summary` (`component_count`, `vuln_count`, `severity_counts`). Malformed JSON returns 400 with `code: \"INVALID_JSON\"`. Feed these values into `Create SBOM` to persist the result.",
             "body": {
               "mode": "formdata",
               "formdata": [
@@ -229,7 +229,7 @@
                 "sboms"
               ]
             },
-            "description": "Persist a previously previewed SBOM under a version name. Body fields: `version`, `bom_result` (the object from Preview), `sha256`, `bom_timestamp`, required `preview_token` copied from Preview. Missing or invalid tokens return 400; preview again after a server restart. Returns 409 if the same version name or the same SHA-256 already exists.",
+            "description": "Persist a previously previewed SBOM under a version name. Body fields: `version`, `bom_result` (the object from Preview), `sha256`, `bom_timestamp`, required `preview_token` copied from Preview. Missing or invalid tokens return 400 (`INVALID_PREVIEW_TOKEN`); preview again after a server restart. Returns 409 with `code: \"VERSION_EXISTS\"` (`params.version`) or `code: \"DUPLICATE_FILE\"` (`params.existing_version`).",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"version\": \"v1.0.0\",\n  \"bom_result\": {\n    \"__note__\": \"paste the bom_result object returned by the Preview SBOM endpoint here\"\n  },\n  \"sha256\": \"<sha256 from preview>\",\n  \"bom_timestamp\": \"2026-01-01T00:00:00Z\",\n  \"preview_token\": \"<preview_token from preview>\"\n}",
@@ -354,7 +354,7 @@
                 }
               ]
             },
-            "description": "Compare two SBOM versions in the project and return added / removed / changed components with vulnerability summary metrics."
+            "description": "Compare two SBOM versions in the project and return added / removed / changed components with `total_vulns_a`, `total_vulns_b`, `severity_counts_a`, `severity_counts_b`, `severity_delta`, per-side flags (`has_vuln_a/b`, `has_vuln_dep_a/b`), `effective_version_a/b`, `change_reasons`, and `max_epss_partial_a/b` / `max_lev_partial_a/b`."
           },
           "response": []
         },
@@ -407,9 +407,23 @@
                 "sboms",
                 "{{sbomName}}",
                 "topology"
+              ],
+              "query": [
+                {
+                  "key": "kev",
+                  "value": "true",
+                  "disabled": true,
+                  "description": "optional, filter to components with CISA KEV-listed findings (true|false|1|0)"
+                },
+                {
+                  "key": "severity",
+                  "value": "critical,high",
+                  "disabled": true,
+                  "description": "optional, comma-separated CVSS severity buckets (critical,high,medium,low,none,unknown)"
+                }
               ]
             },
-            "description": "Return components grouped by dependency depth, including which components have vulnerabilities or vulnerable dependencies."
+            "description": "Return components grouped by dependency depth (sorted by level), including which components have vulnerabilities or vulnerable dependencies. Supports optional `kev` and `severity` filters."
           },
           "response": []
         },
@@ -462,7 +476,7 @@
                 }
               ]
             },
-            "description": "Return detailed information for a single component, including vulnerabilities, licences and suggested fix version."
+            "description": "Return detailed information for a single component, including `effective_version` (when declared version is a placeholder), `query_status`, `query_reason`, vulnerabilities (with `cwe_ids`), `remediation` (including `malicious`), licences and suggested fix version."
           },
           "response": []
         },

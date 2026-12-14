@@ -37,3 +37,29 @@ func advisoryReference(v *osvschema.Vulnerability, displayID string) (aliases []
 	}
 	return
 }
+
+func advisoryCWEIDs(v *osvschema.Vulnerability) []string {
+	db := v.GetDatabaseSpecific()
+	if db == nil {
+		return nil
+	}
+	field, ok := db.GetFields()["cwe_ids"]
+	if !ok || field == nil {
+		return nil
+	}
+	list := field.GetListValue()
+	if list == nil {
+		return nil
+	}
+	var cwes []string
+	for _, val := range list.GetValues() {
+		if id := strings.TrimSpace(val.GetStringValue()); id != "" {
+			cwes = append(cwes, id)
+		}
+	}
+	if len(cwes) == 0 {
+		return nil
+	}
+	slices.Sort(cwes)
+	return slices.Compact(cwes)
+}

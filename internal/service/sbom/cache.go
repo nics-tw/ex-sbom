@@ -6,6 +6,7 @@ package ssbom
 
 import (
 	"encoding/json"
+	"slices"
 	"sync"
 
 	"ex-sbom/internal/domain"
@@ -25,7 +26,7 @@ type Cache interface {
 	All(projectID domain.ProjectID) map[domain.Version]FormattedSBOM
 
 	// The compatibility index represents all readable rows from an authoritative project load.
-	findCompatibleVersion(projectID domain.ProjectID, checksum, legacy string) (version domain.Version, loaded bool)
+	findCompatibleVersion(projectID domain.ProjectID, checksums ...string) (version domain.Version, loaded bool)
 	setCompatibilityIndex(projectID domain.ProjectID, rows map[domain.Version]compatibilityEntry, nextOrder int)
 	setPersisted(projectID domain.ProjectID, name domain.Version, sbom FormattedSBOM, persistedSHA domain.SHA256)
 
@@ -136,7 +137,7 @@ func (c *inMemoryCache) set(projectID domain.ProjectID, name domain.Version, sbo
 	c.data[projectID][name] = newCachedVersion(sbom)
 }
 
-func (c *inMemoryCache) findCompatibleVersion(projectID domain.ProjectID, checksum, legacy string) (domain.Version, bool) {
+func (c *inMemoryCache) findCompatibleVersion(projectID domain.ProjectID, checksums ...string) (domain.Version, bool) {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	index := c.compatibility[projectID]
@@ -147,7 +148,7 @@ func (c *inMemoryCache) findCompatibleVersion(projectID domain.ProjectID, checks
 	var version domain.Version
 	oldest := index.nextOrder
 	for name, row := range index.rows {
-		if (row.checksum == checksum || row.checksum == legacy) && row.order < oldest {
+		if slices.Contains(checksums, row.checksum) && row.order < oldest {
 			version, oldest = name, row.order
 		}
 	}

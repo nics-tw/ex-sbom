@@ -30,6 +30,7 @@ type RemediationDisplay struct {
 	LEVCVE             string   `json:"lev_cve,omitempty"`
 	Likelihood         *float64 `json:"likelihood,omitempty"`
 	LikelihoodComplete bool     `json:"likelihood_complete"`
+	Malicious          bool     `json:"malicious,omitempty"`
 }
 
 var displayPriorities = [...]string{
@@ -68,6 +69,15 @@ func (bom FormattedSBOM) RemediationByComponent() map[string]RemediationDisplay 
 				}
 			}
 		}
+		malicious := driver.Malicious
+		if !malicious {
+			for _, v := range component.Vulns {
+				if IsMaliciousPackage(v) {
+					malicious = true
+					break
+				}
+			}
+		}
 		display := RemediationDisplay{
 			DisplayName: assessment.Name, Indirect: bom.ComponentToLevel[assessment.Key] > 0,
 			Priority: displayPriorities[driver.Priority],
@@ -78,6 +88,7 @@ func (bom FormattedSBOM) RemediationByComponent() map[string]RemediationDisplay 
 			DriverKEVStatus: displayKEV(driverKEV), DriverKEVIDs: append([]string{}, driverIDs...),
 			Covered: assessment.Covered, Total: len(component.Vulns),
 			LikelihoodComplete: driver.Signal.Complete, LEVDisabled: bom.ReportSource.LEVDisabled(),
+			Malicious: malicious,
 		}
 		if driver.HasCVSS {
 			value := driver.CVSS

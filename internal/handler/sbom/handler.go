@@ -68,6 +68,14 @@ func (h *Handler) List(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{msg.RespData: versions})
 }
 
+type versionListItem struct {
+	Version        domain.Version        `json:"version"`
+	CreatedAt      time.Time             `json:"created_at"`
+	VulnCount      *int                  `json:"vuln_count,omitempty"`
+	SeverityCounts *ssbom.SeverityCounts `json:"severity_counts,omitempty"`
+	SeverityDelta  *ssbom.SeverityCounts `json:"severity_delta,omitempty"`
+}
+
 // ListVersions returns all stored SBOM versions for a project, newest first.
 // GET /projects/:id/versions
 func (h *Handler) ListVersions(c *gin.Context) {
@@ -79,15 +87,28 @@ func (h *Handler) ListVersions(c *gin.Context) {
 	versions, err := h.sbomSvc.ListVersions(projectID)
 	if err != nil {
 		slog.Error("Failed to list versions", "projectID", projectID, "error", err)
-		c.JSON(http.StatusInternalServerError, gin.H{msg.RespErr: err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{msg.RespErr: err.Error(), msg.RespCode: msg.CodeInternalError})
 		return
 	}
 
-	if versions == nil {
-		versions = []domain.VersionInfo{}
+	items := make([]versionListItem, len(versions))
+	for i, v := range versions {
+		items[i] = versionListItem{Version: v.Version, CreatedAt: v.CreatedAt}
+		if bom, getErr := h.sbomSvc.Get(projectID, v.Version); getErr == nil {
+			vc := countVulns(bom)
+			sc := ssbom.CountBySeverity(bom)
+			items[i].VulnCount = &vc
+			items[i].SeverityCounts = &sc
+		}
+	}
+	for i := 0; i < len(items)-1; i++ {
+		if items[i].SeverityCounts != nil && items[i+1].SeverityCounts != nil {
+			delta := ssbom.DiffSeverityCounts(*items[i+1].SeverityCounts, *items[i].SeverityCounts)
+			items[i].SeverityDelta = &delta
+		}
 	}
 
-	c.JSON(http.StatusOK, gin.H{msg.RespData: versions})
+	c.JSON(http.StatusOK, gin.H{msg.RespData: items})
 }
 
 // Rename updates the version name for an existing SBOM.
@@ -103,22 +124,30 @@ func (h *Handler) Rename(c *gin.Context) {
 		Version domain.Version `json:"version"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil || body.Version == "" {
-		c.JSON(http.StatusBadRequest, gin.H{msg.RespErr: fmt.Sprintf(msg.ErrMissingParam, "version")})
+		c.JSON(http.StatusBadRequest, gin.H{
+			msg.RespErr:    fmt.Sprintf(msg.ErrMissingParam, "version"),
+			msg.RespCode:   msg.CodeMissingParam,
+			msg.RespParams: gin.H{"param": "version"},
+		})
 		return
 	}
 
 	if err := h.sbomSvc.Rename(projectID, oldVersion, body.Version); err != nil {
 		if errors.Is(err, repository.ErrVersionNotFound) {
-			c.JSON(http.StatusNotFound, gin.H{msg.RespErr: msg.ErrSBOMNotFound})
+			c.JSON(http.StatusNotFound, gin.H{msg.RespErr: msg.ErrSBOMNotFound, msg.RespCode: msg.CodeSBOMNotFound})
 			return
 		}
 		if errors.Is(err, repository.ErrVersionExists) {
-			c.JSON(http.StatusConflict, gin.H{msg.RespErr: fmt.Sprintf("版本「%s」已存在", body.Version)})
+			c.JSON(http.StatusConflict, gin.H{
+				msg.RespErr:    fmt.Sprintf("版本「%s」已存在", body.Version),
+				msg.RespCode:   msg.CodeVersionExists,
+				msg.RespParams: gin.H{"version": body.Version},
+			})
 			return
 		}
 
 		slog.Error("Failed to rename SBOM version", "error", err)
-		c.JSON(http.StatusInternalServerError, gin.H{msg.RespErr: err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{msg.RespErr: err.Error(), msg.RespCode: msg.CodeInternalError})
 		return
 	}
 
@@ -137,24 +166,28 @@ func (h *Handler) Delete(c *gin.Context) {
 	version := c.Param("name")
 	if len(version) == 0 {
 		slog.Error("Missing SBOM version", "error", msg.ErrMissingParam)
-		c.JSON(http.StatusBadRequest, gin.H{msg.RespErr: fmt.Sprintf(msg.ErrMissingParam, "name")})
+		c.JSON(http.StatusBadRequest, gin.H{
+			msg.RespErr:    fmt.Sprintf(msg.ErrMissingParam, "name"),
+			msg.RespCode:   msg.CodeMissingParam,
+			msg.RespParams: gin.H{"param": "name"},
+		})
 		return
 	}
 
 	if err := h.sbomSvc.Delete(projectID, version); err != nil {
 		if errors.Is(err, repository.ErrVersionNotFound) {
-			c.JSON(http.StatusNotFound, gin.H{msg.RespErr: msg.ErrSBOMNotFound})
+			c.JSON(http.StatusNotFound, gin.H{msg.RespErr: msg.ErrSBOMNotFound, msg.RespCode: msg.CodeSBOMNotFound})
 			return
 		}
 		slog.Error("Failed to delete SBOM", "version", util.LogSafe(version), "error", err)
-		c.JSON(http.StatusInternalServerError, gin.H{msg.RespErr: err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{msg.RespErr: err.Error(), msg.RespCode: msg.CodeInternalError})
 		return
 	}
 
 	versions, corrupted, err := h.projectSvc.Load(projectID)
 	if err != nil {
 		slog.Error("Failed to reload project", "projectID", projectID, "error", err)
-		c.JSON(http.StatusInternalServerError, gin.H{msg.RespErr: err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{msg.RespErr: err.Error(), msg.RespCode: msg.CodeInternalError})
 		return
 	}
 
@@ -181,13 +214,17 @@ func (h *Handler) Diff(c *gin.Context) {
 	nameA := c.Query("a")
 	nameB := c.Query("b")
 	if nameA == "" || nameB == "" {
-		c.JSON(http.StatusBadRequest, gin.H{msg.RespErr: "both 'a' and 'b' query parameters are required"})
+		c.JSON(http.StatusBadRequest, gin.H{
+			msg.RespErr:    "both 'a' and 'b' query parameters are required",
+			msg.RespCode:   msg.CodeMissingParam,
+			msg.RespParams: gin.H{"param": "a,b"},
+		})
 		return
 	}
 
 	result, err := h.sbomSvc.Diff(projectID, nameA, nameB)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{msg.RespErr: err.Error()})
+		c.JSON(http.StatusNotFound, gin.H{msg.RespErr: err.Error(), msg.RespCode: msg.CodeSBOMNotFound})
 		return
 	}
 
@@ -203,7 +240,11 @@ func (h *Handler) Search(c *gin.Context) {
 
 	query := c.Query("q")
 	if query == "" {
-		c.JSON(http.StatusBadRequest, gin.H{msg.RespErr: "query parameter 'q' is required"})
+		c.JSON(http.StatusBadRequest, gin.H{
+			msg.RespErr:    "query parameter 'q' is required",
+			msg.RespCode:   msg.CodeMissingParam,
+			msg.RespParams: gin.H{"param": "q"},
+		})
 		return
 	}
 
@@ -237,11 +278,11 @@ func (h *Handler) Preview(c *gin.Context) {
 	if err != nil {
 		var maxBytesErr *http.MaxBytesError
 		if errors.As(err, &maxBytesErr) {
-			c.JSON(http.StatusRequestEntityTooLarge, gin.H{msg.RespErr: msg.ErrFileTooLarge})
+			c.JSON(http.StatusRequestEntityTooLarge, gin.H{msg.RespErr: msg.ErrFileTooLarge, msg.RespCode: msg.CodeFileTooLarge})
 			return
 		}
 
-		c.JSON(http.StatusBadRequest, gin.H{msg.RespErr: msg.ErrBindingJSON})
+		c.JSON(http.StatusBadRequest, gin.H{msg.RespErr: msg.ErrBindingJSON, msg.RespCode: msg.CodeInvalidRequest})
 		return
 	}
 	defer file.Close()
@@ -253,11 +294,11 @@ func (h *Handler) Preview(c *gin.Context) {
 
 	sbomData, err := io.ReadAll(io.LimitReader(file, MaxSBOMUploadBytes+1))
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{msg.RespErr: msg.ErrBindingJSON})
+		c.JSON(http.StatusBadRequest, gin.H{msg.RespErr: msg.ErrBindingJSON, msg.RespCode: msg.CodeInvalidRequest})
 		return
 	}
 	if int64(len(sbomData)) > MaxSBOMUploadBytes {
-		c.JSON(http.StatusRequestEntityTooLarge, gin.H{msg.RespErr: msg.ErrFileTooLarge})
+		c.JSON(http.StatusRequestEntityTooLarge, gin.H{msg.RespErr: msg.ErrFileTooLarge, msg.RespCode: msg.CodeFileTooLarge})
 		return
 	}
 
@@ -265,20 +306,22 @@ func (h *Handler) Preview(c *gin.Context) {
 	if err != nil {
 		switch {
 		case errors.Is(err, ssbom.ErrXMLNotSupported):
-			c.JSON(http.StatusBadRequest, gin.H{msg.RespErr: msg.ErrXMLNotSupport})
+			c.JSON(http.StatusBadRequest, gin.H{msg.RespErr: msg.ErrXMLNotSupport, msg.RespCode: msg.CodeXMLNotSupported})
+		case errors.Is(err, ssbom.ErrInvalidJSON):
+			c.JSON(http.StatusBadRequest, gin.H{msg.RespErr: msg.ErrInvalidJSON, msg.RespCode: msg.CodeInvalidJSON})
 		case errors.Is(err, ssbom.ErrInvalidFileType):
-			c.JSON(http.StatusBadRequest, gin.H{msg.RespErr: msg.ErrFileTypeNotSupport})
+			c.JSON(http.StatusBadRequest, gin.H{msg.RespErr: msg.ErrFileTypeNotSupport, msg.RespCode: msg.CodeUnsupportedFileType})
 		case errors.Is(err, ssbom.ErrInvalidSBOMFormat):
-			c.JSON(http.StatusBadRequest, gin.H{msg.RespErr: msg.ErrInvalidSBOM})
+			c.JSON(http.StatusBadRequest, gin.H{msg.RespErr: msg.ErrInvalidSBOM, msg.RespCode: msg.CodeInvalidSBOM})
 		case errors.Is(err, ssbom.ErrSPDXParseFailed):
-			c.JSON(http.StatusBadRequest, gin.H{msg.RespErr: fmt.Sprintf("%s: %s", msg.ErrParsingSPDX, errCause(err))})
+			c.JSON(http.StatusBadRequest, gin.H{msg.RespErr: fmt.Sprintf("%s: %s", msg.ErrParsingSPDX, errCause(err)), msg.RespCode: msg.CodeSPDXParseFailed})
 		case errors.Is(err, ssbom.ErrCycloneDXParseFailed):
-			c.JSON(http.StatusBadRequest, gin.H{msg.RespErr: fmt.Sprintf("%s: %s", msg.ErrParsingCycloneDX, errCause(err))})
+			c.JSON(http.StatusBadRequest, gin.H{msg.RespErr: fmt.Sprintf("%s: %s", msg.ErrParsingCycloneDX, errCause(err)), msg.RespCode: msg.CodeCycloneDXParseFailed})
 		case errors.Is(err, ssbom.ErrScanFailed):
 			// Never present an unscanned SBOM as a clean zero-vulnerability result
-			c.JSON(http.StatusBadGateway, gin.H{msg.RespErr: err.Error()})
+			c.JSON(http.StatusBadGateway, gin.H{msg.RespErr: err.Error(), msg.RespCode: msg.CodeScanFailed})
 		default:
-			c.JSON(http.StatusInternalServerError, gin.H{msg.RespErr: err.Error()})
+			c.JSON(http.StatusInternalServerError, gin.H{msg.RespErr: err.Error(), msg.RespCode: msg.CodeInternalError})
 		}
 
 		return
@@ -296,7 +339,7 @@ func (h *Handler) Preview(c *gin.Context) {
 	previewToken, err := h.previewToken(projectID, sha256Hash, bomTimestamp, bomResult.ReportSource)
 	if err != nil {
 		slog.Error("Failed to sign SBOM preview", "error", err)
-		c.JSON(http.StatusInternalServerError, gin.H{msg.RespErr: "failed to sign SBOM preview"})
+		c.JSON(http.StatusInternalServerError, gin.H{msg.RespErr: "failed to sign SBOM preview", msg.RespCode: msg.CodeInternalError})
 		return
 	}
 
@@ -324,6 +367,7 @@ func (h *Handler) Preview(c *gin.Context) {
 		"summary": gin.H{
 			"component_count": len(bomResult.Components),
 			"vuln_count":      countVulns(bomResult),
+			"severity_counts": ssbom.CountBySeverity(bomResult),
 		},
 	}})
 }
@@ -356,52 +400,64 @@ func (h *Handler) Create(c *gin.Context) {
 	if err := c.ShouldBindJSON(&body); err != nil {
 		var maxBytesErr *http.MaxBytesError
 		if errors.As(err, &maxBytesErr) {
-			c.JSON(http.StatusRequestEntityTooLarge, gin.H{msg.RespErr: msg.ErrFileTooLarge})
+			c.JSON(http.StatusRequestEntityTooLarge, gin.H{msg.RespErr: msg.ErrFileTooLarge, msg.RespCode: msg.CodeFileTooLarge})
 			return
 		}
 
-		c.JSON(http.StatusBadRequest, gin.H{msg.RespErr: msg.ErrBindingJSON})
+		c.JSON(http.StatusBadRequest, gin.H{msg.RespErr: msg.ErrBindingJSON, msg.RespCode: msg.CodeInvalidRequest})
 		return
 	}
 	if body.Version == "" {
-		c.JSON(http.StatusBadRequest, gin.H{msg.RespErr: fmt.Sprintf(msg.ErrMissingParam, "version")})
+		c.JSON(http.StatusBadRequest, gin.H{
+			msg.RespErr:    fmt.Sprintf(msg.ErrMissingParam, "version"),
+			msg.RespCode:   msg.CodeMissingParam,
+			msg.RespParams: gin.H{"param": "version"},
+		})
 		return
 	}
 	if !h.validPreviewToken(body.PreviewToken, projectID, body.SHA256, body.BomTimestamp, body.BomResult.ReportSource) {
-		c.JSON(http.StatusBadRequest, gin.H{msg.RespErr: "invalid preview token; preview the SBOM again"})
+		c.JSON(http.StatusBadRequest, gin.H{msg.RespErr: "invalid preview token; preview the SBOM again", msg.RespCode: msg.CodeInvalidPreviewToken})
 		return
 	}
 
 	if err := h.sbomSvc.SaveParsed(projectID, body.Version, body.BomResult, body.SHA256, body.BomTimestamp); err != nil {
 		if errors.Is(err, domain.ErrProjectNotFound) {
-			c.JSON(http.StatusNotFound, gin.H{msg.RespErr: msg.ErrProjectNotFound})
+			c.JSON(http.StatusNotFound, gin.H{msg.RespErr: msg.ErrProjectNotFound, msg.RespCode: msg.CodeProjectNotFound})
 			return
 		}
 
 		var dupErr *ssbom.DuplicateSHA256Error
 		if errors.As(err, &dupErr) {
-			c.JSON(http.StatusConflict, gin.H{msg.RespErr: fmt.Sprintf("相同檔案已存在，版本：%s", dupErr.Version)})
+			c.JSON(http.StatusConflict, gin.H{
+				msg.RespErr:    fmt.Sprintf("相同檔案已存在，版本：%s", dupErr.Version),
+				msg.RespCode:   msg.CodeDuplicateFile,
+				msg.RespParams: gin.H{"existing_version": dupErr.Version},
+			})
 			return
 		}
 
 		if errors.Is(err, repository.ErrVersionExists) {
-			c.JSON(http.StatusConflict, gin.H{msg.RespErr: fmt.Sprintf("版本「%s」已存在", body.Version)})
+			c.JSON(http.StatusConflict, gin.H{
+				msg.RespErr:    fmt.Sprintf("版本「%s」已存在", body.Version),
+				msg.RespCode:   msg.CodeVersionExists,
+				msg.RespParams: gin.H{"version": body.Version},
+			})
 			return
 		}
 
 		if errors.Is(err, ssbom.ErrSHA256Mismatch) {
-			c.JSON(http.StatusBadRequest, gin.H{msg.RespErr: msg.ErrSBOMChecksumMismatch})
+			c.JSON(http.StatusBadRequest, gin.H{msg.RespErr: msg.ErrSBOMChecksumMismatch, msg.RespCode: msg.CodeChecksumMismatch})
 			return
 		}
 
 		slog.Error("Failed to save SBOM", "error", err)
-		c.JSON(http.StatusInternalServerError, gin.H{msg.RespErr: err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{msg.RespErr: err.Error(), msg.RespCode: msg.CodeInternalError})
 		return
 	}
 
 	names, corrupted, err := h.projectSvc.Load(projectID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{msg.RespErr: err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{msg.RespErr: err.Error(), msg.RespCode: msg.CodeInternalError})
 		return
 	}
 

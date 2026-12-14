@@ -231,3 +231,42 @@ func TestSearchInCache_HasVulnFields(t *testing.T) {
 	assert.True(t, results[0].HasVulnDep)
 	assert.Equal(t, 2, results[0].VulnCount)
 }
+
+func TestSearchInCache_DeterministicOrder(t *testing.T) {
+	workspace := map[domain.Version]FormattedSBOM{
+		"v2": {
+			ComponentToLevel: map[string]int{"scenario-b": 0, "scenario-a": 1, "django": 0},
+			ComponentInfo: map[string]Component{
+				"scenario-b": {Version: "1.0.0"},
+				"scenario-a": {Version: "1.0.0"},
+				"django": {
+					Version: "3.2",
+					Vulns: []Vuln{
+						{ID: "CVE-2023-0002", Summary: "scenario two"},
+						{ID: "CVE-2023-0001", Summary: "scenario one"},
+					},
+				},
+			},
+		},
+		"v1": {
+			ComponentToLevel: map[string]int{"scenario-c": 0, "scenario-a": 0},
+			ComponentInfo: map[string]Component{
+				"scenario-c": {Version: "1.0.0"},
+				"scenario-a": {Version: "1.0.0"},
+			},
+		},
+	}
+
+	baseline := searchInCache(workspace, "scenario")
+	assert.Len(t, baseline, 6)
+	for i := 0; i < 25; i++ {
+		assert.Equal(t, baseline, searchInCache(workspace, "scenario"))
+	}
+	assert.Equal(t, "v1", baseline[0].SBOM)
+	assert.Equal(t, "scenario-a", baseline[0].Component)
+	assert.Equal(t, "v1", baseline[1].SBOM)
+	assert.Equal(t, "scenario-c", baseline[1].Component)
+	assert.Equal(t, "v2", baseline[2].SBOM)
+	assert.Equal(t, "django", baseline[2].Component)
+	assert.Equal(t, "CVE-2023-0001", baseline[2].VulnID)
+}

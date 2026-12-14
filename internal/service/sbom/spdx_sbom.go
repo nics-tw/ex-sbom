@@ -36,7 +36,7 @@ func buildSPDXResult(document *spdx.Document, rawData []byte, name string) (Form
 	names := getSpdxComponents(*document)
 	refToName := getSpdxIdentifierToName(*document)
 	goComponents := make(map[string]bool)
-	componentInfo, observation, err := getSpdxComponentInfo(*document, rawData, name, names, refToName, goComponents)
+	componentInfo, observation, rawFindings, err := getSpdxComponentInfo(*document, rawData, name, names, refToName, goComponents)
 	if err != nil {
 		return FormattedSBOM{}, "", err
 	}
@@ -50,10 +50,12 @@ func buildSPDXResult(document *spdx.Document, rawData []byte, name string) (Form
 		ReverseDependency: getReverseDep(dependency),
 		ComponentToLevel:  getComponentToLevel(dependencyLevel),
 		ComponentInfo:     componentInfo,
-		ReportSource:      observedSource(spdxReportPackages(document), componentInfo, observation),
+		ReportSource:      observedSourceWithRawCount(spdxReportPackages(document), componentInfo, observation, rawFindings),
 	}
 
 	bom.ReportSource.GoComponents = goComponents
+	hasDepInfo := len(dependency) > 0
+	bom.ReportSource.HasDependencyInfo = &hasDepInfo
 	compWithVuln := []string{}
 	for compName, info := range bom.ComponentInfo {
 		if info.VulnNumber > 0 {
@@ -281,7 +283,7 @@ func getSpdxDep(input spdx.Document, nameMap map[string]string) map[string][]str
 	return dependency
 }
 
-func getSpdxComponentInfo(input spdx.Document, files []byte, filename string, names []string, refToName map[string]string, goComponents map[string]bool) (map[string]Component, file.QueryObservation, error) {
+func getSpdxComponentInfo(input spdx.Document, files []byte, filename string, names []string, refToName map[string]string, goComponents map[string]bool) (map[string]Component, file.QueryObservation, int, error) {
 	var result = make(map[string]Component)
 
 	path, err := file.CopyAndCreate(file.FileInput{
@@ -289,7 +291,7 @@ func getSpdxComponentInfo(input spdx.Document, files []byte, filename string, na
 		Data:  files,
 	})
 	if err != nil {
-		return nil, file.QueryObservation{}, fmt.Errorf("%w: preparing scan input: %w", ErrScanFailed, err)
+		return nil, file.QueryObservation{}, 0, fmt.Errorf("%w: preparing scan input: %w", ErrScanFailed, err)
 	}
 
 	defer func() {
@@ -300,9 +302,10 @@ func getSpdxComponentInfo(input spdx.Document, files []byte, filename string, na
 
 	vulnPkgs, observation, err := file.GetScanResult(path)
 	if err != nil && !errors.Is(err, osvscanner.ErrVulnerabilitiesFound) {
-		return nil, file.QueryObservation{}, fmt.Errorf("%w: %w", ErrScanFailed, err)
+		return nil, file.QueryObservation{}, 0, fmt.Errorf("%w: %w", ErrScanFailed, err)
 	}
 
+	rawMatchedFindings := 0
 	reserved := componentNames(names)
 	for _, p := range input.Packages {
 		ref := string(p.PackageSPDXIdentifier)
@@ -310,7 +313,12 @@ func getSpdxComponentInfo(input spdx.Document, files []byte, filename string, na
 			key := componentKey(p.PackageName, ref, p.PackageVersion, reserved, result)
 			refToName[ref] = key
 			pkg, locators := spdxReportPackage(p)
+			if pkg.Name != "" {
+				rawMatchedFindings += len(vulnPkgs[pkg].Vulnerabilities)
+			}
 			vulns := packageFindings(vulnPkgs, pkg)
+			locatorStr := spdxRawPURL(p, locators)
+			queryStatus, queryReason := classifyComponentQuery(locatorStr, p.PackageVersion, pkg, observation, len(vulns) > 0)
 			var installed *InstalledVersionEvidence
 			if len(vulns) > 0 {
 				installed = scannedInstalledVersion(pkg, p.PackageVersion)
@@ -321,20 +329,28 @@ func getSpdxComponentInfo(input spdx.Document, files []byte, filename string, na
 			if pkg.Ecosystem == "Go" && len(vulns) > 0 {
 				goComponents[key] = true
 			}
+			var purlVersion string
+			if len(locators) > 0 {
+				purlVersion = locators[len(locators)-1].Version
+			}
+			displayVersion := cmp.Or(p.PackageVersion, pkg.Version)
 			result[key] = Component{
 				Name:             p.PackageName,
-				Version:          cmp.Or(p.PackageVersion, pkg.Version),
+				Version:          displayVersion,
+				EffectiveVersion: effectiveComponentVersion(displayVersion, cmp.Or(usableVersion(pkg.Version), usableVersion(purlVersion))),
 				InstalledVersion: installed,
 				VulnNumber:       len(vulns),
 				Vulns:            vulns,
 				Licences:         getSpdxLicences(p.PackageLicenseDeclared),
+				QueryStatus:      queryStatus,
+				QueryReason:      queryReason,
 			}
 		}
 	}
 
 	applyEPSS(result)
 
-	return result, observation, nil
+	return result, observation, rawMatchedFindings, nil
 }
 
 // the implement of the common.DocElementID interface containing three possible ID
@@ -417,6 +433,18 @@ func spdxReportPackage(pkg *spdx.Package) (file.PackageVersion, []purl.PackageUR
 	chosen := locators[len(locators)-1]
 	version := cmp.Or(chosen.Version, pkg.PackageVersion)
 	return file.IdentifyPackage(chosen.Name, version, chosen.String()), locators
+}
+
+func spdxRawPURL(pkg *spdx.Package, locators []purl.PackageURL) string {
+	if len(locators) > 0 {
+		return locators[len(locators)-1].String()
+	}
+	for _, ref := range pkg.PackageExternalReferences {
+		if ref != nil && (ref.RefType == "purl" || ref.RefType == "http://spdx.org/rdf/references/purl") && strings.TrimSpace(ref.Locator) != "" {
+			return ref.Locator
+		}
+	}
+	return ""
 }
 
 func spdxLocatorsAgree(installed *InstalledVersionEvidence, locators []purl.PackageURL) bool {

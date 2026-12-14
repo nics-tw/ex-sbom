@@ -3,6 +3,7 @@
 package ssbom
 
 import (
+	"math"
 	"strconv"
 	"strings"
 
@@ -108,4 +109,70 @@ func vectorScore(severity *osvschema.Severity) (float64, string) {
 		}
 	}
 	return 0, ""
+}
+
+// SeverityCounts counts vulnerabilities grouped by CVSS severity bucket.
+type SeverityCounts struct {
+	Critical int `json:"critical"`
+	High     int `json:"high"`
+	Medium   int `json:"medium"`
+	Low      int `json:"low"`
+	None     int `json:"none"`
+	Unknown  int `json:"unknown"`
+}
+
+// ClassifyCVSSSeverity maps a CVSS score string into 0..5 severity levels
+// (0=unknown, 1=none, 2=low, 3=medium, 4=high, 5=critical), matching PDF reports.
+func ClassifyCVSSSeverity(value string) int {
+	score, err := strconv.ParseFloat(value, 64)
+	switch {
+	case err != nil || math.IsNaN(score) || score < 0 || score > 10:
+		return 0
+	case score >= 9:
+		return 5
+	case score >= 7:
+		return 4
+	case score >= 4:
+		return 3
+	case score > 0:
+		return 2
+	default:
+		return 1
+	}
+}
+
+// CountBySeverity aggregates vulnerability severity counts across all components.
+func CountBySeverity(bom FormattedSBOM) SeverityCounts {
+	var counts SeverityCounts
+	for _, component := range bom.ComponentInfo {
+		for _, v := range component.Vulns {
+			switch ClassifyCVSSSeverity(v.CVSSScore) {
+			case 5:
+				counts.Critical++
+			case 4:
+				counts.High++
+			case 3:
+				counts.Medium++
+			case 2:
+				counts.Low++
+			case 1:
+				counts.None++
+			default:
+				counts.Unknown++
+			}
+		}
+	}
+	return counts
+}
+
+// DiffSeverityCounts returns b - a for each severity bucket.
+func DiffSeverityCounts(a, b SeverityCounts) SeverityCounts {
+	return SeverityCounts{
+		Critical: b.Critical - a.Critical,
+		High:     b.High - a.High,
+		Medium:   b.Medium - a.Medium,
+		Low:      b.Low - a.Low,
+		None:     b.None - a.None,
+		Unknown:  b.Unknown - a.Unknown,
+	}
 }

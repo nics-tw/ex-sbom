@@ -39,7 +39,7 @@ func buildCDXResult(bom cdx.BOM, rawData []byte, name string) (FormattedSBOM, st
 	refToName := getCdxBomRefToName(&components)
 	keys := getCdxComponents(&components)
 	goComponents := make(map[string]bool)
-	componentInfo, observation, err := getCdxComponentInfo(&components, scanData, name, keys, refToName, goComponents)
+	componentInfo, observation, rawFindings, err := getCdxComponentInfo(&components, scanData, name, keys, refToName, goComponents)
 	if err != nil {
 		return FormattedSBOM{}, "", time.Time{}, err
 	}
@@ -72,10 +72,12 @@ func buildCDXResult(bom cdx.BOM, rawData []byte, name string) (FormattedSBOM, st
 		ReverseDependency: getReverseDep(dependency),
 		ComponentToLevel:  getComponentToLevel(dependencyLevel),
 		ComponentInfo:     componentInfo,
-		ReportSource:      observedSource(cdxReportPackages(components), componentInfo, observation),
+		ReportSource:      observedSourceWithRawCount(cdxReportPackages(components), componentInfo, observation, rawFindings),
 	}
 
 	result.ReportSource.GoComponents = goComponents
+	hasDepInfo := bom.Dependencies != nil && len(*bom.Dependencies) > 0
+	result.ReportSource.HasDependencyInfo = &hasDepInfo
 	withVuln := []string{}
 	for compName, info := range result.ComponentInfo {
 		if info.VulnNumber > 0 {
@@ -395,7 +397,7 @@ func getCdxDep(input *[]cdx.Dependency, refToName map[string]string, rootRef str
 	return dependency
 }
 
-func getCdxComponentInfo(input *[]cdx.Component, files []byte, filename string, names []string, refToName map[string]string, goComponents map[string]bool) (map[string]Component, file.QueryObservation, error) {
+func getCdxComponentInfo(input *[]cdx.Component, files []byte, filename string, names []string, refToName map[string]string, goComponents map[string]bool) (map[string]Component, file.QueryObservation, int, error) {
 	componentInfo := make(map[string]Component)
 
 	path, err := file.CopyAndCreate(file.FileInput{
@@ -403,7 +405,7 @@ func getCdxComponentInfo(input *[]cdx.Component, files []byte, filename string, 
 		Data:  files,
 	})
 	if err != nil {
-		return nil, file.QueryObservation{}, fmt.Errorf("%w: preparing scan input: %w", ErrScanFailed, err)
+		return nil, file.QueryObservation{}, 0, fmt.Errorf("%w: preparing scan input: %w", ErrScanFailed, err)
 	}
 
 	defer func() {
@@ -414,9 +416,10 @@ func getCdxComponentInfo(input *[]cdx.Component, files []byte, filename string, 
 
 	vulnPkgs, observation, err := file.GetScanResult(path)
 	if err != nil && !errors.Is(err, osvscanner.ErrVulnerabilitiesFound) {
-		return nil, file.QueryObservation{}, fmt.Errorf("%w: %w", ErrScanFailed, err)
+		return nil, file.QueryObservation{}, 0, fmt.Errorf("%w: %w", ErrScanFailed, err)
 	}
 
+	rawMatchedFindings := 0
 	reserved := componentNames(names)
 	if input != nil {
 		for _, c := range *input {
@@ -429,29 +432,40 @@ func getCdxComponentInfo(input *[]cdx.Component, files []byte, filename string, 
 				refToName[c.BOMRef] = key
 			}
 			pkg := file.IdentifyPackage(c.Name, cdxScanVersion(c), c.PackageURL)
+			if pkg.Name != "" {
+				rawMatchedFindings += len(vulnPkgs[pkg].Vulnerabilities)
+			}
 			vulns := packageFindings(vulnPkgs, pkg)
+			queryStatus, queryReason := classifyComponentQuery(c.PackageURL, cdxScanVersion(c), pkg, observation, len(vulns) > 0)
+			var purlVersion string
+			if locator, err := purl.FromString(c.PackageURL); err == nil {
+				purlVersion = locator.Version
+			}
 			var installed *InstalledVersionEvidence
 			if len(vulns) > 0 {
-				locator, _ := purl.FromString(c.PackageURL)
-				installed = scannedInstalledVersion(pkg, c.Version, locator.Version)
+				installed = scannedInstalledVersion(pkg, c.Version, purlVersion)
 			}
 			if pkg.Ecosystem == "Go" && len(vulns) > 0 {
 				goComponents[key] = true
 			}
+			displayVersion := cmp.Or(c.Version, pkg.Version)
 			componentInfo[key] = Component{
 				Name:             c.Name,
-				Version:          cmp.Or(c.Version, pkg.Version),
+				Version:          displayVersion,
+				EffectiveVersion: effectiveComponentVersion(displayVersion, cmp.Or(usableVersion(pkg.Version), usableVersion(purlVersion))),
 				InstalledVersion: installed,
 				VulnNumber:       len(vulns),
 				Vulns:            vulns,
 				Licences:         getCdxLicences(c.Licenses),
+				QueryStatus:      queryStatus,
+				QueryReason:      queryReason,
 			}
 		}
 	}
 
 	applyEPSS(componentInfo)
 
-	return componentInfo, observation, nil
+	return componentInfo, observation, rawMatchedFindings, nil
 }
 
 func getCdxLicences(input *cdx.Licenses) string {

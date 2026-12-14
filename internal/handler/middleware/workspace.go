@@ -10,6 +10,7 @@ import (
 	"strconv"
 
 	"ex-sbom/internal/domain"
+	"ex-sbom/util/msg"
 
 	"github.com/gin-gonic/gin"
 )
@@ -26,7 +27,11 @@ func ProjectID() gin.HandlerFunc {
 		}
 		id, err := strconv.ParseInt(rawID, 10, 64)
 		if err != nil || id == 0 {
-			c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "invalid project id"})
+			c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{
+				msg.RespErr:    "invalid project id",
+				msg.RespCode:   msg.CodeInvalidRequest,
+				msg.RespParams: gin.H{"param": "id"},
+			})
 			return
 		}
 
@@ -41,7 +46,11 @@ func DecodeVersionName() gin.HandlerFunc {
 		if c.Request.URL.RawPath != "" {
 			name, err := url.PathUnescape(c.Param("name"))
 			if err != nil {
-				c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "invalid version name"})
+				c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{
+					msg.RespErr:    "invalid version name",
+					msg.RespCode:   msg.CodeInvalidRequest,
+					msg.RespParams: gin.H{"param": "name"},
+				})
 				return
 			}
 			for i := range c.Params {
@@ -63,14 +72,14 @@ func GetProjectID(c *gin.Context) (domain.ProjectID, bool) {
 	v, ok := c.Get(ProjectIDKey)
 	if !ok {
 		c.AbortWithStatusJSON(http.StatusInternalServerError,
-			gin.H{"error": "project id not found in context"})
+			gin.H{msg.RespErr: "project id not found in context", msg.RespCode: msg.CodeInternalError})
 		return 0, false
 	}
 
 	id, ok := v.(int64)
 	if !ok {
 		c.AbortWithStatusJSON(http.StatusInternalServerError,
-			gin.H{"error": "invalid project id type"})
+			gin.H{msg.RespErr: "invalid project id type", msg.RespCode: msg.CodeInternalError})
 		return 0, false
 	}
 
