@@ -5,12 +5,22 @@
 package ssbom
 
 import (
+	"cmp"
 	"math"
 	"slices"
 	"strconv"
 	"strings"
 
 	"ex-sbom/client/first"
+)
+
+const (
+	ChangeReasonVersion          = "version"
+	ChangeReasonVulnCount        = "vuln_count"
+	ChangeReasonLevel            = "level"
+	ChangeReasonVulnDep          = "vuln_dep"
+	ChangeReasonInstalledVersion = "installed_version"
+	ChangeReasonVulnRisk         = "vuln_risk"
 )
 
 // ComponentDiff represents a single component difference between two SBOMs.
@@ -23,18 +33,27 @@ type ComponentDiff struct {
 	VulnsB   int    `json:"vulns_b,omitempty"`
 	// LevelA/LevelB are pointers so level 0 still serializes; both are set on
 	// every changed entry so clients can detect topology moves.
-	LevelA     *int   `json:"level_a,omitempty"`
-	LevelB     *int   `json:"level_b,omitempty"`
-	HasVuln    bool   `json:"has_vuln,omitempty"`
-	HasVulnDep bool   `json:"has_vuln_dep,omitempty"`
-	MaxCvssA   string `json:"max_cvss_a,omitempty"`
-	MaxCvssB   string `json:"max_cvss_b,omitempty"`
-	MaxEpssA   string `json:"max_epss_a,omitempty"`
-	MaxEpssB   string `json:"max_epss_b,omitempty"`
-	MaxLevA    string `json:"max_lev_a,omitempty"`
-	MaxLevB    string `json:"max_lev_b,omitempty"`
-	SevereA    bool   `json:"severe_a,omitempty"`
-	SevereB    bool   `json:"severe_b,omitempty"`
+	LevelA          *int     `json:"level_a,omitempty"`
+	LevelB          *int     `json:"level_b,omitempty"`
+	HasVuln         bool     `json:"has_vuln,omitempty"`
+	HasVulnA        bool     `json:"has_vuln_a,omitempty"`
+	HasVulnB        bool     `json:"has_vuln_b,omitempty"`
+	HasVulnDep      bool     `json:"has_vuln_dep,omitempty"`
+	HasVulnDepA     bool     `json:"has_vuln_dep_a,omitempty"`
+	HasVulnDepB     bool     `json:"has_vuln_dep_b,omitempty"`
+	ChangeReasons   []string `json:"change_reasons,omitempty"`
+	MaxCvssA        string   `json:"max_cvss_a,omitempty"`
+	MaxCvssB        string   `json:"max_cvss_b,omitempty"`
+	MaxEpssA        string   `json:"max_epss_a,omitempty"`
+	MaxEpssB        string   `json:"max_epss_b,omitempty"`
+	MaxEpssPartialA bool     `json:"max_epss_partial_a,omitempty"`
+	MaxEpssPartialB bool     `json:"max_epss_partial_b,omitempty"`
+	MaxLevA         string   `json:"max_lev_a,omitempty"`
+	MaxLevB         string   `json:"max_lev_b,omitempty"`
+	MaxLevPartialA  bool     `json:"max_lev_partial_a,omitempty"`
+	MaxLevPartialB  bool     `json:"max_lev_partial_b,omitempty"`
+	SevereA         bool     `json:"severe_a,omitempty"`
+	SevereB         bool     `json:"severe_b,omitempty"`
 
 	InstalledVersionA *InstalledVersionEvidence `json:"installed_version_a,omitempty"`
 	InstalledVersionB *InstalledVersionEvidence `json:"installed_version_b,omitempty"`
@@ -51,7 +70,9 @@ type LevelDiff struct {
 
 // DiffResult holds the categorised diff between two SBOMs, grouped by level.
 type DiffResult struct {
-	ByLevel map[int]*LevelDiff `json:"by_level"`
+	ByLevel     map[int]*LevelDiff `json:"by_level"`
+	TotalVulnsA int                `json:"total_vulns_a"`
+	TotalVulnsB int                `json:"total_vulns_b"`
 }
 
 func getOrCreateLevel(result *DiffResult, level int) *LevelDiff {
@@ -87,14 +108,15 @@ func maxVulnScore(vulns []Vuln, getter func(Vuln) string) string {
 	return result
 }
 
-// maxVulnProbability omits the aggregate when any finding's evidence is partial.
-func maxVulnProbability(vulns []Vuln, evidence func(Vuln) (string, bool)) string {
+// maxVulnProbabilityStatus omits the aggregate when any finding's evidence is
+// partial, and reports whether omission was caused by partial evidence.
+func maxVulnProbabilityStatus(vulns []Vuln, evidence func(Vuln) (string, bool)) (string, bool) {
 	var maximum string
 	var maxProbability float64
 	for _, vuln := range vulns {
 		raw, lowerBound := evidence(vuln)
 		if lowerBound {
-			return ""
+			return "", true
 		}
 		probability, valid := first.ParseProbability(raw)
 		if !valid {
@@ -105,20 +127,37 @@ func maxVulnProbability(vulns []Vuln, evidence func(Vuln) (string, bool)) string
 			maxProbability = probability
 		}
 	}
-	return maximum
+	return maximum, false
 }
 
-func riskFields(comp Component) (maxCvss, maxEpss, maxLev string, severe bool) {
-	maxCvss = maxVulnScore(comp.Vulns, func(v Vuln) string { return v.CVSSScore })
-	maxEpss = maxVulnProbability(comp.Vulns, func(v Vuln) (string, bool) {
+type componentRiskSummary struct {
+	maxCvss, maxEpss, maxLev string
+	epssPartial, levPartial  bool
+	severe                   bool
+}
+
+func riskSummary(comp Component) componentRiskSummary {
+	maxCvss := maxVulnScore(comp.Vulns, func(v Vuln) string { return v.CVSSScore })
+	maxEpss, epssPartial := maxVulnProbabilityStatus(comp.Vulns, func(v Vuln) (string, bool) {
 		return v.EPSS, v.EPSSPartial
 	})
-	maxLev = maxVulnProbability(comp.Vulns, func(v Vuln) (string, bool) {
+	maxLev, levPartial := maxVulnProbabilityStatus(comp.Vulns, func(v Vuln) (string, bool) {
 		value := v.verifiedLEVText()
 		return value, value != "" && v.LEVPartial
 	})
-	severe = HasSevereVuln(comp.Vulns)
-	return
+	return componentRiskSummary{
+		maxCvss:     maxCvss,
+		maxEpss:     maxEpss,
+		maxLev:      maxLev,
+		epssPartial: epssPartial,
+		levPartial:  levPartial,
+		severe:      HasSevereVuln(comp.Vulns),
+	}
+}
+
+func riskFields(comp Component) (maxCvss, maxEpss, maxLev string, severe bool) {
+	summary := riskSummary(comp)
+	return summary.maxCvss, summary.maxEpss, summary.maxLev, summary.severe
 }
 
 type vulnRiskKey struct {
@@ -255,7 +294,7 @@ func DiffSBOMs(a, b FormattedSBOM) DiffResult {
 
 	for name, compA := range a.ComponentInfo {
 		levelA := a.ComponentToLevel[name]
-		cvssA, epssA, levA, severeA := riskFields(compA)
+		riskA := riskSummary(compA)
 
 		keyB := name
 		compB, exists := b.ComponentInfo[name]
@@ -267,46 +306,76 @@ func DiffSBOMs(a, b FormattedSBOM) DiffResult {
 			getOrCreateLevel(&result, levelA).Removed = append(
 				getOrCreateLevel(&result, levelA).Removed,
 				ComponentDiff{
-					Name:       name,
-					VersionA:   compA.Version,
-					VulnsA:     compA.VulnNumber,
-					HasVuln:    compA.VulnNumber > 0,
-					HasVulnDep: compA.ContainsVulnDep,
-					MaxCvssA:   cvssA,
-					MaxEpssA:   epssA,
-					MaxLevA:    levA,
-					SevereA:    severeA,
+					Name:            name,
+					VersionA:        compA.Version,
+					VulnsA:          compA.VulnNumber,
+					HasVuln:         compA.VulnNumber > 0,
+					HasVulnA:        compA.VulnNumber > 0,
+					HasVulnDep:      compA.ContainsVulnDep,
+					HasVulnDepA:     compA.ContainsVulnDep,
+					MaxCvssA:        riskA.maxCvss,
+					MaxEpssA:        riskA.maxEpss,
+					MaxEpssPartialA: riskA.epssPartial,
+					MaxLevA:         riskA.maxLev,
+					MaxLevPartialA:  riskA.levPartial,
+					SevereA:         riskA.severe,
 				},
 			)
 			continue
 		}
 
-		cvssB, epssB, levB, severeB := riskFields(compB)
+		riskB := riskSummary(compB)
 		levelB := b.ComponentToLevel[keyB]
 		installedA, installedB := compA.InstalledVersion, compB.InstalledVersion
 		installedChanged := installedA != installedB &&
 			(installedA == nil || installedB == nil || *installedA != *installedB)
-		if compA.Version != compB.Version || compA.VulnNumber != compB.VulnNumber ||
-			levelA != levelB || compA.ContainsVulnDep != compB.ContainsVulnDep ||
-			installedChanged || !sameVulnRisks(compA.Vulns, compB.Vulns, a.ReportSource, b.ReportSource) {
+		var reasons []string
+		if compA.Version != compB.Version {
+			reasons = append(reasons, ChangeReasonVersion)
+		}
+		if compA.VulnNumber != compB.VulnNumber {
+			reasons = append(reasons, ChangeReasonVulnCount)
+		}
+		if levelA != levelB {
+			reasons = append(reasons, ChangeReasonLevel)
+		}
+		if compA.ContainsVulnDep != compB.ContainsVulnDep {
+			reasons = append(reasons, ChangeReasonVulnDep)
+		}
+		if installedChanged {
+			reasons = append(reasons, ChangeReasonInstalledVersion)
+		}
+		if !sameVulnRisks(compA.Vulns, compB.Vulns, a.ReportSource, b.ReportSource) {
+			reasons = append(reasons, ChangeReasonVulnRisk)
+		}
+		if len(reasons) > 0 {
 			diff := ComponentDiff{
-				Name:       name,
-				VersionA:   compA.Version,
-				VersionB:   compB.Version,
-				VulnsA:     compA.VulnNumber,
-				VulnsB:     compB.VulnNumber,
-				LevelA:     &levelA,
-				LevelB:     &levelB,
-				HasVuln:    compA.VulnNumber > 0 || compB.VulnNumber > 0,
-				HasVulnDep: compA.ContainsVulnDep || compB.ContainsVulnDep,
-				MaxCvssA:   cvssA,
-				MaxCvssB:   cvssB,
-				MaxEpssA:   epssA,
-				MaxEpssB:   epssB,
-				MaxLevA:    levA,
-				MaxLevB:    levB,
-				SevereA:    severeA,
-				SevereB:    severeB,
+				Name:            name,
+				VersionA:        compA.Version,
+				VersionB:        compB.Version,
+				VulnsA:          compA.VulnNumber,
+				VulnsB:          compB.VulnNumber,
+				LevelA:          &levelA,
+				LevelB:          &levelB,
+				HasVuln:         compA.VulnNumber > 0 || compB.VulnNumber > 0,
+				HasVulnA:        compA.VulnNumber > 0,
+				HasVulnB:        compB.VulnNumber > 0,
+				HasVulnDep:      compA.ContainsVulnDep || compB.ContainsVulnDep,
+				HasVulnDepA:     compA.ContainsVulnDep,
+				HasVulnDepB:     compB.ContainsVulnDep,
+				ChangeReasons:   reasons,
+				MaxCvssA:        riskA.maxCvss,
+				MaxCvssB:        riskB.maxCvss,
+				MaxEpssA:        riskA.maxEpss,
+				MaxEpssB:        riskB.maxEpss,
+				MaxEpssPartialA: riskA.epssPartial,
+				MaxEpssPartialB: riskB.epssPartial,
+				MaxLevA:         riskA.maxLev,
+				MaxLevB:         riskB.maxLev,
+				MaxLevPartialA:  riskA.levPartial,
+				MaxLevPartialB:  riskB.levPartial,
+				SevereA:         riskA.severe,
+				SevereB:         riskB.severe,
 			}
 			if installedChanged {
 				diff.InstalledVersionA = installedA
@@ -329,20 +398,24 @@ func DiffSBOMs(a, b FormattedSBOM) DiffResult {
 		}
 		if !exists {
 			levelB := b.ComponentToLevel[name]
-			cvssB, epssB, levB, severeB := riskFields(compB)
+			riskB := riskSummary(compB)
 
 			getOrCreateLevel(&result, levelB).Added = append(
 				getOrCreateLevel(&result, levelB).Added,
 				ComponentDiff{
-					Name:       name,
-					VersionB:   compB.Version,
-					VulnsB:     compB.VulnNumber,
-					HasVuln:    compB.VulnNumber > 0,
-					HasVulnDep: compB.ContainsVulnDep,
-					MaxCvssB:   cvssB,
-					MaxEpssB:   epssB,
-					MaxLevB:    levB,
-					SevereB:    severeB,
+					Name:            name,
+					VersionB:        compB.Version,
+					VulnsB:          compB.VulnNumber,
+					HasVuln:         compB.VulnNumber > 0,
+					HasVulnB:        compB.VulnNumber > 0,
+					HasVulnDep:      compB.ContainsVulnDep,
+					HasVulnDepB:     compB.ContainsVulnDep,
+					MaxCvssB:        riskB.maxCvss,
+					MaxEpssB:        riskB.maxEpss,
+					MaxEpssPartialB: riskB.epssPartial,
+					MaxLevB:         riskB.maxLev,
+					MaxLevPartialB:  riskB.levPartial,
+					SevereB:         riskB.severe,
 				},
 			)
 		}
@@ -351,12 +424,14 @@ func DiffSBOMs(a, b FormattedSBOM) DiffResult {
 	// Compare each snapshot at its own levels, including components with no diff row.
 	totals := make(map[int][2]int)
 	for name, component := range a.ComponentInfo {
+		result.TotalVulnsA += component.VulnNumber
 		level := a.ComponentToLevel[name]
 		counts := totals[level]
 		counts[0] += component.VulnNumber
 		totals[level] = counts
 	}
 	for name, component := range b.ComponentInfo {
+		result.TotalVulnsB += component.VulnNumber
 		level := b.ComponentToLevel[name]
 		counts := totals[level]
 		counts[1] += component.VulnNumber
@@ -369,5 +444,20 @@ func DiffSBOMs(a, b FormattedSBOM) DiffResult {
 		}
 	}
 
+	for _, ld := range result.ByLevel {
+		slices.SortFunc(ld.Added, compareComponentDiff)
+		slices.SortFunc(ld.Removed, compareComponentDiff)
+		slices.SortFunc(ld.Changed, compareComponentDiff)
+	}
+
 	return result
+}
+
+func compareComponentDiff(a, b ComponentDiff) int {
+	return cmp.Or(
+		cmp.Compare(a.Name, b.Name),
+		cmp.Compare(a.KeyB, b.KeyB),
+		cmp.Compare(a.VersionA, b.VersionA),
+		cmp.Compare(a.VersionB, b.VersionB),
+	)
 }

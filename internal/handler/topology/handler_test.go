@@ -142,3 +142,75 @@ func TestGetComponentExposesSharedAssessmentAndKeepsCandidates(t *testing.T) {
 	require.Equal(t, "1.1.0", response.Data.Vulns[0].SuggestFixVersion)
 	require.Empty(t, response.Data.Remediation.Upgrade)
 }
+
+func TestTopologyListAndRelationsDeterministicOrder(t *testing.T) {
+	cache := ssbom.NewInMemoryCache()
+	cache.Set(testProjectID, testSBOMName, ssbom.FormattedSBOM{
+		Components: []string{"a", "b", "c", "d"},
+		DependencyLevel: map[int][]string{
+			2: {"d"},
+			0: {"a", "b"},
+			1: {"c"},
+		},
+		Dependency: map[string][]string{
+			"b": {"c"},
+			"a": {"c"},
+			"c": {"d"},
+		},
+		ComponentToLevel: map[string]int{
+			"a": 0, "b": 0, "c": 1, "d": 2,
+		},
+		ComponentInfo: map[string]ssbom.Component{
+			"a": {Name: "a"}, "b": {Name: "b"}, "c": {Name: "c"}, "d": {Name: "d"},
+		},
+	})
+	h := New(ssbom.NewService(nil, cache))
+
+	fetchLevels := func() []int {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Set(middleware.ProjectIDKey, testProjectID)
+		c.Params = gin.Params{{Key: "name", Value: testSBOMName}}
+		c.Request = httptest.NewRequest(http.MethodGet, "/", nil)
+		h.ListComponents(c)
+		require.Equal(t, http.StatusOK, w.Code)
+		var resp struct {
+			Data []struct {
+				Level int `json:"level"`
+			} `json:"data"`
+		}
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+		out := make([]int, len(resp.Data))
+		for i, item := range resp.Data {
+			out[i] = item.Level
+		}
+		return out
+	}
+
+	fetchRelations := func() []string {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Set(middleware.ProjectIDKey, testProjectID)
+		c.Params = gin.Params{{Key: "name", Value: testSBOMName}}
+		c.Request = httptest.NewRequest(http.MethodGet, "/", nil)
+		h.GetRelations(c)
+		require.Equal(t, http.StatusOK, w.Code)
+		var resp struct {
+			Data []struct {
+				Root string `json:"root_component"`
+				Sub  string `json:"sub_component"`
+			} `json:"data"`
+		}
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+		out := make([]string, len(resp.Data))
+		for i, item := range resp.Data {
+			out[i] = item.Root + "->" + item.Sub
+		}
+		return out
+	}
+
+	for i := 0; i < 25; i++ {
+		assert.Equal(t, []int{0, 1, 2}, fetchLevels())
+		assert.Equal(t, []string{"a->c", "b->c", "c->d"}, fetchRelations())
+	}
+}

@@ -169,6 +169,31 @@ func TestObserveOSVRetryAndQueryCoverage(t *testing.T) {
 	require.ErrorContains(t, err, "incomplete or invalid OSV batch response")
 }
 
+func TestGetScanResult_NoQueryablePackagesReturnsEmptyWithoutError(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		data string
+	}{
+		{
+			name: "empty components",
+			data: `{"bomFormat":"CycloneDX","specVersion":"1.5","version":1,"components":[]}`,
+		},
+		{
+			name: "components without purl",
+			data: `{"bomFormat":"CycloneDX","specVersion":"1.5","version":1,"components":[{"type":"library","name":"internal-lib","version":"1.0.0"}]}`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "nopkg.cdx.json")
+			require.NoError(t, os.WriteFile(path, []byte(tc.data), 0600))
+			findings, observation, err := GetScanResult(path)
+			require.NoError(t, err)
+			assert.Empty(t, findings)
+			assert.True(t, observation.CompletedAt.IsZero())
+		})
+	}
+}
+
 type osvReplySequence struct {
 	replies []struct {
 		status int

@@ -391,8 +391,8 @@ func TestDiffSBOMs_MultipleSameNameUpgradesWithStableAliases(t *testing.T) {
 			assert.Empty(t, level.Added)
 			assert.Empty(t, level.Removed)
 			assert.ElementsMatch(t, []ComponentDiff{
-				{Name: "fixture (first)", VersionA: "1.0", VersionB: tt.first, LevelA: new(int), LevelB: new(int)},
-				{Name: "fixture (second)", VersionA: "2.0", VersionB: tt.second, LevelA: new(int), LevelB: new(int)},
+				{Name: "fixture (first)", VersionA: "1.0", VersionB: tt.first, LevelA: new(int), LevelB: new(int), ChangeReasons: []string{ChangeReasonVersion}},
+				{Name: "fixture (second)", VersionA: "2.0", VersionB: tt.second, LevelA: new(int), LevelB: new(int), ChangeReasons: []string{ChangeReasonVersion}},
 			}, level.Changed)
 		})
 	}
@@ -619,4 +619,90 @@ func TestRiskFieldsProbabilityMaxima(t *testing.T) {
 			assert.Equal(t, tc.wantLEV, lev)
 		})
 	}
+}
+
+func TestDiffSBOMs_DeterministicOrder(t *testing.T) {
+	a := makeSBOM(
+		map[string]Component{
+			"rem-z": {Version: "1.0"},
+			"rem-a": {Version: "1.0"},
+			"chg-z": {Version: "1.0"},
+			"chg-a": {Version: "1.0"},
+		},
+		map[string]int{"rem-z": 0, "rem-a": 0, "chg-z": 0, "chg-a": 0},
+	)
+	b := makeSBOM(
+		map[string]Component{
+			"add-z": {Version: "1.0"},
+			"add-a": {Version: "1.0"},
+			"chg-z": {Version: "2.0"},
+			"chg-a": {Version: "2.0"},
+		},
+		map[string]int{"add-z": 0, "add-a": 0, "chg-z": 0, "chg-a": 0},
+	)
+
+	baseline := DiffSBOMs(a, b)
+	for i := 0; i < 25; i++ {
+		assert.Equal(t, baseline, DiffSBOMs(a, b))
+	}
+	ld := baseline.ByLevel[0]
+	assert.Equal(t, "add-a", ld.Added[0].Name)
+	assert.Equal(t, "add-z", ld.Added[1].Name)
+	assert.Equal(t, "rem-a", ld.Removed[0].Name)
+	assert.Equal(t, "rem-z", ld.Removed[1].Name)
+	assert.Equal(t, "chg-a", ld.Changed[0].Name)
+	assert.Equal(t, "chg-z", ld.Changed[1].Name)
+}
+
+func TestDiffSBOMs_SideFlagsChangeReasonsPartialAndTotals(t *testing.T) {
+	a := makeSBOM(
+		map[string]Component{
+			"pyyaml": {
+				Version:         "5.3",
+				VulnNumber:      4,
+				ContainsVulnDep: true,
+				Vulns: []Vuln{
+					{ID: "CVE-1", EPSS: "0.2", LEV: "0.3", LEVMethod: first.RecentLEVMethod, LEVPartial: true},
+				},
+			},
+			"unchanged-level4": {Version: "1.0", VulnNumber: 6},
+		},
+		map[string]int{"pyyaml": 0, "unchanged-level4": 4},
+	)
+	b := makeSBOM(
+		map[string]Component{
+			"pyyaml": {
+				Version:         "6.0.1",
+				VulnNumber:      0,
+				ContainsVulnDep: false,
+			},
+			"unchanged-level4": {Version: "1.0", VulnNumber: 6},
+		},
+		map[string]int{"pyyaml": 1, "unchanged-level4": 4},
+	)
+
+	result := DiffSBOMs(a, b)
+	// Overall totals include unchanged level 4 (6 vulns on each side).
+	assert.Equal(t, 10, result.TotalVulnsA)
+	assert.Equal(t, 6, result.TotalVulnsB)
+	assert.Nil(t, result.ByLevel[4], "unchanged level 4 remains omitted from ByLevel")
+
+	chg := result.ByLevel[0].Changed[0]
+	assert.True(t, chg.HasVuln)
+	assert.True(t, chg.HasVulnA)
+	assert.False(t, chg.HasVulnB)
+	assert.True(t, chg.HasVulnDep)
+	assert.True(t, chg.HasVulnDepA)
+	assert.False(t, chg.HasVulnDepB)
+	assert.Equal(t, []string{
+		ChangeReasonVersion,
+		ChangeReasonVulnCount,
+		ChangeReasonLevel,
+		ChangeReasonVulnDep,
+		ChangeReasonVulnRisk,
+	}, chg.ChangeReasons)
+	assert.Empty(t, chg.MaxLevA)
+	assert.True(t, chg.MaxLevPartialA)
+	assert.False(t, chg.MaxLevPartialB)
+	assert.False(t, chg.MaxEpssPartialA)
 }

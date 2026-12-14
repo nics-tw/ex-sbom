@@ -34,7 +34,7 @@ func (h *Handler) List(c *gin.Context) {
 	projects, err := h.svc.List()
 	if err != nil {
 		slog.Error("ListProjects failed", "error", err)
-		c.JSON(http.StatusInternalServerError, gin.H{msg.RespErr: err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{msg.RespErr: err.Error(), msg.RespCode: msg.CodeInternalError})
 		return
 	}
 
@@ -50,18 +50,26 @@ func (h *Handler) Create(c *gin.Context) {
 		Name string `json:"name"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil || body.Name == "" {
-		c.JSON(http.StatusBadRequest, gin.H{msg.RespErr: "name required"})
+		c.JSON(http.StatusBadRequest, gin.H{
+			msg.RespErr:    "name required",
+			msg.RespCode:   msg.CodeMissingParam,
+			msg.RespParams: gin.H{"param": "name"},
+		})
 		return
 	}
 
 	projectID, err := h.svc.Create(body.Name)
 	if err != nil {
 		if errors.Is(err, domain.ErrDuplicateProjectName) {
-			c.JSON(http.StatusConflict, gin.H{msg.RespErr: msg.ErrDuplicateProjectName})
+			c.JSON(http.StatusConflict, gin.H{
+				msg.RespErr:    msg.ErrDuplicateProjectName,
+				msg.RespCode:   msg.CodeProjectNameExists,
+				msg.RespParams: gin.H{"name": body.Name},
+			})
 			return
 		}
 		slog.Error("Failed to create project", "name", util.LogSafe(body.Name), "error", err)
-		c.JSON(http.StatusInternalServerError, gin.H{msg.RespErr: err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{msg.RespErr: err.Error(), msg.RespCode: msg.CodeInternalError})
 		return
 	}
 
@@ -83,11 +91,11 @@ func (h *Handler) RequireActive(c *gin.Context) {
 	exists, err := h.svc.Exists(projectID)
 	if err != nil {
 		slog.Error("Failed to check project", "projectID", projectID, "error", err)
-		c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{msg.RespErr: "Failed to check project"})
+		c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{msg.RespErr: "Failed to check project", msg.RespCode: msg.CodeInternalError})
 		return
 	}
 	if !exists {
-		c.AbortWithStatusJSON(http.StatusNotFound, gin.H{msg.RespErr: msg.ErrProjectNotFound})
+		c.AbortWithStatusJSON(http.StatusNotFound, gin.H{msg.RespErr: msg.ErrProjectNotFound, msg.RespCode: msg.CodeProjectNotFound})
 		return
 	}
 	c.Next()
@@ -120,21 +128,29 @@ func (h *Handler) Update(c *gin.Context) {
 		Name string `json:"name"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil || body.Name == "" {
-		c.JSON(http.StatusBadRequest, gin.H{msg.RespErr: "name required"})
+		c.JSON(http.StatusBadRequest, gin.H{
+			msg.RespErr:    "name required",
+			msg.RespCode:   msg.CodeMissingParam,
+			msg.RespParams: gin.H{"param": "name"},
+		})
 		return
 	}
 
 	if err := h.svc.Update(projectID, body.Name); err != nil {
 		if errors.Is(err, domain.ErrProjectNotFound) {
-			c.JSON(http.StatusNotFound, gin.H{msg.RespErr: msg.ErrProjectNotFound})
+			c.JSON(http.StatusNotFound, gin.H{msg.RespErr: msg.ErrProjectNotFound, msg.RespCode: msg.CodeProjectNotFound})
 			return
 		}
 		if errors.Is(err, domain.ErrDuplicateProjectName) {
-			c.JSON(http.StatusConflict, gin.H{msg.RespErr: msg.ErrDuplicateProjectName})
+			c.JSON(http.StatusConflict, gin.H{
+				msg.RespErr:    msg.ErrDuplicateProjectName,
+				msg.RespCode:   msg.CodeProjectNameExists,
+				msg.RespParams: gin.H{"name": body.Name},
+			})
 			return
 		}
 		slog.Error("Failed to update project", "id", projectID, "error", err)
-		c.JSON(http.StatusInternalServerError, gin.H{msg.RespErr: err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{msg.RespErr: err.Error(), msg.RespCode: msg.CodeInternalError})
 		return
 	}
 
@@ -151,11 +167,11 @@ func (h *Handler) Delete(c *gin.Context) {
 
 	if err := h.svc.Delete(projectID); err != nil {
 		if errors.Is(err, domain.ErrProjectNotFound) {
-			c.JSON(http.StatusNotFound, gin.H{msg.RespErr: msg.ErrProjectNotFound})
+			c.JSON(http.StatusNotFound, gin.H{msg.RespErr: msg.ErrProjectNotFound, msg.RespCode: msg.CodeProjectNotFound})
 			return
 		}
 		slog.Error("Failed to delete project", "id", projectID, "error", err)
-		c.JSON(http.StatusInternalServerError, gin.H{msg.RespErr: err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{msg.RespErr: err.Error(), msg.RespCode: msg.CodeInternalError})
 		return
 	}
 
@@ -169,10 +185,10 @@ func (h *Handler) load(c *gin.Context, projectID domain.ProjectID) (gin.H, bool)
 	names, corrupted, err := h.svc.Load(projectID)
 	if err != nil {
 		if errors.Is(err, domain.ErrProjectNotFound) {
-			c.JSON(http.StatusNotFound, gin.H{msg.RespErr: msg.ErrProjectNotFound})
+			c.JSON(http.StatusNotFound, gin.H{msg.RespErr: msg.ErrProjectNotFound, msg.RespCode: msg.CodeProjectNotFound})
 			return nil, false
 		}
-		c.JSON(http.StatusInternalServerError, gin.H{msg.RespErr: err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{msg.RespErr: err.Error(), msg.RespCode: msg.CodeInternalError})
 		return nil, false
 	}
 

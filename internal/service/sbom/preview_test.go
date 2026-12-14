@@ -295,6 +295,9 @@ func TestDetectFileType(t *testing.T) {
 		{name: "empty data", data: []byte(``), expected: fileTypeUnknown},
 		{name: "binary data", data: []byte{0x89, 0x50, 0x4E, 0x47}, expected: fileTypeUnknown},
 		{name: "invalid XML-like", data: []byte(`<This isn't>`), expected: fileTypeUnknown},
+		{name: "plain text", data: []byte(`Hello, this is plain text without XML or JSON`), expected: fileTypeUnknown},
+		{name: "truncated JSON object", data: []byte(`{"bomFormat": "CycloneDX", "components": [`), expected: fileTypeInvalidJSON},
+		{name: "malformed JSON array", data: []byte(`  [{"a":`), expected: fileTypeInvalidJSON},
 	}
 
 	for _, tt := range tests {
@@ -433,4 +436,39 @@ func TestCycloneDX17PreviewRejectsMalformedComponents(t *testing.T) {
 	service := NewService(nil, nil)
 	_, _, _, err := service.Preview([]byte(`{"bomFormat":"CycloneDX","specVersion":"1.7","components":{}}`))
 	require.ErrorIs(t, err, ErrCycloneDXParseFailed)
+}
+
+func TestPreviewAllowsNoQueryablePackagesWithNotRunStatus(t *testing.T) {
+	service := NewService(nil, NewInMemoryCache())
+
+	t.Run("empty components", func(t *testing.T) {
+		bom, _, _, err := service.Preview([]byte(`{"bomFormat":"CycloneDX","specVersion":"1.5","version":1,"components":[]}`))
+		require.NoError(t, err)
+		require.NotNil(t, bom.ReportSource)
+		assert.Equal(t, QueryNotRun, bom.ReportSource.Status)
+		assert.Empty(t, bom.Components)
+	})
+
+	t.Run("components without purl", func(t *testing.T) {
+		bom, _, _, err := service.Preview([]byte(`{"bomFormat":"CycloneDX","specVersion":"1.5","version":1,"components":[{"type":"library","name":"internal-lib","version":"1.0.0"}]}`))
+		require.NoError(t, err)
+		require.NotNil(t, bom.ReportSource)
+		assert.Equal(t, QueryNotRun, bom.ReportSource.Status)
+		require.NotNil(t, bom.ReportSource.HasDependencyInfo)
+		assert.False(t, *bom.ReportSource.HasDependencyInfo)
+		require.Contains(t, bom.ComponentInfo, "internal-lib")
+		assert.Equal(t, QueryNotRun, bom.ComponentInfo["internal-lib"].QueryStatus)
+		assert.Equal(t, QueryReasonMissingPURL, bom.ComponentInfo["internal-lib"].QueryReason)
+	})
+
+	t.Run("newer CycloneDX spec marks spec_downgraded and effective_specification", func(t *testing.T) {
+		bom, _, _, err := service.Preview([]byte(`{"bomFormat":"CycloneDX","specVersion":"1.8","version":1,"components":[{"type":"library","name":"internal-lib","version":"1.0.0"}],"dependencies":[{"ref":"internal-lib","dependsOn":[]}]}`))
+		require.NoError(t, err)
+		require.NotNil(t, bom.ReportSource)
+		assert.Equal(t, "CycloneDX 1.8", bom.ReportSource.Specification)
+		assert.Equal(t, "CycloneDX 1.7", bom.ReportSource.EffectiveSpecification)
+		assert.True(t, bom.ReportSource.SpecDowngraded)
+		require.NotNil(t, bom.ReportSource.HasDependencyInfo)
+		assert.True(t, *bom.ReportSource.HasDependencyInfo)
+	})
 }

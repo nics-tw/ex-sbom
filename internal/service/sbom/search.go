@@ -5,6 +5,8 @@
 package ssbom
 
 import (
+	"cmp"
+	"slices"
 	"strings"
 
 	"ex-sbom/internal/domain"
@@ -82,6 +84,16 @@ func searchInCache(workspace map[domain.Version]FormattedSBOM, query string) []S
 			}
 		}
 	}
+
+	slices.SortFunc(results, func(a, b SearchResult) int {
+		return cmp.Or(
+			cmp.Compare(a.SBOM, b.SBOM),
+			cmp.Compare(a.Component, b.Component),
+			cmp.Compare(a.MatchType, b.MatchType),
+			cmp.Compare(a.VulnID, b.VulnID),
+			cmp.Compare(a.VulnSummary, b.VulnSummary),
+		)
+	})
 
 	return results
 }

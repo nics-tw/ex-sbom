@@ -35,7 +35,7 @@ Allow outbound HTTPS to the following hosts for vulnerability analysis.
 - **Version control** — each scan result is persisted as a version, keeping the history so you can trace and compare over time.
 - **Cross-version diff** — compare two SBOMs within a project to list added, removed, and changed components by dependency level, along with vulnerability summary metrics.
 - **Cross-version search** — search across all SBOM versions within a project by component name, CVE ID, or vulnerability summary, and locate which versions are affected.
-- **Rich vulnerability metrics** — view CVE, CVSS, EPSS and LEV (Likelihood of Exploitation in the Wild) information for components.
+- **Rich vulnerability metrics** — view CVE, CVSS, EPSS and LEV (Likely Exploited Vulnerabilities) information for components.
 - **Component & license details** — inspect detailed information and license data for each component to help plan remediation.
 - **PDF report export** — generate a portable PDF snapshot of the vulnerability findings for any SBOM.
 - **Local persistence** — processed results are stored in an embedded DuckDB database and loaded back into memory on startup.

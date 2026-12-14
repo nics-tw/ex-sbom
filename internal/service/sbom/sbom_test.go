@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"ex-sbom/internal/domain"
+	"ex-sbom/util/file"
 
 	"github.com/google/osv-scanner/v2/pkg/models"
 	"github.com/ossf/osv-schema/bindings/go/osvschema"
@@ -504,6 +505,7 @@ func TestGetAllFixVersions(t *testing.T) {
 	tests := []struct {
 		name     string
 		vuln     *osvschema.Vulnerability
+		identity *file.PackageVersion
 		expected []string
 	}{
 		{
@@ -569,6 +571,7 @@ func TestGetAllFixVersions(t *testing.T) {
 			vuln: &osvschema.Vulnerability{
 				Affected: []*osvschema.Affected{
 					{
+						Package: &osvschema.Package{Ecosystem: "npm", Name: "pkg-a"},
 						Ranges: []*osvschema.Range{
 							{
 								Events: []*osvschema.Event{
@@ -578,6 +581,7 @@ func TestGetAllFixVersions(t *testing.T) {
 						},
 					},
 					{
+						Package: &osvschema.Package{Ecosystem: "npm", Name: "pkg-b"},
 						Ranges: []*osvschema.Range{
 							{
 								Events: []*osvschema.Event{
@@ -588,7 +592,51 @@ func TestGetAllFixVersions(t *testing.T) {
 					},
 				},
 			},
-			expected: []string{"1.2.3", "4.5.6"},
+			identity: &file.PackageVersion{Ecosystem: "npm", Name: "pkg-a", Version: "1.0.0"},
+			expected: []string{"1.2.3"},
+		},
+		{
+			name: "Go advisory filters out stdlib versions for golang.org/x/net",
+			vuln: &osvschema.Vulnerability{
+				Id: "GO-2022-0236",
+				Affected: []*osvschema.Affected{
+					{
+						Package: &osvschema.Package{Ecosystem: "Go", Name: "stdlib"},
+						Ranges: []*osvschema.Range{
+							{Events: []*osvschema.Event{{Fixed: "1.15.12"}, {Fixed: "1.16.4"}}},
+						},
+					},
+					{
+						Package: &osvschema.Package{Ecosystem: "Go", Name: "golang.org/x/net"},
+						Ranges: []*osvschema.Range{
+							{Events: []*osvschema.Event{{Fixed: "0.0.0-20210428140749-89ef3d95e781"}}},
+						},
+					},
+				},
+			},
+			identity: &file.PackageVersion{Ecosystem: "Go", Name: "golang.org/x/net", Version: "0.0.0-20200707034311-ab3426394381"},
+			expected: []string{"0.0.0-20210428140749-89ef3d95e781"},
+		},
+		{
+			name: "PyPI advisory matches normalized package name",
+			vuln: &osvschema.Vulnerability{
+				Affected: []*osvschema.Affected{
+					{
+						Package: &osvschema.Package{Ecosystem: "PyPI", Name: "PyYAML"},
+						Ranges: []*osvschema.Range{
+							{Events: []*osvschema.Event{{Fixed: "5.4"}}},
+						},
+					},
+					{
+						Package: &osvschema.Package{Ecosystem: "npm", Name: "pyyaml"},
+						Ranges: []*osvschema.Range{
+							{Events: []*osvschema.Event{{Fixed: "9.9.9"}}},
+						},
+					},
+				},
+			},
+			identity: &file.PackageVersion{Ecosystem: "PyPI", Name: "pyyaml", Version: "5.3"},
+			expected: []string{"5.4"},
 		},
 		{
 			name: "complex nested structure",
@@ -627,7 +675,7 @@ func TestGetAllFixVersions(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := getAllFixVersions(tt.vuln)
+			result := getAllFixVersions(tt.vuln, tt.identity)
 
 			// Sort both slices for consistent comparison
 			sort.Strings(result)
@@ -838,6 +886,66 @@ func TestBuildVulns(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestBuildVulns_DeduplicatesByCVE(t *testing.T) {
+	ghsa := &osvschema.Vulnerability{
+		Id:      "GHSA-abcd-1234-efgh",
+		Summary: "Short summary",
+		Details: "GHSA details text that is more descriptive",
+		Aliases: []string{"CVE-2023-1234"},
+		Severity: []*osvschema.Severity{
+			{Type: osvschema.Severity_CVSS_V3, Score: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N"}, // 7.5
+		},
+		References: []*osvschema.Reference{
+			{Type: osvschema.Reference_ADVISORY, Url: "https://github.com/advisories/GHSA-abcd-1234-efgh"},
+		},
+		Affected: []*osvschema.Affected{
+			{
+				Package: &osvschema.Package{Ecosystem: "PyPI", Name: "django"},
+				Ranges: []*osvschema.Range{
+					{Events: []*osvschema.Event{{Fixed: "3.2.19"}}},
+				},
+			},
+		},
+	}
+	pysec := &osvschema.Vulnerability{
+		Id:      "PYSEC-2023-99",
+		Summary: "Longer and more detailed summary for Django issue",
+		Details: "Brief",
+		Aliases: []string{"CVE-2023-1234", "GHSA-abcd-1234-efgh"},
+		Severity: []*osvschema.Severity{
+			{Type: osvschema.Severity_CVSS_V3, Score: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"}, // 9.8
+		},
+		Affected: []*osvschema.Affected{
+			{
+				Package: &osvschema.Package{Ecosystem: "PyPI", Name: "django"},
+				Ranges: []*osvschema.Range{
+					{Events: []*osvschema.Event{{Fixed: "4.1.9"}}},
+				},
+			},
+		},
+	}
+	identity := &file.PackageVersion{Ecosystem: "PyPI", Name: "django", Version: "3.2.0"}
+
+	forward := buildVulns(models.PackageVulns{Vulnerabilities: []*osvschema.Vulnerability{ghsa, pysec}}, "3.2.0", identity)
+	reversed := buildVulns(models.PackageVulns{Vulnerabilities: []*osvschema.Vulnerability{pysec, ghsa}}, "3.2.0", identity)
+
+	assert.Len(t, forward, 1)
+	assert.Equal(t, forward, reversed)
+
+	v := forward[0]
+	assert.Equal(t, "CVE-2023-1234", v.ID)
+	assert.Equal(t, "9.8", v.CVSSScore)
+	assert.Equal(t, "3.1", v.CVSSVersion)
+	assert.Equal(t, "Longer and more detailed summary for Django issue", v.Summary)
+	assert.Equal(t, "GHSA details text that is more descriptive", v.Details)
+	assert.Equal(t, "https://github.com/advisories/GHSA-abcd-1234-efgh", v.AdvisoryURL)
+	assert.Equal(t, []string{"GHSA-abcd-1234-efgh", "PYSEC-2023-99"}, v.Aliases)
+	assert.Equal(t, []string{"CVE-2023-1234"}, v.CVEIDs)
+	assert.Equal(t, []string{"3.2.19", "4.1.9"}, v.FixVersions)
+	assert.Equal(t, "3.2.19, 4.1.9", v.SuggestFixVersion)
+	assert.Equal(t, "", v.OtherFixVersions)
 }
 
 func TestGroupCVSS(t *testing.T) {
@@ -1274,6 +1382,59 @@ func TestGetVulnDepPaths(t *testing.T) {
 					End:   "C",
 					Path:  []string{"A", "B", "C"},
 				},
+				{
+					Start: "A",
+					End:   "D",
+					Path:  []string{"A", "B", "D"},
+				},
+			},
+		},
+		{
+			name:      "direct shortest path preferred over earlier indirect path",
+			startComp: "express",
+			endComps:  []string{"qs"},
+			depMap: map[string][]string{
+				"express":     {"body-parser", "qs"},
+				"body-parser": {"qs"},
+				"qs":          {},
+			},
+			expected: []VlunDepPath{
+				{
+					Start: "express",
+					End:   "qs",
+					Path:  []string{"express", "qs"},
+				},
+			},
+		},
+		{
+			name:      "equal-length tie broken deterministically regardless of neighbor order",
+			startComp: "app",
+			endComps:  []string{"target"},
+			depMap: map[string][]string{
+				"app":    {"z-mid", "a-mid"},
+				"z-mid":  {"target"},
+				"a-mid":  {"target"},
+				"target": {},
+			},
+			expected: []VlunDepPath{
+				{
+					Start: "app",
+					End:   "target",
+					Path:  []string{"app", "a-mid", "target"},
+				},
+			},
+		},
+		{
+			name:      "shortest path with dependency cycle",
+			startComp: "A",
+			endComps:  []string{"D"},
+			depMap: map[string][]string{
+				"A": {"B", "C"},
+				"B": {"A", "D"},
+				"C": {"D"},
+				"D": {"A"},
+			},
+			expected: []VlunDepPath{
 				{
 					Start: "A",
 					End:   "D",

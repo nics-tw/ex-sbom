@@ -8,6 +8,7 @@ package sbom
 
 import (
 	"bytes"
+	"encoding/json"
 	"ex-sbom/internal/domain"
 	"ex-sbom/internal/handler/middleware"
 	"ex-sbom/internal/repository"
@@ -225,4 +226,112 @@ func TestPreviewTokenBindsInstalledVersionEvidence(t *testing.T) {
 	assert.NotEqual(t, checksum, changed)
 	assert.False(t, h.validPreviewToken(token, 1, changed, time.Time{}, nil))
 	assert.True(t, h.validPreviewToken(token, 1, checksum, time.Time{}, nil))
+}
+
+type conflictRepo struct {
+	repository.Repository
+	existingBySHA string
+	createErr     error
+	renameErr     error
+}
+
+func (conflictRepo) ProjectExists(_ domain.ProjectID) (bool, error) { return true, nil }
+func (r conflictRepo) FindVersionBySHA256(_ domain.ProjectID, _ string) (domain.Version, error) {
+	return r.existingBySHA, nil
+}
+func (r conflictRepo) CreateSBOM(_ domain.ProjectID, _ domain.Version, _ any, _ time.Time, _ string) error {
+	return r.createErr
+}
+func (r conflictRepo) RenameVersion(_ domain.ProjectID, _, _ domain.Version) error {
+	return r.renameErr
+}
+
+func TestPreviewReturnsStructuredErrorCodes(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := New(ssbom.NewService(notFoundRepo{}, ssbom.NewInMemoryCache()), nil)
+	router := gin.New()
+	router.POST("/preview", func(c *gin.Context) {
+		c.Set(middleware.ProjectIDKey, int64(1))
+		h.Preview(c)
+	})
+
+	for _, tc := range []struct {
+		name     string
+		content  string
+		wantCode string
+	}{
+		{"truncated JSON", `{"bomFormat": "CycloneDX", "components": [`, msg.CodeInvalidJSON},
+		{"XML SBOM", `<?xml version="1.0"?><bom></bom>`, msg.CodeXMLNotSupported},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			writer := multipart.NewWriter(&buf)
+			part, err := writer.CreateFormFile("file", "input.json")
+			assert.NoError(t, err)
+			_, err = part.Write([]byte(tc.content))
+			assert.NoError(t, err)
+			assert.NoError(t, writer.Close())
+
+			req := httptest.NewRequest(http.MethodPost, "/preview", &buf)
+			req.Header.Set("Content-Type", writer.FormDataContentType())
+			w := httptest.NewRecorder()
+			router.ServeHTTP(w, req)
+
+			assert.Equal(t, http.StatusBadRequest, w.Code)
+			var body map[string]any
+			assert.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+			assert.Equal(t, tc.wantCode, body[msg.RespCode])
+		})
+	}
+}
+
+func TestConflictErrorsIncludeCodeAndParams(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	bom := ssbom.FormattedSBOM{}
+	hash := domain.SHA256(ssbom.HashSBOM(bom))
+
+	t.Run("duplicate file on create", func(t *testing.T) {
+		svc := ssbom.NewService(conflictRepo{existingBySHA: "shop1"}, ssbom.NewInMemoryCache())
+		h := New(svc, nil)
+		token, err := h.previewToken(1, hash, time.Time{}, nil)
+		assert.NoError(t, err)
+
+		router := gin.New()
+		router.POST("/sboms", func(c *gin.Context) {
+			c.Set(middleware.ProjectIDKey, int64(1))
+			h.Create(c)
+		})
+		body := fmt.Sprintf(`{"version":"shop2","bom_result":{},"sha256":%q,"preview_token":%q}`, hash, token)
+		req := httptest.NewRequest(http.MethodPost, "/sboms", bytes.NewBufferString(body))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+
+		assert.Equal(t, http.StatusConflict, w.Code)
+		var resp map[string]any
+		assert.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+		assert.Equal(t, msg.CodeDuplicateFile, resp[msg.RespCode])
+		assert.Equal(t, map[string]any{"existing_version": "shop1"}, resp[msg.RespParams])
+	})
+
+	t.Run("duplicate version on rename", func(t *testing.T) {
+		svc := ssbom.NewService(conflictRepo{renameErr: repository.ErrVersionExists}, ssbom.NewInMemoryCache())
+		h := New(svc, nil)
+		router := gin.New()
+		router.PUT("/sboms/:name", func(c *gin.Context) {
+			c.Set(middleware.ProjectIDKey, int64(1))
+			h.Rename(c)
+		})
+		req := httptest.NewRequest(http.MethodPut, "/sboms/v1", bytes.NewBufferString(`{"version":"shop1"}`))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+
+		assert.Equal(t, http.StatusConflict, w.Code)
+		var resp map[string]any
+		assert.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+		assert.Equal(t, msg.CodeVersionExists, resp[msg.RespCode])
+		assert.Equal(t, map[string]any{"version": "shop1"}, resp[msg.RespParams])
+	})
 }

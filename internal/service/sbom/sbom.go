@@ -15,10 +15,12 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"ex-sbom/util"
 	"ex-sbom/util/file"
 
+	"github.com/google/osv-scalibr/inventory/osvecosystem"
 	"github.com/google/osv-scanner/v2/pkg/models"
 	"github.com/ossf/osv-schema/bindings/go/osvschema"
 )
@@ -45,10 +47,12 @@ type (
 		Version          string                    `json:"version"`
 		InstalledVersion *InstalledVersionEvidence `json:"installed_version,omitempty"`
 		// VulnNumber is the number of total vulnerabilities that the component has
-		VulnNumber      int    `json:"vuln_number"`
-		Vulns           []Vuln `json:"vulns"`
-		ContainsVulnDep bool   `json:"contains_vuln_dep"`
-		Licences        string `json:"licences"`
+		VulnNumber      int         `json:"vuln_number"`
+		Vulns           []Vuln      `json:"vulns"`
+		ContainsVulnDep bool        `json:"contains_vuln_dep"`
+		Licences        string      `json:"licences"`
+		QueryStatus     QueryStatus `json:"query_status,omitempty"`
+		QueryReason     string      `json:"query_reason,omitempty"`
 	}
 
 	VlunDepPath struct {
@@ -112,6 +116,7 @@ func (bom FormattedSBOM) GetVulnComponents() []string {
 		}
 	}
 
+	slices.Sort(vulnComponents)
 	return vulnComponents
 }
 
@@ -280,48 +285,53 @@ func GetVulnDepPaths(startComp string, endComps []string, depMap map[string][]st
 		return paths
 	}
 
-	for _, endComp := range endComps {
+	sortedEnds := slices.Clone(endComps)
+	slices.Sort(sortedEnds)
+	sortedEnds = slices.Compact(sortedEnds)
+
+	// Precompute sorted neighbor lists once so equal-length ties are
+	// deterministic without sorting on every BFS query.
+	sortedNeighbors := make(map[string][]string, len(depMap))
+	for node, deps := range depMap {
+		cloned := slices.Clone(deps)
+		slices.Sort(cloned)
+		sortedNeighbors[node] = cloned
+	}
+
+	for _, endComp := range sortedEnds {
 		// Skip if start and end are the same
 		if startComp == endComp {
 			continue
 		}
 
-		// Reset path and visited map for each end component
-		var path []string
-		visited := make(map[string]bool)
+		visited := map[string]bool{startComp: true}
+		parent := make(map[string]string)
+		queue := []string{startComp}
+		found := false
 
-		// Recursively find the path from startComp to endComp
-		var findPath func(current string) bool
-		findPath = func(current string) bool {
-			// Prevent cycles by checking if node was already visited
-			if visited[current] {
-				return false
-			}
-			visited[current] = true
-
-			if current == endComp {
-				path = append(path, current)
-				return true
-			}
-
-			// Safely check if the current component exists in depMap
-			deps, ok := depMap[current]
-			if !ok {
-				return false
-			}
-
-			for _, next := range deps {
-				if findPath(next) {
-					path = append([]string{current}, path...)
-					return true
+		for head := 0; head < len(queue) && !found; head++ {
+			current := queue[head]
+			for _, next := range sortedNeighbors[current] {
+				if visited[next] {
+					continue
 				}
+				visited[next] = true
+				parent[next] = current
+				if next == endComp {
+					found = true
+					break
+				}
+				queue = append(queue, next)
 			}
-
-			return false
 		}
 
-		// Only proceed if path was found
-		if findPath(startComp) {
+		if found {
+			var path []string
+			for cur := endComp; cur != startComp; cur = parent[cur] {
+				path = append(path, cur)
+			}
+			path = append(path, startComp)
+			slices.Reverse(path)
 			paths = append(paths, VlunDepPath{
 				Start: startComp,
 				End:   endComp,
@@ -436,11 +446,12 @@ func getComponentToLevel(DependencyLevel map[int][]string) map[string]int {
 func buildVulns(pkg models.PackageVulns, version string, identity *file.PackageVersion) []Vuln {
 	var vulns []Vuln
 	var groupFallbacks map[string]cvssRating
+	byID := make(map[string]int)
 	for _, v := range pkg.Vulnerabilities {
 		if v == nil {
 			continue
 		}
-		allFixVers := getAllFixVersions(v)
+		allFixVers := getAllFixVersions(v, identity)
 		var evidence *RepairEvidence
 		if identity != nil {
 			evidence = matchedRepairEvidence(v, *identity)
@@ -450,6 +461,9 @@ func buildVulns(pkg models.PackageVulns, version string, identity *file.PackageV
 		otherFixVer := getDiff(allFixVers, suggestFix)
 
 		identifier := getCVEFromAliases(v.Aliases)
+		if strings.HasPrefix(v.Id, "CVE-") && !strings.HasPrefix(identifier, "CVE-") {
+			identifier = v.Id
+		}
 		if identifier == "" {
 			identifier = v.Id
 		}
@@ -462,7 +476,7 @@ func buildVulns(pkg models.PackageVulns, version string, identity *file.PackageV
 			cvss, standard = fallback.score, fallback.version
 		}
 		aliases, published, link := advisoryReference(v, identifier)
-		vulns = append(vulns, Vuln{
+		candidate := Vuln{
 			Aliases: aliases, Published: published, AdvisoryURL: link,
 			ID:                identifier,
 			CVEIDs:            findingCVEs(v.Id, v.Aliases),
@@ -475,9 +489,185 @@ func buildVulns(pkg models.PackageVulns, version string, identity *file.PackageV
 
 			FixVersions:    allFixVers,
 			RepairEvidence: evidence,
-		})
+		}
+		if candidate.ID != "" {
+			if idx, exists := byID[candidate.ID]; exists {
+				vulns[idx] = mergeVulns(vulns[idx], candidate, version)
+				continue
+			}
+			byID[candidate.ID] = len(vulns)
+		}
+		vulns = append(vulns, candidate)
 	}
 	return vulns
+}
+
+func mergeVulns(a, b Vuln, installedVersion string) Vuln {
+	merged := a
+	merged.Summary = preferLongerText(a.Summary, b.Summary)
+	merged.Details = preferLongerText(a.Details, b.Details)
+	merged.AdvisoryURL = preferAdvisoryURL(a.AdvisoryURL, b.AdvisoryURL)
+	merged.Published = earlierTimestamp(a.Published, b.Published)
+	merged.CVSSScore, merged.CVSSVersion = higherCVSS(a.CVSSScore, a.CVSSVersion, b.CVSSScore, b.CVSSVersion)
+
+	aliases := mergeUniqueStrings(a.Aliases, b.Aliases, func(id string) bool {
+		return id == "" || id == merged.ID
+	})
+	merged.Aliases = aliases
+	merged.CVEIDs = mergeUniqueStrings(a.CVEIDs, b.CVEIDs, func(id string) bool { return id == "" })
+
+	fixVersions := mergeUniqueStrings(a.FixVersions, b.FixVersions, func(v string) bool { return v == "" })
+	merged.FixVersions = fixVersions
+	suggestFix := findNearestVersions(installedVersion, fixVersions)
+	otherFixVer := getDiff(fixVersions, suggestFix)
+	merged.SuggestFixVersion = getVersionString(suggestFix)
+	merged.OtherFixVersions = getVersionString(otherFixVer)
+	merged.RepairEvidence = mergeRepairEvidence(a.RepairEvidence, b.RepairEvidence)
+	return merged
+}
+
+func mergeUniqueStrings(a, b []string, drop func(string) bool) []string {
+	if len(a) == 0 && len(b) == 0 {
+		return nil
+	}
+	combined := make([]string, 0, len(a)+len(b))
+	combined = append(combined, a...)
+	combined = append(combined, b...)
+	slices.Sort(combined)
+	combined = slices.Compact(combined)
+	if drop != nil {
+		combined = slices.DeleteFunc(combined, drop)
+	}
+	if len(combined) == 0 {
+		return nil
+	}
+	return combined
+}
+
+func preferLongerText(a, b string) string {
+	ta, tb := strings.TrimSpace(a), strings.TrimSpace(b)
+	switch {
+	case ta == "":
+		return b
+	case tb == "":
+		return a
+	case len(tb) > len(ta):
+		return b
+	case len(ta) > len(tb):
+		return a
+	case b < a:
+		return b
+	default:
+		return a
+	}
+}
+
+func advisoryURLRank(raw string) int {
+	switch {
+	case strings.Contains(raw, "nvd.nist.gov"):
+		return 3
+	case strings.Contains(raw, "github.com/advisories"):
+		return 2
+	case strings.Contains(raw, "pkg.go.dev/vuln"):
+		return 1
+	default:
+		return 0
+	}
+}
+
+func preferAdvisoryURL(a, b string) string {
+	switch {
+	case a == "":
+		return b
+	case b == "":
+		return a
+	}
+	ra, rb := advisoryURLRank(a), advisoryURLRank(b)
+	switch {
+	case rb > ra:
+		return b
+	case ra > rb:
+		return a
+	case b < a:
+		return b
+	default:
+		return a
+	}
+}
+
+func earlierTimestamp(a, b string) string {
+	switch {
+	case a == "":
+		return b
+	case b == "":
+		return a
+	}
+	ta, errA := time.Parse(time.RFC3339Nano, a)
+	tb, errB := time.Parse(time.RFC3339Nano, b)
+	switch {
+	case errA == nil && errB == nil:
+		if tb.Before(ta) {
+			return b
+		}
+		if ta.Before(tb) {
+			return a
+		}
+		return min(a, b)
+	case errA == nil:
+		return a
+	case errB == nil:
+		return b
+	default:
+		return min(a, b)
+	}
+}
+
+func higherCVSS(scoreA, verA, scoreB, verB string) (string, string) {
+	fa, errA := strconv.ParseFloat(scoreA, 64)
+	fb, errB := strconv.ParseFloat(scoreB, 64)
+	validA := scoreA != "" && errA == nil
+	validB := scoreB != "" && errB == nil
+	switch {
+	case validA && validB:
+		if fb > fa || (fb == fa && verB > verA) {
+			return scoreB, verB
+		}
+		return scoreA, verA
+	case validA:
+		return scoreA, verA
+	case validB:
+		return scoreB, verB
+	default:
+		return cmp.Or(scoreA, scoreB), cmp.Or(verA, verB)
+	}
+}
+
+func mergeRepairEvidence(a, b *RepairEvidence) *RepairEvidence {
+	if a == nil {
+		return b
+	}
+	if b == nil {
+		return a
+	}
+	if a.matches(b) {
+		ranges := make([]RepairInterval, 0, len(a.Ranges)+len(b.Ranges))
+		ranges = append(ranges, a.Ranges...)
+		ranges = append(ranges, b.Ranges...)
+		slices.SortFunc(ranges, compareRepairIntervals)
+		ranges = slices.Compact(ranges)
+		return &RepairEvidence{
+			AdvisoryID: min(a.AdvisoryID, b.AdvisoryID),
+			Ecosystem:  a.Ecosystem,
+			Package:    a.Package,
+			Installed:  a.Installed,
+			Ranges:     ranges,
+			Versions:   mergeUniqueStrings(a.Versions, b.Versions, nil),
+		}
+	}
+	if len(b.Ranges) > len(a.Ranges) || (len(b.Ranges) == len(a.Ranges) && b.AdvisoryID < a.AdvisoryID) {
+		return b
+	}
+	return a
 }
 
 func packageFindings(pkgs map[file.PackageVersion]models.PackageVulns, key file.PackageVersion) []Vuln {
@@ -522,10 +712,35 @@ func getVersionString(strs []string) string {
 	return version.String()
 }
 
-func getAllFixVersions(v *osvschema.Vulnerability) []string {
+func affectedMatchesIdentity(pkg *osvschema.Package, identity *file.PackageVersion) bool {
+	if identity == nil || identity.Name == "" {
+		return true
+	}
+	if pkg == nil || pkg.GetName() == "" {
+		return false
+	}
+	ecoA, errA := osvecosystem.Parse(identity.Ecosystem)
+	ecoB, errB := osvecosystem.Parse(pkg.GetEcosystem())
+	if errA == nil && errB == nil && !ecoA.IsEmpty() && !ecoB.IsEmpty() {
+		if !ecoA.Equal(ecoB) {
+			return false
+		}
+	} else if !strings.EqualFold(identity.Ecosystem, pkg.GetEcosystem()) {
+		return false
+	}
+	if strings.EqualFold(identity.Ecosystem, "PyPI") {
+		return file.NormalizePythonName(pkg.GetName()) == file.NormalizePythonName(identity.Name)
+	}
+	return pkg.GetName() == identity.Name
+}
+
+func getAllFixVersions(v *osvschema.Vulnerability, identity *file.PackageVersion) []string {
 	var fixVersions []string
 
 	for _, affected := range v.GetAffected() {
+		if !affectedMatchesIdentity(affected.GetPackage(), identity) {
+			continue
+		}
 		for _, r := range affected.GetRanges() {
 			for _, e := range r.GetEvents() {
 				if e.GetFixed() != "" && !slices.Contains(fixVersions, e.GetFixed()) {

@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -277,21 +276,7 @@ func sortedComponents(bom ssbom.FormattedSBOM) []reportComponent {
 }
 
 func severity(value string) int {
-	score, err := strconv.ParseFloat(value, 64)
-	switch {
-	case err != nil || math.IsNaN(score) || score < 0 || score > 10:
-		return 0
-	case score >= 9:
-		return 5
-	case score >= 7:
-		return 4
-	case score >= 4:
-		return 3
-	case score > 0:
-		return 2
-	default:
-		return 1
-	}
+	return ssbom.ClassifyCVSSSeverity(value)
 }
 
 func (d *document) label(en, zh string) string {

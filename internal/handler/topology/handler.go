@@ -5,6 +5,7 @@
 package topology
 
 import (
+	"cmp"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -54,7 +55,7 @@ func (h *Handler) ListComponents(c *gin.Context) {
 
 	bom, err := h.svc.Get(projectID, c.Param("name"))
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{msg.RespErr: msg.ErrSBOMNotFound})
+		c.JSON(http.StatusNotFound, gin.H{msg.RespErr: msg.ErrSBOMNotFound, msg.RespCode: msg.CodeSBOMNotFound})
 		return
 	}
 
@@ -86,6 +87,10 @@ func (h *Handler) ListComponents(c *gin.Context) {
 		})
 	}
 
+	slices.SortFunc(levels, func(a, b levelInfo) int {
+		return cmp.Compare(a.Level, b.Level)
+	})
+
 	c.JSON(http.StatusOK, gin.H{msg.RespMsg: "ok", msg.RespData: levels})
 }
 
@@ -99,7 +104,7 @@ func (h *Handler) GetRelations(c *gin.Context) {
 
 	bom, err := h.svc.Get(projectID, c.Param("name"))
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{msg.RespErr: msg.ErrSBOMNotFound})
+		c.JSON(http.StatusNotFound, gin.H{msg.RespErr: msg.ErrSBOMNotFound, msg.RespCode: msg.CodeSBOMNotFound})
 		return
 	}
 
@@ -130,6 +135,15 @@ func (h *Handler) GetRelations(c *gin.Context) {
 		}
 	}
 
+	slices.SortFunc(relations, func(a, b relation) int {
+		return cmp.Or(
+			cmp.Compare(a.RootLevel, b.RootLevel),
+			cmp.Compare(a.RootComponent, b.RootComponent),
+			cmp.Compare(a.SubLevel, b.SubLevel),
+			cmp.Compare(a.SubComponent, b.SubComponent),
+		)
+	})
+
 	c.JSON(http.StatusOK, gin.H{msg.RespMsg: "ok", msg.RespData: relations})
 }
 
@@ -143,7 +157,11 @@ func (h *Handler) GetComponent(c *gin.Context) {
 
 	comp := c.Query("component")
 	if len(comp) == 0 {
-		c.JSON(http.StatusBadRequest, gin.H{msg.RespErr: fmt.Sprintf(msg.ErrMissingParam, "component")})
+		c.JSON(http.StatusBadRequest, gin.H{
+			msg.RespErr:    fmt.Sprintf(msg.ErrMissingParam, "component"),
+			msg.RespCode:   msg.CodeMissingParam,
+			msg.RespParams: gin.H{"param": "component"},
+		})
 		return
 	}
 
@@ -151,13 +169,17 @@ func (h *Handler) GetComponent(c *gin.Context) {
 	bom, remediation, err := h.svc.GetForComponent(projectID, name, comp)
 	if err != nil {
 		slog.Error("GetComponent: sbom not found", "name", util.LogSafe(name))
-		c.JSON(http.StatusNotFound, gin.H{msg.RespErr: msg.ErrSBOMNotFound})
+		c.JSON(http.StatusNotFound, gin.H{msg.RespErr: msg.ErrSBOMNotFound, msg.RespCode: msg.CodeSBOMNotFound})
 		return
 	}
 
 	component, ok := bom.ComponentInfo[comp]
 	if !ok {
-		c.JSON(http.StatusNotFound, gin.H{msg.RespErr: "component not found"})
+		c.JSON(http.StatusNotFound, gin.H{
+			msg.RespErr:    "component not found",
+			msg.RespCode:   msg.CodeComponentNotFound,
+			msg.RespParams: gin.H{"component": comp},
+		})
 		return
 	}
 
@@ -182,25 +204,33 @@ func (h *Handler) GetComponentVulnDep(c *gin.Context) {
 	name := c.Param("name")
 	comp := c.Query("component")
 	if len(comp) == 0 {
-		c.JSON(http.StatusBadRequest, gin.H{msg.RespErr: fmt.Sprintf(msg.ErrMissingParam, "component")})
+		c.JSON(http.StatusBadRequest, gin.H{
+			msg.RespErr:    fmt.Sprintf(msg.ErrMissingParam, "component"),
+			msg.RespCode:   msg.CodeMissingParam,
+			msg.RespParams: gin.H{"param": "component"},
+		})
 		return
 	}
 
 	if len(name) == 0 || len(comp) == 0 {
-		c.JSON(http.StatusBadRequest, gin.H{msg.RespErr: msg.ErrInvalidComponent})
+		c.JSON(http.StatusBadRequest, gin.H{msg.RespErr: msg.ErrInvalidComponent, msg.RespCode: msg.CodeInvalidRequest})
 		return
 	}
 
 	bom, err := h.svc.Get(projectID, name)
 	if err != nil {
 		slog.Error("SBOM not found", slog.String("name", util.LogSafe(name)))
-		c.JSON(http.StatusBadRequest, gin.H{msg.RespErr: msg.ErrInvalidComponent})
+		c.JSON(http.StatusBadRequest, gin.H{msg.RespErr: msg.ErrInvalidComponent, msg.RespCode: msg.CodeSBOMNotFound})
 		return
 	}
 
 	if !slices.Contains(bom.Components, comp) {
 		slog.Error("Component not found in SBOM", slog.String("name", util.LogSafe(name)), slog.String("component", util.LogSafe(comp)))
-		c.JSON(http.StatusBadRequest, gin.H{msg.RespErr: msg.ErrInvalidComponent})
+		c.JSON(http.StatusBadRequest, gin.H{
+			msg.RespErr:    msg.ErrInvalidComponent,
+			msg.RespCode:   msg.CodeComponentNotFound,
+			msg.RespParams: gin.H{"component": comp},
+		})
 		return
 	}
 
@@ -241,7 +271,7 @@ func toComponentResp(c ssbom.Component, isGo bool) map[string]any {
 		}
 	}
 
-	return map[string]any{
+	resp := map[string]any{
 		"name":                  c.Name,
 		"version":               c.Version,
 		"vuln_number":           c.VulnNumber,
@@ -252,4 +282,11 @@ func toComponentResp(c ssbom.Component, isGo bool) map[string]any {
 		"has_severe_vuln":       hasSevere,
 		"licences":              c.Licences,
 	}
+	if c.QueryStatus != "" {
+		resp["query_status"] = c.QueryStatus
+	}
+	if c.QueryReason != "" {
+		resp["query_reason"] = c.QueryReason
+	}
+	return resp
 }

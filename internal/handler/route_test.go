@@ -134,7 +134,7 @@ func TestSetupRouterGroup_RejectsMissingProjectBeforeDispatch(t *testing.T) {
 			w := httptest.NewRecorder()
 			router.ServeHTTP(w, httptest.NewRequest(tc.method, tc.route, nil))
 			assert.Equal(t, http.StatusNotFound, w.Code)
-			assert.JSONEq(t, `{"error":"Project not found"}`, w.Body.String())
+			assert.JSONEq(t, `{"error":"Project not found","code":"PROJECT_NOT_FOUND"}`, w.Body.String())
 		})
 	}
 }
