@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"slices"
 	"strconv"
+	"strings"
 )
 
 type RemediationPriority int
@@ -24,14 +25,15 @@ const (
 )
 
 type FindingAssessment struct {
-	index    int
-	kevCVEs  []string
-	Finding  Vuln
-	Signal   ExploitationSignal
-	CVSS     float64
-	HasCVSS  bool
-	KEVMatch bool
-	Priority RemediationPriority
+	index     int
+	kevCVEs   []string
+	Finding   Vuln
+	Signal    ExploitationSignal
+	CVSS      float64
+	HasCVSS   bool
+	KEVMatch  bool
+	Malicious bool
+	Priority  RemediationPriority
 }
 
 type ComponentAssessment struct {
@@ -182,21 +184,35 @@ func (bom FormattedSBOM) RemediationAssessments(threshold *float64) []ComponentA
 	return result
 }
 
+// IsMaliciousPackage reports whether a finding identifies a malicious package (MAL-*).
+func IsMaliciousPackage(v Vuln) bool {
+	if strings.HasPrefix(v.ID, "MAL-") {
+		return true
+	}
+	for _, alias := range v.Aliases {
+		if strings.HasPrefix(alias, "MAL-") {
+			return true
+		}
+	}
+	return false
+}
+
 func assessFinding(finding Vuln, confirmedVersion string, threshold *float64, source *ReportSource) FindingAssessment {
 	score, err := strconv.ParseFloat(finding.CVSSScore, 64)
 	kev, cves := finding.KEVEvidence()
 	kevMatch := len(cves) != 0
+	malicious := IsMaliciousPackage(finding)
 	signal := finding.ExploitationSignal(kev, source)
 	item := FindingAssessment{
 		Finding: finding, Signal: signal, CVSS: score, HasCVSS: err == nil && score >= 0 && score <= 10,
-		KEVMatch: kevMatch, kevCVEs: cves, Priority: RemediationReview,
+		KEVMatch: kevMatch, Malicious: malicious, kevCVEs: cves, Priority: RemediationReview,
 	}
 	highCVSS := item.HasCVSS && score >= CVSSThreshold
 	highSignal := threshold != nil && signal.Available && signal.Value >= *threshold
 	switch {
-	case kevMatch && confirmedVersion != "":
+	case (kevMatch || malicious) && confirmedVersion != "":
 		item.Priority = RemediationUrgent
-	case kevMatch || highCVSS && highSignal:
+	case kevMatch || malicious || highCVSS && highSignal:
 		item.Priority = RemediationElevated
 	case threshold != nil && (highCVSS || highSignal):
 		item.Priority = RemediationAttention
@@ -223,6 +239,7 @@ func compareAssessment(a, b FindingAssessment) int {
 		return severity
 	}
 	return cmp.Or(cmp.Compare(b.Priority, a.Priority), compareKnown(a.KEVMatch, b.KEVMatch),
+		compareKnown(a.Malicious, b.Malicious),
 		compareKnown(a.Signal.Available, b.Signal.Available), cmp.Compare(b.Signal.Value, a.Signal.Value),
 		compareKnown(a.Signal.Complete, b.Signal.Complete), severity)
 }

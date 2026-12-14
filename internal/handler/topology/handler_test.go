@@ -214,3 +214,57 @@ func TestTopologyListAndRelationsDeterministicOrder(t *testing.T) {
 		assert.Equal(t, []string{"a->c", "b->c", "c->d"}, fetchRelations())
 	}
 }
+
+func TestListComponents_FiltersByKEVAndSeverity(t *testing.T) {
+	cache := ssbom.NewInMemoryCache()
+	cache.Set(testProjectID, testSBOMName, ssbom.FormattedSBOM{
+		Components: []string{"kev-crit", "high-only", "low-only"},
+		DependencyLevel: map[int][]string{
+			0: {"kev-crit", "high-only"},
+			1: {"low-only"},
+		},
+		ComponentInfo: map[string]ssbom.Component{
+			"kev-crit": {
+				Name: "kev-crit", VulnNumber: 1,
+				Vulns: []ssbom.Vuln{{ID: "CVE-2021-44228", CVEIDs: []string{"CVE-2021-44228"}, CVSSScore: "10.0", KEV: ssbom.KEVListed, KEVCVEs: []string{"CVE-2021-44228"}}},
+			},
+			"high-only": {
+				Name: "high-only", VulnNumber: 1,
+				Vulns: []ssbom.Vuln{{ID: "CVE-2023-1", CVSSScore: "7.5", KEV: ssbom.KEVUnlisted}},
+			},
+			"low-only": {
+				Name: "low-only", VulnNumber: 1,
+				Vulns: []ssbom.Vuln{{ID: "CVE-2023-2", CVSSScore: "2.0", KEV: ssbom.KEVUnlisted}},
+			},
+		},
+	})
+	h := New(ssbom.NewService(nil, cache))
+
+	call := func(query string) (int, []map[string]any) {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Set(middleware.ProjectIDKey, testProjectID)
+		c.Params = gin.Params{{Key: "name", Value: testSBOMName}}
+		c.Request = httptest.NewRequest(http.MethodGet, "/?"+query, nil)
+		h.ListComponents(c)
+		var resp struct {
+			Data []map[string]any `json:"data"`
+		}
+		_ = json.Unmarshal(w.Body.Bytes(), &resp)
+		return w.Code, resp.Data
+	}
+
+	code, data := call("kev=true")
+	require.Equal(t, http.StatusOK, code)
+	require.Len(t, data, 1)
+	assert.Equal(t, []any{"kev-crit"}, data[0]["components"])
+
+	code, data = call("severity=high,low")
+	require.Equal(t, http.StatusOK, code)
+	require.Len(t, data, 2)
+	assert.Equal(t, []any{"high-only"}, data[0]["components"])
+	assert.Equal(t, []any{"low-only"}, data[1]["components"])
+
+	code, _ = call("severity=bogus")
+	require.Equal(t, http.StatusBadRequest, code)
+}

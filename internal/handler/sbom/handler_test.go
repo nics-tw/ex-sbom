@@ -335,3 +335,61 @@ func TestConflictErrorsIncludeCodeAndParams(t *testing.T) {
 		assert.Equal(t, map[string]any{"version": "shop1"}, resp[msg.RespParams])
 	})
 }
+
+type listVersionsRepo struct {
+	repository.Repository
+	versions []domain.VersionInfo
+}
+
+func (r listVersionsRepo) GetAllVersions(_ domain.ProjectID) ([]domain.VersionInfo, error) {
+	return r.versions, nil
+}
+
+func TestListVersionsIncludesSeverityCountsAndDelta(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	now := time.Now().UTC()
+	cache := ssbom.NewInMemoryCache()
+	cache.Set(1, "v1", ssbom.FormattedSBOM{
+		ComponentInfo: map[string]ssbom.Component{
+			"a": {VulnNumber: 2, Vulns: []ssbom.Vuln{{ID: "1", CVSSScore: "9.8"}, {ID: "2", CVSSScore: "5.0"}}},
+		},
+	})
+	cache.Set(1, "v2", ssbom.FormattedSBOM{
+		ComponentInfo: map[string]ssbom.Component{
+			"a": {VulnNumber: 1, Vulns: []ssbom.Vuln{{ID: "1", CVSSScore: "7.5"}}},
+		},
+	})
+
+	svc := ssbom.NewService(listVersionsRepo{
+		versions: []domain.VersionInfo{
+			{Version: "v2", CreatedAt: now},
+			{Version: "v1", CreatedAt: now.Add(-time.Hour)},
+		},
+	}, cache)
+	h := New(svc, nil)
+
+	router := gin.New()
+	router.GET("/versions", func(c *gin.Context) {
+		c.Set(middleware.ProjectIDKey, int64(1))
+		h.ListVersions(c)
+	})
+
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/versions", nil))
+	assert.Equal(t, http.StatusOK, w.Code)
+
+	var resp struct {
+		Data []versionListItem `json:"data"`
+	}
+	assert.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+	assert.Len(t, resp.Data, 2)
+
+	assert.Equal(t, "v2", resp.Data[0].Version)
+	assert.Equal(t, 1, *resp.Data[0].VulnCount)
+	assert.Equal(t, ssbom.SeverityCounts{High: 1}, *resp.Data[0].SeverityCounts)
+	assert.Equal(t, ssbom.SeverityCounts{Critical: -1, High: 1, Medium: -1}, *resp.Data[0].SeverityDelta)
+
+	assert.Equal(t, "v1", resp.Data[1].Version)
+	assert.Equal(t, 2, *resp.Data[1].VulnCount)
+	assert.Nil(t, resp.Data[1].SeverityDelta)
+}

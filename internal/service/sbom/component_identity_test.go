@@ -64,6 +64,11 @@ func TestPreviewRetainsFindingsForSameNamePackages(t *testing.T) {
 			affected := bom.ComponentInfo[secondKey]
 			require.Equal(t, "fixture", affected.Name)
 			require.Equal(t, tt.secondVersion, affected.Version)
+			if tt.secondVersion == "NOASSERTION" {
+				require.Equal(t, "2.0.0", affected.EffectiveVersion)
+			} else {
+				require.Empty(t, affected.EffectiveVersion)
+			}
 			require.Equal(t, "2.0.0", affected.ConfirmedInstalledVersion())
 			require.Len(t, affected.Vulns, 1)
 			require.Equal(t, "TEST-1", affected.Vulns[0].ID)
@@ -284,6 +289,13 @@ func TestDiffSBOMsWhenSameNamePackageIsAddedOrRemoved(t *testing.T) {
 	require.Empty(t, removedLevel.Added)
 	require.Empty(t, removedLevel.Changed)
 	require.Equal(t, checksum, HashSBOM(single))
+}
+
+func TestEffectiveComponentVersion(t *testing.T) {
+	require.Equal(t, "0.0.8", effectiveComponentVersion("UNKNOWN", "0.0.8"))
+	require.Equal(t, "0.0.8", effectiveComponentVersion("NOASSERTION", "0.0.8"))
+	require.Empty(t, effectiveComponentVersion("1.0.0", "0.0.8"))
+	require.Empty(t, effectiveComponentVersion("UNKNOWN", "UNKNOWN"))
 }
 
 type sameNameOSVFixture struct{}

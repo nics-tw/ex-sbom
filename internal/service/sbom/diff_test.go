@@ -659,13 +659,17 @@ func TestDiffSBOMs_SideFlagsChangeReasonsPartialAndTotals(t *testing.T) {
 		map[string]Component{
 			"pyyaml": {
 				Version:         "5.3",
-				VulnNumber:      4,
+				VulnNumber:      1,
 				ContainsVulnDep: true,
 				Vulns: []Vuln{
 					{ID: "CVE-1", EPSS: "0.2", LEV: "0.3", LEVMethod: first.RecentLEVMethod, LEVPartial: true},
 				},
 			},
-			"unchanged-level4": {Version: "1.0", VulnNumber: 6},
+			"unchanged-level4": {
+				Version:    "1.0",
+				VulnNumber: 1,
+				Vulns:      []Vuln{{ID: "CVE-2", CVSSScore: "7.5"}},
+			},
 		},
 		map[string]int{"pyyaml": 0, "unchanged-level4": 4},
 	)
@@ -676,15 +680,22 @@ func TestDiffSBOMs_SideFlagsChangeReasonsPartialAndTotals(t *testing.T) {
 				VulnNumber:      0,
 				ContainsVulnDep: false,
 			},
-			"unchanged-level4": {Version: "1.0", VulnNumber: 6},
+			"unchanged-level4": {
+				Version:    "1.0",
+				VulnNumber: 1,
+				Vulns:      []Vuln{{ID: "CVE-2", CVSSScore: "7.5"}},
+			},
 		},
 		map[string]int{"pyyaml": 1, "unchanged-level4": 4},
 	)
 
 	result := DiffSBOMs(a, b)
-	// Overall totals include unchanged level 4 (6 vulns on each side).
-	assert.Equal(t, 10, result.TotalVulnsA)
-	assert.Equal(t, 6, result.TotalVulnsB)
+	// Overall totals include unchanged level 4 (1 vuln on each side).
+	assert.Equal(t, 2, result.TotalVulnsA)
+	assert.Equal(t, 1, result.TotalVulnsB)
+	assert.Equal(t, SeverityCounts{High: 1, Unknown: 1}, result.SeverityCountsA)
+	assert.Equal(t, SeverityCounts{High: 1}, result.SeverityCountsB)
+	assert.Equal(t, SeverityCounts{Unknown: -1}, result.SeverityDelta)
 	assert.Nil(t, result.ByLevel[4], "unchanged level 4 remains omitted from ByLevel")
 
 	chg := result.ByLevel[0].Changed[0]

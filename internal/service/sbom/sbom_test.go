@@ -16,6 +16,7 @@ import (
 	"github.com/google/osv-scanner/v2/pkg/models"
 	"github.com/ossf/osv-schema/bindings/go/osvschema"
 	"github.com/stretchr/testify/assert"
+	"google.golang.org/protobuf/types/known/structpb"
 )
 
 func TestFindNearestVersions(t *testing.T) {
@@ -894,6 +895,13 @@ func TestBuildVulns_DeduplicatesByCVE(t *testing.T) {
 		Summary: "Short summary",
 		Details: "GHSA details text that is more descriptive",
 		Aliases: []string{"CVE-2023-1234"},
+		DatabaseSpecific: &structpb.Struct{
+			Fields: map[string]*structpb.Value{
+				"cwe_ids": structpb.NewListValue(&structpb.ListValue{Values: []*structpb.Value{
+					structpb.NewStringValue("CWE-79"),
+				}}),
+			},
+		},
 		Severity: []*osvschema.Severity{
 			{Type: osvschema.Severity_CVSS_V3, Score: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N"}, // 7.5
 		},
@@ -914,6 +922,14 @@ func TestBuildVulns_DeduplicatesByCVE(t *testing.T) {
 		Summary: "Longer and more detailed summary for Django issue",
 		Details: "Brief",
 		Aliases: []string{"CVE-2023-1234", "GHSA-abcd-1234-efgh"},
+		DatabaseSpecific: &structpb.Struct{
+			Fields: map[string]*structpb.Value{
+				"cwe_ids": structpb.NewListValue(&structpb.ListValue{Values: []*structpb.Value{
+					structpb.NewStringValue("CWE-89"),
+					structpb.NewStringValue("CWE-79"),
+				}}),
+			},
+		},
 		Severity: []*osvschema.Severity{
 			{Type: osvschema.Severity_CVSS_V3, Score: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"}, // 9.8
 		},
@@ -943,6 +959,7 @@ func TestBuildVulns_DeduplicatesByCVE(t *testing.T) {
 	assert.Equal(t, "https://github.com/advisories/GHSA-abcd-1234-efgh", v.AdvisoryURL)
 	assert.Equal(t, []string{"GHSA-abcd-1234-efgh", "PYSEC-2023-99"}, v.Aliases)
 	assert.Equal(t, []string{"CVE-2023-1234"}, v.CVEIDs)
+	assert.Equal(t, []string{"CWE-79", "CWE-89"}, v.CWEIDs)
 	assert.Equal(t, []string{"3.2.19", "4.1.9"}, v.FixVersions)
 	assert.Equal(t, "3.2.19, 4.1.9", v.SuggestFixVersion)
 	assert.Equal(t, "", v.OtherFixVersions)

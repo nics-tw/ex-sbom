@@ -70,9 +70,12 @@ type LevelDiff struct {
 
 // DiffResult holds the categorised diff between two SBOMs, grouped by level.
 type DiffResult struct {
-	ByLevel     map[int]*LevelDiff `json:"by_level"`
-	TotalVulnsA int                `json:"total_vulns_a"`
-	TotalVulnsB int                `json:"total_vulns_b"`
+	ByLevel         map[int]*LevelDiff `json:"by_level"`
+	TotalVulnsA     int                `json:"total_vulns_a"`
+	TotalVulnsB     int                `json:"total_vulns_b"`
+	SeverityCountsA SeverityCounts     `json:"severity_counts_a"`
+	SeverityCountsB SeverityCounts     `json:"severity_counts_b"`
+	SeverityDelta   SeverityCounts     `json:"severity_delta"`
 }
 
 func getOrCreateLevel(result *DiffResult, level int) *LevelDiff {
@@ -285,7 +288,12 @@ func unmatchedDiffComponents[T any](components map[string]Component, matched map
 
 // DiffSBOMs compares two FormattedSBOMs and returns added/removed/changed components grouped by level.
 func DiffSBOMs(a, b FormattedSBOM) DiffResult {
-	result := DiffResult{ByLevel: make(map[int]*LevelDiff)}
+	result := DiffResult{
+		ByLevel:         make(map[int]*LevelDiff),
+		SeverityCountsA: CountBySeverity(a),
+		SeverityCountsB: CountBySeverity(b),
+	}
+	result.SeverityDelta = DiffSeverityCounts(result.SeverityCountsA, result.SeverityCountsB)
 	var matches map[string]string
 	var matchedB map[string]struct{}
 	if hasDiffAliases(a.ComponentInfo) || hasDiffAliases(b.ComponentInfo) {

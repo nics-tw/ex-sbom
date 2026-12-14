@@ -45,6 +45,7 @@ type (
 	Component struct {
 		Name             string                    `json:"name"`
 		Version          string                    `json:"version"`
+		EffectiveVersion string                    `json:"effective_version,omitempty"`
 		InstalledVersion *InstalledVersionEvidence `json:"installed_version,omitempty"`
 		// VulnNumber is the number of total vulnerabilities that the component has
 		VulnNumber      int         `json:"vuln_number"`
@@ -89,6 +90,7 @@ type (
 		LEVPartial  bool      `json:"lev_partial,omitempty"`
 		LEVCVE      string    `json:"lev_cve,omitempty"`
 		CVEIDs      []string  `json:"cve_ids,omitempty"`
+		CWEIDs      []string  `json:"cwe_ids,omitempty"`
 		KEV         KEVStatus `json:"kev,omitempty"`
 		KEVCVE      string    `json:"kev_cve,omitempty"`
 		KEVCVEs     []string  `json:"kev_cves,omitempty"`
@@ -142,6 +144,7 @@ func sortFormattedSBOM(sbom *FormattedSBOM) {
 		for i := range component.Vulns {
 			slices.Sort(component.Vulns[i].FixVersions)
 			slices.Sort(component.Vulns[i].CVEIDs)
+			slices.Sort(component.Vulns[i].CWEIDs)
 			slices.Sort(component.Vulns[i].KEVCVEs)
 			if versions := component.Vulns[i].OtherFixVersions; strings.Contains(versions, ", ") {
 				other := strings.Split(versions, ", ")
@@ -175,6 +178,7 @@ func compareVulns(a, b Vuln) int {
 		cmp.Compare(strconv.FormatBool(a.LEVPartial), strconv.FormatBool(b.LEVPartial)),
 		cmp.Compare(a.LEVCVE, b.LEVCVE),
 		slices.Compare(a.CVEIDs, b.CVEIDs),
+		slices.Compare(a.CWEIDs, b.CWEIDs),
 		cmp.Compare(a.KEV, b.KEV),
 		cmp.Compare(a.KEVCVE, b.KEVCVE),
 		slices.Compare(a.KEVCVEs, b.KEVCVEs),
@@ -480,6 +484,7 @@ func buildVulns(pkg models.PackageVulns, version string, identity *file.PackageV
 			Aliases: aliases, Published: published, AdvisoryURL: link,
 			ID:                identifier,
 			CVEIDs:            findingCVEs(v.Id, v.Aliases),
+			CWEIDs:            advisoryCWEIDs(v),
 			Summary:           v.Summary,
 			Details:           v.Details,
 			CVSSScore:         cvss,
@@ -515,6 +520,7 @@ func mergeVulns(a, b Vuln, installedVersion string) Vuln {
 	})
 	merged.Aliases = aliases
 	merged.CVEIDs = mergeUniqueStrings(a.CVEIDs, b.CVEIDs, func(id string) bool { return id == "" })
+	merged.CWEIDs = mergeUniqueStrings(a.CWEIDs, b.CWEIDs, func(id string) bool { return id == "" })
 
 	fixVersions := mergeUniqueStrings(a.FixVersions, b.FixVersions, func(v string) bool { return v == "" })
 	merged.FixVersions = fixVersions

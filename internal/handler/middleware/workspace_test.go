@@ -92,6 +92,9 @@ func TestProjectID_Middleware(t *testing.T) {
 			router.ServeHTTP(w, req)
 
 			assert.Equal(t, tt.wantStatus, w.Code)
+			if tt.wantStatus != http.StatusOK {
+				assert.Contains(t, w.Body.String(), `"code":"INVALID_REQUEST"`)
+			}
 		})
 	}
 }

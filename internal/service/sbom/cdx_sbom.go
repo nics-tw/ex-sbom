@@ -448,6 +448,7 @@ func getCdxComponentInfo(input *[]cdx.Component, files []byte, filename string, 
 			componentInfo[key] = Component{
 				Name:             c.Name,
 				Version:          cmp.Or(c.Version, pkg.Version),
+				EffectiveVersion: effectiveComponentVersion(c.Version, pkg.Version),
 				InstalledVersion: installed,
 				VulnNumber:       len(vulns),
 				Vulns:            vulns,

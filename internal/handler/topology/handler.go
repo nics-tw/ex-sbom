@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strings"
 
 	"ex-sbom/internal/handler/middleware"
 	ssbom "ex-sbom/internal/service/sbom"
@@ -53,6 +54,12 @@ func (h *Handler) ListComponents(c *gin.Context) {
 		return
 	}
 
+	kevFilter, severityFilter, ok := parseTopologyFilters(c)
+	if !ok {
+		return
+	}
+	filtering := kevFilter || len(severityFilter) > 0
+
 	bom, err := h.svc.Get(projectID, c.Param("name"))
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{msg.RespErr: msg.ErrSBOMNotFound, msg.RespCode: msg.CodeSBOMNotFound})
@@ -64,9 +71,22 @@ func (h *Handler) ListComponents(c *gin.Context) {
 	// null would push valid SBOMs without dependency levels into an error path.
 	levels := make([]levelInfo, 0)
 	for level, components := range bom.DependencyLevel {
+		matched := components
+		if filtering {
+			matched = make([]string, 0, len(components))
+			for _, comp := range components {
+				if info, exists := bom.ComponentInfo[comp]; exists && componentMatchesFilters(info, kevFilter, severityFilter) {
+					matched = append(matched, comp)
+				}
+			}
+			if len(matched) == 0 {
+				continue
+			}
+		}
+
 		var totalVulns int
 		var withVuln, withVulnDep []string
-		for _, comp := range components {
+		for _, comp := range matched {
 			if info, ok := bom.ComponentInfo[comp]; ok {
 				totalVulns += info.VulnNumber
 				if info.VulnNumber > 0 {
@@ -79,10 +99,10 @@ func (h *Handler) ListComponents(c *gin.Context) {
 		}
 		levels = append(levels, levelInfo{
 			Level:                 level,
-			Components:            components,
+			Components:            matched,
 			ComponentsWithVuln:    withVuln,
 			ComponentsWithVulnDep: withVulnDep,
-			TotalComponents:       len(components),
+			TotalComponents:       len(matched),
 			TotalVulns:            totalVulns,
 		})
 	}
@@ -92,6 +112,83 @@ func (h *Handler) ListComponents(c *gin.Context) {
 	})
 
 	c.JSON(http.StatusOK, gin.H{msg.RespMsg: "ok", msg.RespData: levels})
+}
+
+var severityBuckets = map[string]int{
+	"unknown":  0,
+	"none":     1,
+	"low":      2,
+	"medium":   3,
+	"high":     4,
+	"critical": 5,
+}
+
+func parseTopologyFilters(c *gin.Context) (bool, map[int]bool, bool) {
+	kevRaw := strings.TrimSpace(strings.ToLower(c.Query("kev")))
+	var kevFilter bool
+	switch kevRaw {
+	case "", "false", "0":
+	case "true", "1":
+		kevFilter = true
+	default:
+		c.JSON(http.StatusBadRequest, gin.H{
+			msg.RespErr:    "invalid kev filter; expected true or false",
+			msg.RespCode:   msg.CodeInvalidRequest,
+			msg.RespParams: gin.H{"param": "kev"},
+		})
+		return false, nil, false
+	}
+
+	sevRaw := strings.TrimSpace(c.Query("severity"))
+	if sevRaw == "" {
+		return kevFilter, nil, true
+	}
+	buckets := make(map[int]bool)
+	for _, token := range strings.Split(sevRaw, ",") {
+		name := strings.TrimSpace(strings.ToLower(token))
+		if name == "" {
+			continue
+		}
+		level, ok := severityBuckets[name]
+		if !ok {
+			c.JSON(http.StatusBadRequest, gin.H{
+				msg.RespErr:    fmt.Sprintf("invalid severity filter %q", name),
+				msg.RespCode:   msg.CodeInvalidRequest,
+				msg.RespParams: gin.H{"param": "severity"},
+			})
+			return false, nil, false
+		}
+		buckets[level] = true
+	}
+	return kevFilter, buckets, true
+}
+
+func componentMatchesFilters(comp ssbom.Component, kevFilter bool, severities map[int]bool) bool {
+	if kevFilter {
+		hasKEV := false
+		for _, v := range comp.Vulns {
+			if status, _ := v.KEVEvidence(); status == ssbom.KEVListed {
+				hasKEV = true
+				break
+			}
+		}
+		if !hasKEV {
+			return false
+		}
+	}
+	if len(severities) > 0 {
+		hasSeverity := false
+		for _, v := range comp.Vulns {
+			if severities[ssbom.ClassifyCVSSSeverity(v.CVSSScore)] {
+				hasSeverity = true
+				break
+			}
+		}
+		if !hasSeverity {
+			return false
+		}
+	}
+	return true
 }
 
 // GetRelations returns the dependency graph as a flat list of root→sub pairs.
@@ -256,7 +353,8 @@ func toComponentResp(c ssbom.Component, isGo bool) map[string]any {
 		}
 	}
 
-	suggest := ssbom.GetSuggestFixVersions(c.Version, versions...)
+	currentVer := cmp.Or(c.EffectiveVersion, c.Version)
+	suggest := ssbom.GetSuggestFixVersions(currentVer, versions...)
 	if isGo {
 		suggest = ssbom.GoCandidateVersions(suggest)
 	}
@@ -278,9 +376,12 @@ func toComponentResp(c ssbom.Component, isGo bool) map[string]any {
 		"vulns":                 vulns,
 		"contain_vuln_dep":      c.ContainsVulnDep,
 		"suggested_fix_version": suggest,
-		"is_breaking_change":    ssbom.IsBreakingChange(c.Version, suggest),
+		"is_breaking_change":    ssbom.IsBreakingChange(currentVer, suggest),
 		"has_severe_vuln":       hasSevere,
 		"licences":              c.Licences,
+	}
+	if c.EffectiveVersion != "" {
+		resp["effective_version"] = c.EffectiveVersion
 	}
 	if c.QueryStatus != "" {
 		resp["query_status"] = c.QueryStatus

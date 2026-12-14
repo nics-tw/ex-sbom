@@ -332,6 +332,7 @@ func getSpdxComponentInfo(input spdx.Document, files []byte, filename string, na
 			result[key] = Component{
 				Name:             p.PackageName,
 				Version:          cmp.Or(p.PackageVersion, pkg.Version),
+				EffectiveVersion: effectiveComponentVersion(p.PackageVersion, pkg.Version),
 				InstalledVersion: installed,
 				VulnNumber:       len(vulns),
 				Vulns:            vulns,

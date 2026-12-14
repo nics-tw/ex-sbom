@@ -164,3 +164,15 @@ func CountBySeverity(bom FormattedSBOM) SeverityCounts {
 	}
 	return counts
 }
+
+// DiffSeverityCounts returns b - a for each severity bucket.
+func DiffSeverityCounts(a, b SeverityCounts) SeverityCounts {
+	return SeverityCounts{
+		Critical: b.Critical - a.Critical,
+		High:     b.High - a.High,
+		Medium:   b.Medium - a.Medium,
+		Low:      b.Low - a.Low,
+		None:     b.None - a.None,
+		Unknown:  b.Unknown - a.Unknown,
+	}
+}

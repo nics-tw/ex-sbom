@@ -68,6 +68,14 @@ func (h *Handler) List(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{msg.RespData: versions})
 }
 
+type versionListItem struct {
+	Version        domain.Version        `json:"version"`
+	CreatedAt      time.Time             `json:"created_at"`
+	VulnCount      *int                  `json:"vuln_count,omitempty"`
+	SeverityCounts *ssbom.SeverityCounts `json:"severity_counts,omitempty"`
+	SeverityDelta  *ssbom.SeverityCounts `json:"severity_delta,omitempty"`
+}
+
 // ListVersions returns all stored SBOM versions for a project, newest first.
 // GET /projects/:id/versions
 func (h *Handler) ListVersions(c *gin.Context) {
@@ -79,15 +87,28 @@ func (h *Handler) ListVersions(c *gin.Context) {
 	versions, err := h.sbomSvc.ListVersions(projectID)
 	if err != nil {
 		slog.Error("Failed to list versions", "projectID", projectID, "error", err)
-		c.JSON(http.StatusInternalServerError, gin.H{msg.RespErr: err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{msg.RespErr: err.Error(), msg.RespCode: msg.CodeInternalError})
 		return
 	}
 
-	if versions == nil {
-		versions = []domain.VersionInfo{}
+	items := make([]versionListItem, len(versions))
+	for i, v := range versions {
+		items[i] = versionListItem{Version: v.Version, CreatedAt: v.CreatedAt}
+		if bom, getErr := h.sbomSvc.Get(projectID, v.Version); getErr == nil {
+			vc := countVulns(bom)
+			sc := ssbom.CountBySeverity(bom)
+			items[i].VulnCount = &vc
+			items[i].SeverityCounts = &sc
+		}
+	}
+	for i := 0; i < len(items)-1; i++ {
+		if items[i].SeverityCounts != nil && items[i+1].SeverityCounts != nil {
+			delta := ssbom.DiffSeverityCounts(*items[i+1].SeverityCounts, *items[i].SeverityCounts)
+			items[i].SeverityDelta = &delta
+		}
 	}
 
-	c.JSON(http.StatusOK, gin.H{msg.RespData: versions})
+	c.JSON(http.StatusOK, gin.H{msg.RespData: items})
 }
 
 // Rename updates the version name for an existing SBOM.
