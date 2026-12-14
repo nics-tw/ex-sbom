@@ -446,6 +446,113 @@ func TestService_SaveParsedDetectsLegacyChecksumDuplicate(t *testing.T) {
 	assert.Zero(t, repo.inserts)
 }
 
+func TestService_HistoricalChecksumMatchesPreQueryMetadata(t *testing.T) {
+	t.Run("vulnerability-free pre-PR31 SBOM is deduplicated on re-upload", func(t *testing.T) {
+		stored := FormattedSBOM{
+			Components: []string{"app", "custom-lib"},
+			ComponentInfo: map[string]Component{
+				"app":        {Name: "app", Version: "1.0.0", Vulns: []Vuln{}},
+				"custom-lib": {Name: "custom-lib", Version: "UNKNOWN", Vulns: []Vuln{}},
+			},
+		}
+		current := FormattedSBOM{
+			Components: []string{"app", "custom-lib"},
+			ComponentInfo: map[string]Component{
+				"app": {
+					Name: "app", Version: "1.0.0", Vulns: []Vuln{},
+					QueryStatus: QueryCompleted,
+				},
+				"custom-lib": {
+					Name: "custom-lib", Version: "UNKNOWN", EffectiveVersion: "2.0.0", Vulns: []Vuln{},
+					QueryStatus: QueryNotRun, QueryReason: "missing_purl",
+				},
+			},
+		}
+		sortFormattedSBOM(&stored)
+		sortFormattedSBOM(&current)
+		storedJSON, err := json.Marshal(stored)
+		require.NoError(t, err)
+		storedChecksum := HashSBOM(stored)
+		currentChecksum := HashSBOM(current)
+		require.NotEqual(t, storedChecksum, currentChecksum)
+
+		repo := &checksumTrackingRepo{
+			byChecksum: map[string]domain.Version{storedChecksum: "existing"},
+			records:    []domain.SBOMEntry{{Version: "existing", SHA256: storedChecksum, BomResult: storedJSON}},
+		}
+		svc := NewService(repo, NewInMemoryCache())
+
+		require.ErrorIs(t, svc.SaveParsed(wsID, "bad", current, storedChecksum, time.Time{}), ErrSHA256Mismatch)
+
+		version, err := svc.FindVersionForSBOM(wsID, currentChecksum, current)
+		require.NoError(t, err)
+		assert.Equal(t, domain.Version("existing"), version)
+
+		err = svc.SaveParsed(wsID, "dup", current, currentChecksum, time.Time{})
+		var duplicate *DuplicateSHA256Error
+		assert.ErrorAs(t, err, &duplicate)
+		assert.Equal(t, domain.Version("existing"), duplicate.Version)
+		assert.Zero(t, repo.inserts)
+	})
+
+	t.Run("vulnerable pre-PR31 SBOM with FixVersions and no QueryStatus or CWEIDs is deduplicated", func(t *testing.T) {
+		stored := FormattedSBOM{
+			ComponentInfo: map[string]Component{
+				"pkg": {Name: "pkg", Version: "1.0.0", VulnNumber: 1, Vulns: []Vuln{
+					{ID: "CVE-1", FixVersions: []string{"1.1"}},
+				}},
+			},
+		}
+		current := FormattedSBOM{
+			ComponentInfo: map[string]Component{
+				"pkg": {
+					Name: "pkg", Version: "1.0.0", VulnNumber: 1,
+					QueryStatus: QueryCompleted,
+					Vulns: []Vuln{
+						{ID: "CVE-1", FixVersions: []string{"1.1"}, CWEIDs: []string{"CWE-79"}},
+					},
+				},
+			},
+		}
+		storedChecksum := HashSBOM(stored)
+		currentChecksum := HashSBOM(current)
+		require.NotEqual(t, storedChecksum, currentChecksum)
+
+		repo := &checksumTrackingRepo{byChecksum: map[string]domain.Version{storedChecksum: "existing"}}
+		svc := NewService(repo, NewInMemoryCache())
+		version, err := svc.FindVersionForSBOM(wsID, currentChecksum, current)
+		require.NoError(t, err)
+		assert.Equal(t, domain.Version("existing"), version)
+
+		err = svc.SaveParsed(wsID, "dup", current, currentChecksum, time.Time{})
+		var duplicate *DuplicateSHA256Error
+		assert.ErrorAs(t, err, &duplicate)
+		assert.Zero(t, repo.inserts)
+	})
+
+	t.Run("two modern vulnerability-free SBOMs with different EffectiveVersion remain distinct", func(t *testing.T) {
+		makeModern := func(effVer string) FormattedSBOM {
+			return FormattedSBOM{
+				Components: []string{"custom-lib"},
+				ComponentInfo: map[string]Component{
+					"custom-lib": {
+						Name: "custom-lib", Version: "UNKNOWN", EffectiveVersion: effVer,
+						QueryStatus: QueryNotRun, QueryReason: "unsupported_ecosystem",
+					},
+				},
+			}
+		}
+		first := makeModern("1.0.0")
+		second := makeModern("2.0.0")
+		repo := &checksumTrackingRepo{byChecksum: map[string]domain.Version{}}
+		svc := NewService(repo, NewInMemoryCache())
+
+		require.NoError(t, svc.SaveParsed(wsID, "v1", first, HashSBOM(first), time.Time{}))
+		require.NoError(t, svc.SaveParsed(wsID, "v2", second, HashSBOM(second), time.Time{}))
+		assert.Equal(t, 2, repo.inserts)
+	})
+}
+
 func TestService_SaveParsedCanonicalizesFindingOrder(t *testing.T) {
 	newBOM := func(vulns ...Vuln) FormattedSBOM {
 		return FormattedSBOM{ComponentInfo: map[string]Component{

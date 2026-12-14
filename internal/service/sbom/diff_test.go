@@ -717,3 +717,93 @@ func TestDiffSBOMs_SideFlagsChangeReasonsPartialAndTotals(t *testing.T) {
 	assert.False(t, chg.MaxLevPartialB)
 	assert.False(t, chg.MaxEpssPartialA)
 }
+
+func TestDiffSBOMs_EffectiveVersionFallbackInVulnFreeDiff(t *testing.T) {
+	a := makeSBOM(
+		map[string]Component{
+			"changed": {Name: "changed", Version: "UNKNOWN", EffectiveVersion: "1.0.0"},
+			"removed": {Name: "removed", Version: "UNKNOWN", EffectiveVersion: "0.9.0"},
+		},
+		map[string]int{"changed": 1, "removed": 1},
+	)
+	b := makeSBOM(
+		map[string]Component{
+			"changed": {Name: "changed", Version: "UNKNOWN", EffectiveVersion: "2.0.0"},
+			"added":   {Name: "added", Version: "NOASSERTION", EffectiveVersion: "3.0.0"},
+		},
+		map[string]int{"changed": 1, "added": 1},
+	)
+
+	result := DiffSBOMs(a, b)
+	ld := result.ByLevel[1]
+	assert.NotNil(t, ld)
+
+	assert.Len(t, ld.Changed, 1)
+	chg := ld.Changed[0]
+	assert.Equal(t, "changed", chg.Name)
+	assert.Equal(t, "UNKNOWN", chg.VersionA)
+	assert.Equal(t, "UNKNOWN", chg.VersionB)
+	assert.Equal(t, "1.0.0", chg.EffectiveVersionA)
+	assert.Equal(t, "2.0.0", chg.EffectiveVersionB)
+	assert.Equal(t, []string{ChangeReasonVersion}, chg.ChangeReasons)
+
+	assert.Len(t, ld.Removed, 1)
+	assert.Equal(t, "UNKNOWN", ld.Removed[0].VersionA)
+	assert.Equal(t, "0.9.0", ld.Removed[0].EffectiveVersionA)
+
+	assert.Len(t, ld.Added, 1)
+	assert.Equal(t, "NOASSERTION", ld.Added[0].VersionB)
+	assert.Equal(t, "3.0.0", ld.Added[0].EffectiveVersionB)
+}
+
+func TestDiffSBOMs_MaliciousPackageAliasTriggersVulnRiskChange(t *testing.T) {
+	a := makeSBOM(
+		map[string]Component{
+			"pkg": {
+				Name:       "pkg",
+				Version:    "1.0.0",
+				VulnNumber: 1,
+				Vulns: []Vuln{
+					{ID: "CVE-2025-1234", CVSSScore: "7.5"},
+				},
+			},
+			"benign": {
+				Name:       "benign",
+				Version:    "1.0.0",
+				VulnNumber: 1,
+				Vulns: []Vuln{
+					{ID: "CVE-2025-5678", CVSSScore: "7.5"},
+				},
+			},
+		},
+		map[string]int{"pkg": 1, "benign": 1},
+	)
+	b := makeSBOM(
+		map[string]Component{
+			"pkg": {
+				Name:       "pkg",
+				Version:    "1.0.0",
+				VulnNumber: 1,
+				Vulns: []Vuln{
+					{ID: "CVE-2025-1234", Aliases: []string{"MAL-2025-0001"}, CVSSScore: "7.5"},
+				},
+			},
+			"benign": {
+				Name:       "benign",
+				Version:    "1.0.0",
+				VulnNumber: 1,
+				Vulns: []Vuln{
+					{ID: "CVE-2025-5678", Aliases: []string{"GHSA-1234"}, CVSSScore: "7.5"},
+				},
+			},
+		},
+		map[string]int{"pkg": 1, "benign": 1},
+	)
+
+	result := DiffSBOMs(a, b)
+	ld := result.ByLevel[1]
+	assert.NotNil(t, ld)
+	assert.Len(t, ld.Changed, 1)
+	assert.Equal(t, "pkg", ld.Changed[0].Name)
+	assert.Equal(t, []string{ChangeReasonVulnRisk}, ld.Changed[0].ChangeReasons)
+}

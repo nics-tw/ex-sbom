@@ -437,18 +437,22 @@ func getCdxComponentInfo(input *[]cdx.Component, files []byte, filename string, 
 			}
 			vulns := packageFindings(vulnPkgs, pkg)
 			queryStatus, queryReason := classifyComponentQuery(c.PackageURL, cdxScanVersion(c), pkg, observation, len(vulns) > 0)
+			var purlVersion string
+			if locator, err := purl.FromString(c.PackageURL); err == nil {
+				purlVersion = locator.Version
+			}
 			var installed *InstalledVersionEvidence
 			if len(vulns) > 0 {
-				locator, _ := purl.FromString(c.PackageURL)
-				installed = scannedInstalledVersion(pkg, c.Version, locator.Version)
+				installed = scannedInstalledVersion(pkg, c.Version, purlVersion)
 			}
 			if pkg.Ecosystem == "Go" && len(vulns) > 0 {
 				goComponents[key] = true
 			}
+			displayVersion := cmp.Or(c.Version, pkg.Version)
 			componentInfo[key] = Component{
 				Name:             c.Name,
-				Version:          cmp.Or(c.Version, pkg.Version),
-				EffectiveVersion: effectiveComponentVersion(c.Version, pkg.Version),
+				Version:          displayVersion,
+				EffectiveVersion: effectiveComponentVersion(displayVersion, cmp.Or(usableVersion(pkg.Version), usableVersion(purlVersion))),
 				InstalledVersion: installed,
 				VulnNumber:       len(vulns),
 				Vulns:            vulns,

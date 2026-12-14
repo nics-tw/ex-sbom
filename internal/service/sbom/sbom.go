@@ -234,25 +234,51 @@ func HashSBOM(sbom FormattedSBOM) string {
 	return fmt.Sprintf("%x", sha256.Sum256(b))
 }
 
-// legacyHashSBOM matches checksums saved before fix candidates were included
-// in the JSON result. It is used only for duplicate lookup; new preview tokens
-// and saves always bind the complete result through HashSBOM.
+// legacyHashSBOM matches checksums saved before fix candidates and query metadata
+// were included in the JSON result. It is used only for duplicate lookup; new
+// preview tokens and saves always bind the complete result through HashSBOM.
 func legacyHashSBOM(sbom FormattedSBOM) string {
+	return HashSBOM(stripHistoricalFields(sbom, true))
+}
+
+func stripHistoricalFields(sbom FormattedSBOM, stripFixVersions bool) FormattedSBOM {
 	if sbom.ComponentInfo == nil {
-		return HashSBOM(sbom)
+		return sbom
 	}
 	components := make(map[string]Component, len(sbom.ComponentInfo))
 	for name, component := range sbom.ComponentInfo {
+		component.EffectiveVersion = ""
+		component.QueryStatus = ""
+		component.QueryReason = ""
 		if len(component.Vulns) != 0 {
-			component.Vulns = append([]Vuln(nil), component.Vulns...)
+			component.Vulns = slices.Clone(component.Vulns)
 			for i := range component.Vulns {
-				component.Vulns[i].FixVersions = nil
+				component.Vulns[i].CWEIDs = nil
+				if stripFixVersions {
+					component.Vulns[i].FixVersions = nil
+				}
+			}
+			if len(component.Vulns) > 1 {
+				slices.SortFunc(component.Vulns, compareVulns)
 			}
 		}
 		components[name] = component
 	}
 	sbom.ComponentInfo = components
-	return HashSBOM(sbom)
+	return sbom
+}
+
+func historicalChecksums(checksum string, sbom FormattedSBOM) []string {
+	candidates := make([]string, 0, 3)
+	add := func(sum string) {
+		if sum != "" && !slices.Contains(candidates, sum) {
+			candidates = append(candidates, sum)
+		}
+	}
+	add(checksum)
+	add(HashSBOM(stripHistoricalFields(sbom, false)))
+	add(legacyHashSBOM(sbom))
+	return candidates
 }
 
 // normalizeOldFixVersionDisplay collapses the two display lists for old-checksum
@@ -649,31 +675,22 @@ func higherCVSS(scoreA, verA, scoreB, verB string) (string, string) {
 }
 
 func mergeRepairEvidence(a, b *RepairEvidence) *RepairEvidence {
-	if a == nil {
-		return b
+	if a == nil || b == nil || !a.matches(b) {
+		return nil
 	}
-	if b == nil {
-		return a
+	ranges := make([]RepairInterval, 0, len(a.Ranges)+len(b.Ranges))
+	ranges = append(ranges, a.Ranges...)
+	ranges = append(ranges, b.Ranges...)
+	slices.SortFunc(ranges, compareRepairIntervals)
+	ranges = slices.Compact(ranges)
+	return &RepairEvidence{
+		AdvisoryID: min(a.AdvisoryID, b.AdvisoryID),
+		Ecosystem:  a.Ecosystem,
+		Package:    a.Package,
+		Installed:  a.Installed,
+		Ranges:     ranges,
+		Versions:   mergeUniqueStrings(a.Versions, b.Versions, nil),
 	}
-	if a.matches(b) {
-		ranges := make([]RepairInterval, 0, len(a.Ranges)+len(b.Ranges))
-		ranges = append(ranges, a.Ranges...)
-		ranges = append(ranges, b.Ranges...)
-		slices.SortFunc(ranges, compareRepairIntervals)
-		ranges = slices.Compact(ranges)
-		return &RepairEvidence{
-			AdvisoryID: min(a.AdvisoryID, b.AdvisoryID),
-			Ecosystem:  a.Ecosystem,
-			Package:    a.Package,
-			Installed:  a.Installed,
-			Ranges:     ranges,
-			Versions:   mergeUniqueStrings(a.Versions, b.Versions, nil),
-		}
-	}
-	if len(b.Ranges) > len(a.Ranges) || (len(b.Ranges) == len(a.Ranges) && b.AdvisoryID < a.AdvisoryID) {
-		return b
-	}
-	return a
 }
 
 func packageFindings(pkgs map[file.PackageVersion]models.PackageVulns, key file.PackageVersion) []Vuln {
@@ -736,6 +753,9 @@ func affectedMatchesIdentity(pkg *osvschema.Package, identity *file.PackageVersi
 	}
 	if strings.EqualFold(identity.Ecosystem, "PyPI") {
 		return file.NormalizePythonName(pkg.GetName()) == file.NormalizePythonName(identity.Name)
+	}
+	if strings.EqualFold(identity.Ecosystem, "NuGet") {
+		return strings.EqualFold(pkg.GetName(), identity.Name)
 	}
 	return pkg.GetName() == identity.Name
 }

@@ -329,10 +329,15 @@ func getSpdxComponentInfo(input spdx.Document, files []byte, filename string, na
 			if pkg.Ecosystem == "Go" && len(vulns) > 0 {
 				goComponents[key] = true
 			}
+			var purlVersion string
+			if len(locators) > 0 {
+				purlVersion = locators[len(locators)-1].Version
+			}
+			displayVersion := cmp.Or(p.PackageVersion, pkg.Version)
 			result[key] = Component{
 				Name:             p.PackageName,
-				Version:          cmp.Or(p.PackageVersion, pkg.Version),
-				EffectiveVersion: effectiveComponentVersion(p.PackageVersion, pkg.Version),
+				Version:          displayVersion,
+				EffectiveVersion: effectiveComponentVersion(displayVersion, cmp.Or(usableVersion(pkg.Version), usableVersion(purlVersion))),
 				InstalledVersion: installed,
 				VulnNumber:       len(vulns),
 				Vulns:            vulns,

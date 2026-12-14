@@ -354,7 +354,7 @@
                 }
               ]
             },
-            "description": "Compare two SBOM versions in the project and return added / removed / changed components with `total_vulns_a`, `total_vulns_b`, `severity_counts_a`, `severity_counts_b`, `severity_delta`, per-side flags (`has_vuln_a/b`, `has_vuln_dep_a/b`), `change_reasons`, and `max_epss_partial_a/b` / `max_lev_partial_a/b`."
+            "description": "Compare two SBOM versions in the project and return added / removed / changed components with `total_vulns_a`, `total_vulns_b`, `severity_counts_a`, `severity_counts_b`, `severity_delta`, per-side flags (`has_vuln_a/b`, `has_vuln_dep_a/b`), `effective_version_a/b`, `change_reasons`, and `max_epss_partial_a/b` / `max_lev_partial_a/b`."
           },
           "response": []
         },

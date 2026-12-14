@@ -640,6 +640,27 @@ func TestGetAllFixVersions(t *testing.T) {
 			expected: []string{"5.4"},
 		},
 		{
+			name: "NuGet advisory matches package ID case-insensitively",
+			vuln: &osvschema.Vulnerability{
+				Affected: []*osvschema.Affected{
+					{
+						Package: &osvschema.Package{Ecosystem: "NuGet", Name: "newtonsoft.json"},
+						Ranges: []*osvschema.Range{
+							{Events: []*osvschema.Event{{Fixed: "13.0.1"}}},
+						},
+					},
+					{
+						Package: &osvschema.Package{Ecosystem: "NuGet", Name: "Other.Pkg"},
+						Ranges: []*osvschema.Range{
+							{Events: []*osvschema.Event{{Fixed: "9.9.9"}}},
+						},
+					},
+				},
+			},
+			identity: &file.PackageVersion{Ecosystem: "NuGet", Name: "Newtonsoft.Json", Version: "12.0.3"},
+			expected: []string{"13.0.1"},
+		},
+		{
 			name: "complex nested structure",
 			vuln: &osvschema.Vulnerability{
 				Affected: []*osvschema.Affected{
@@ -963,6 +984,80 @@ func TestBuildVulns_DeduplicatesByCVE(t *testing.T) {
 	assert.Equal(t, []string{"3.2.19", "4.1.9"}, v.FixVersions)
 	assert.Equal(t, "3.2.19, 4.1.9", v.SuggestFixVersion)
 	assert.Equal(t, "", v.OtherFixVersions)
+}
+
+func TestBuildVulns_MergeRepairEvidencePreservesUnknown(t *testing.T) {
+	validSemver := &osvschema.Vulnerability{
+		Id:      "GHSA-valid-1",
+		Aliases: []string{"CVE-2024-0001"},
+		Affected: []*osvschema.Affected{
+			{
+				Package: &osvschema.Package{Ecosystem: "npm", Name: "demo"},
+				Ranges: []*osvschema.Range{
+					{
+						Type:   osvschema.Range_SEMVER,
+						Events: []*osvschema.Event{{Introduced: "0"}, {Fixed: "1.2.0"}},
+					},
+				},
+			},
+		},
+	}
+	validSecond := &osvschema.Vulnerability{
+		Id:      "GHSA-valid-2",
+		Aliases: []string{"CVE-2024-0001"},
+		Affected: []*osvschema.Affected{
+			{
+				Package: &osvschema.Package{Ecosystem: "npm", Name: "demo"},
+				Ranges: []*osvschema.Range{
+					{
+						Type:   osvschema.Range_SEMVER,
+						Events: []*osvschema.Event{{Introduced: "0"}, {Fixed: "1.3.0"}},
+					},
+				},
+			},
+		},
+	}
+	unverifiable := &osvschema.Vulnerability{
+		Id:      "OSV-unverifiable-1",
+		Aliases: []string{"CVE-2024-0001"},
+		Affected: []*osvschema.Affected{
+			{
+				Package: &osvschema.Package{Ecosystem: "npm", Name: "demo"},
+				Ranges: []*osvschema.Range{
+					{
+						Type:   osvschema.Range_GIT,
+						Events: []*osvschema.Event{{Introduced: "0"}, {Fixed: "deadbeef"}},
+					},
+				},
+			},
+		},
+	}
+	identity := &file.PackageVersion{Ecosystem: "npm", Name: "demo", Version: "1.0.0"}
+
+	forward := buildVulns(models.PackageVulns{Vulnerabilities: []*osvschema.Vulnerability{validSemver, unverifiable}}, "1.0.0", identity)
+	reversed := buildVulns(models.PackageVulns{Vulnerabilities: []*osvschema.Vulnerability{unverifiable, validSemver}}, "1.0.0", identity)
+	assert.Len(t, forward, 1)
+	assert.Equal(t, forward, reversed)
+	assert.Nil(t, forward[0].RepairEvidence)
+
+	upgrade, covered := verifiedRepair("1.0.0", []FindingAssessment{{Finding: forward[0]}})
+	assert.Empty(t, upgrade)
+	assert.Nil(t, covered)
+
+	validEvidence := &RepairEvidence{
+		AdvisoryID: "GHSA-valid-1",
+		Ecosystem:  "npm",
+		Package:    "demo",
+		Installed:  "1.0.0",
+		Ranges:     []RepairInterval{{Start: "0", Fixed: "1.2.0"}},
+	}
+	assert.Nil(t, mergeRepairEvidence(validEvidence, nil))
+	assert.Nil(t, mergeRepairEvidence(nil, validEvidence))
+
+	bothValid := buildVulns(models.PackageVulns{Vulnerabilities: []*osvschema.Vulnerability{validSemver, validSecond}}, "1.0.0", identity)
+	assert.Len(t, bothValid, 1)
+	assert.NotNil(t, bothValid[0].RepairEvidence)
+	assert.Len(t, bothValid[0].RepairEvidence.Ranges, 2)
 }
 
 func TestGroupCVSS(t *testing.T) {

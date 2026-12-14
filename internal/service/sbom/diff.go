@@ -25,12 +25,14 @@ const (
 
 // ComponentDiff represents a single component difference between two SBOMs.
 type ComponentDiff struct {
-	KeyB     string `json:"key_b,omitempty"`
-	Name     string `json:"name"`
-	VersionA string `json:"version_a,omitempty"`
-	VersionB string `json:"version_b,omitempty"`
-	VulnsA   int    `json:"vulns_a,omitempty"`
-	VulnsB   int    `json:"vulns_b,omitempty"`
+	KeyB              string `json:"key_b,omitempty"`
+	Name              string `json:"name"`
+	VersionA          string `json:"version_a,omitempty"`
+	VersionB          string `json:"version_b,omitempty"`
+	EffectiveVersionA string `json:"effective_version_a,omitempty"`
+	EffectiveVersionB string `json:"effective_version_b,omitempty"`
+	VulnsA            int    `json:"vulns_a,omitempty"`
+	VulnsB            int    `json:"vulns_b,omitempty"`
 	// LevelA/LevelB are pointers so level 0 still serializes; both are set on
 	// every changed entry so clients can detect topology moves.
 	LevelA          *int     `json:"level_a,omitempty"`
@@ -167,6 +169,7 @@ type vulnRiskKey struct {
 	id, cvss, epss, lev     string
 	kevCVEs                 string
 	levPartial, epssPartial bool
+	malicious               bool
 	kev                     KEVStatus
 	signalComplete          bool
 }
@@ -182,6 +185,7 @@ func diffVulnRisk(v Vuln, source *ReportSource, compareCompleteness bool) vulnRi
 		lev:         lev,
 		levPartial:  lev != "" && v.LEVPartial,
 		epssPartial: v.EPSSPartial,
+		malicious:   IsMaliciousPackage(v),
 		kev:         kev,
 		kevCVEs:     strings.Join(slices.Compact(kevCVEs), ","),
 	}
@@ -276,7 +280,7 @@ func unmatchedDiffComponents[T any](components map[string]Component, matched map
 		}
 		identity := diffIdentity{name: diffName(key, component)}
 		if includeVersion {
-			identity.version = component.Version
+			identity.version = cmp.Or(component.EffectiveVersion, component.Version)
 		}
 		entry := index[identity]
 		entry.key = key
@@ -314,19 +318,20 @@ func DiffSBOMs(a, b FormattedSBOM) DiffResult {
 			getOrCreateLevel(&result, levelA).Removed = append(
 				getOrCreateLevel(&result, levelA).Removed,
 				ComponentDiff{
-					Name:            name,
-					VersionA:        compA.Version,
-					VulnsA:          compA.VulnNumber,
-					HasVuln:         compA.VulnNumber > 0,
-					HasVulnA:        compA.VulnNumber > 0,
-					HasVulnDep:      compA.ContainsVulnDep,
-					HasVulnDepA:     compA.ContainsVulnDep,
-					MaxCvssA:        riskA.maxCvss,
-					MaxEpssA:        riskA.maxEpss,
-					MaxEpssPartialA: riskA.epssPartial,
-					MaxLevA:         riskA.maxLev,
-					MaxLevPartialA:  riskA.levPartial,
-					SevereA:         riskA.severe,
+					Name:              name,
+					VersionA:          compA.Version,
+					EffectiveVersionA: compA.EffectiveVersion,
+					VulnsA:            compA.VulnNumber,
+					HasVuln:           compA.VulnNumber > 0,
+					HasVulnA:          compA.VulnNumber > 0,
+					HasVulnDep:        compA.ContainsVulnDep,
+					HasVulnDepA:       compA.ContainsVulnDep,
+					MaxCvssA:          riskA.maxCvss,
+					MaxEpssA:          riskA.maxEpss,
+					MaxEpssPartialA:   riskA.epssPartial,
+					MaxLevA:           riskA.maxLev,
+					MaxLevPartialA:    riskA.levPartial,
+					SevereA:           riskA.severe,
 				},
 			)
 			continue
@@ -338,7 +343,7 @@ func DiffSBOMs(a, b FormattedSBOM) DiffResult {
 		installedChanged := installedA != installedB &&
 			(installedA == nil || installedB == nil || *installedA != *installedB)
 		var reasons []string
-		if compA.Version != compB.Version {
+		if compA.Version != compB.Version || compA.EffectiveVersion != compB.EffectiveVersion {
 			reasons = append(reasons, ChangeReasonVersion)
 		}
 		if compA.VulnNumber != compB.VulnNumber {
@@ -358,32 +363,34 @@ func DiffSBOMs(a, b FormattedSBOM) DiffResult {
 		}
 		if len(reasons) > 0 {
 			diff := ComponentDiff{
-				Name:            name,
-				VersionA:        compA.Version,
-				VersionB:        compB.Version,
-				VulnsA:          compA.VulnNumber,
-				VulnsB:          compB.VulnNumber,
-				LevelA:          &levelA,
-				LevelB:          &levelB,
-				HasVuln:         compA.VulnNumber > 0 || compB.VulnNumber > 0,
-				HasVulnA:        compA.VulnNumber > 0,
-				HasVulnB:        compB.VulnNumber > 0,
-				HasVulnDep:      compA.ContainsVulnDep || compB.ContainsVulnDep,
-				HasVulnDepA:     compA.ContainsVulnDep,
-				HasVulnDepB:     compB.ContainsVulnDep,
-				ChangeReasons:   reasons,
-				MaxCvssA:        riskA.maxCvss,
-				MaxCvssB:        riskB.maxCvss,
-				MaxEpssA:        riskA.maxEpss,
-				MaxEpssB:        riskB.maxEpss,
-				MaxEpssPartialA: riskA.epssPartial,
-				MaxEpssPartialB: riskB.epssPartial,
-				MaxLevA:         riskA.maxLev,
-				MaxLevB:         riskB.maxLev,
-				MaxLevPartialA:  riskA.levPartial,
-				MaxLevPartialB:  riskB.levPartial,
-				SevereA:         riskA.severe,
-				SevereB:         riskB.severe,
+				Name:              name,
+				VersionA:          compA.Version,
+				VersionB:          compB.Version,
+				EffectiveVersionA: compA.EffectiveVersion,
+				EffectiveVersionB: compB.EffectiveVersion,
+				VulnsA:            compA.VulnNumber,
+				VulnsB:            compB.VulnNumber,
+				LevelA:            &levelA,
+				LevelB:            &levelB,
+				HasVuln:           compA.VulnNumber > 0 || compB.VulnNumber > 0,
+				HasVulnA:          compA.VulnNumber > 0,
+				HasVulnB:          compB.VulnNumber > 0,
+				HasVulnDep:        compA.ContainsVulnDep || compB.ContainsVulnDep,
+				HasVulnDepA:       compA.ContainsVulnDep,
+				HasVulnDepB:       compB.ContainsVulnDep,
+				ChangeReasons:     reasons,
+				MaxCvssA:          riskA.maxCvss,
+				MaxCvssB:          riskB.maxCvss,
+				MaxEpssA:          riskA.maxEpss,
+				MaxEpssB:          riskB.maxEpss,
+				MaxEpssPartialA:   riskA.epssPartial,
+				MaxEpssPartialB:   riskB.epssPartial,
+				MaxLevA:           riskA.maxLev,
+				MaxLevB:           riskB.maxLev,
+				MaxLevPartialA:    riskA.levPartial,
+				MaxLevPartialB:    riskB.levPartial,
+				SevereA:           riskA.severe,
+				SevereB:           riskB.severe,
 			}
 			if installedChanged {
 				diff.InstalledVersionA = installedA
@@ -411,19 +418,20 @@ func DiffSBOMs(a, b FormattedSBOM) DiffResult {
 			getOrCreateLevel(&result, levelB).Added = append(
 				getOrCreateLevel(&result, levelB).Added,
 				ComponentDiff{
-					Name:            name,
-					VersionB:        compB.Version,
-					VulnsB:          compB.VulnNumber,
-					HasVuln:         compB.VulnNumber > 0,
-					HasVulnB:        compB.VulnNumber > 0,
-					HasVulnDep:      compB.ContainsVulnDep,
-					HasVulnDepB:     compB.ContainsVulnDep,
-					MaxCvssB:        riskB.maxCvss,
-					MaxEpssB:        riskB.maxEpss,
-					MaxEpssPartialB: riskB.epssPartial,
-					MaxLevB:         riskB.maxLev,
-					MaxLevPartialB:  riskB.levPartial,
-					SevereB:         riskB.severe,
+					Name:              name,
+					VersionB:          compB.Version,
+					EffectiveVersionB: compB.EffectiveVersion,
+					VulnsB:            compB.VulnNumber,
+					HasVuln:           compB.VulnNumber > 0,
+					HasVulnB:          compB.VulnNumber > 0,
+					HasVulnDep:        compB.ContainsVulnDep,
+					HasVulnDepB:       compB.ContainsVulnDep,
+					MaxCvssB:          riskB.maxCvss,
+					MaxEpssB:          riskB.maxEpss,
+					MaxEpssPartialB:   riskB.epssPartial,
+					MaxLevB:           riskB.maxLev,
+					MaxLevPartialB:    riskB.levPartial,
+					SevereB:           riskB.severe,
 				},
 			)
 		}
@@ -467,5 +475,7 @@ func compareComponentDiff(a, b ComponentDiff) int {
 		cmp.Compare(a.KeyB, b.KeyB),
 		cmp.Compare(a.VersionA, b.VersionA),
 		cmp.Compare(a.VersionB, b.VersionB),
+		cmp.Compare(a.EffectiveVersionA, b.EffectiveVersionA),
+		cmp.Compare(a.EffectiveVersionB, b.EffectiveVersionB),
 	)
 }
