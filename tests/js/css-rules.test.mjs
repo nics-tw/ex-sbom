@@ -22,7 +22,6 @@ const SPACING_ONE_OFF = [
   { file: "component-dialog.css", selector: ".remediation-label", value: "3px", why: "computed: 16px line + 2 × 3 = the 22px label height of the design" },
   { file: "ui.css", selector: ".severity-critical::before", value: "1px", why: "optical: the rotated 8px diamond takes the 10px box of the other markers" },
   { file: "import-dialog.css", selector: ".sbom-dialog", value: "56px", why: "computed: same top offset as the component dialog" },
-  { file: "shell.css", selector: ".site-container", value: "3vw", why: "fluid tutorial page gutter between --space-16 and --space-32" },
   { file: "sidebar.css", selector: "body .main-tab, .app-nav-link, .rail-language", value: "13px", why: "border compensation: 13px + the 3px start bar = 16px" },
   { file: "sidebar.css", selector: ".app-main", value: "var(--sidebar-current)", why: "layout token: the content starts after the fixed sidebar (240px expanded, 80px rail)" },
   { file: "sidebar.css", selector: ".app-shell[data-drawer=\"open\"] .app-sidebar-panel", value: "var(--appbar-height)", why: "layout token: the drawer's items start below the 52px brand row of the top bar" },
@@ -39,7 +38,7 @@ const FONT_SIZE_ONE_OFF = [
 ];
 // Line heights other than var(--line-STEP), inherit or 1, each with its reason.
 const LINE_HEIGHT_ONE_OFF = [
-  { file: "site.css", selector: "body", value: "1.5", why: "page default for text without its own size: the tutorial's long text at the 16px browser default; every app text sets its own size and line height" },
+  { file: "site.css", selector: "body", value: "1.5", why: "page default for text without its own size; every app text sets its own size and line height" },
 ];
 
 // Classes that templates or scripts write but no CSS rule styles.
@@ -53,7 +52,6 @@ const UNSTYLED_CLASSES = {
   // Markers: only written into markup today (candidates for removal).
   "diff-label": "marker on the compare field labels",
   "history-th-actions": "marker on the actions column header",
-  "site-navigation": "marker on the tutorial page navigation",
   "topology-more-list": "marker on the revealed topology rows",
 };
 

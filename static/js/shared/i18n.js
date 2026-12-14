@@ -240,6 +240,52 @@ import { State } from "./state.js";
           diffColLev: "Max LEV",
           diffLevelTitle: "Level {0}",
           diffLevelVulns: "Vulnerabilities: {0} → {1}",
+          // Tutorial view (templates/index.html); **…** marks the control names shown in bold.
+          tutorialToc: "On this page",
+          tutorialIllustration: "Illustration",
+          tutorialWhyHeading: "Why we made this tool",
+          tutorialWhy: "SBOMs (Software Bill of Materials) are essential for understanding the components and dependencies of software systems. They help identify vulnerabilities, support compliance work, and manage software supply chain risk with a more precise view of what is actually included in a product. However, SBOM data can be difficult to interpret, especially when multiple scan results must be compared over time. ex-sbom provides a visual, project-based workflow for importing SBOMs, saving each scan as a version, exploring dependency and vulnerability impact paths, searching across versions, comparing changes, and exporting reports.",
+          tutorialStepsHeading: "Steps",
+          tutorialStep1Title: "Create or pick a project",
+          tutorialStep1: "Open the project menu under **Project scope** in the sidebar and pick an existing project, or choose **New project**, type a name and click **Create project**. A project groups the SBOM versions of one product or system.",
+          tutorialStep1Caption: "Project switcher and project menu in the sidebar (excerpt)",
+          tutorialStep1CaptionRail: "Project item in the collapsed sidebar and project menu (excerpt)",
+          tutorialStep2Title: "Add a version",
+          tutorialStep2: "In **SBOM Analysis**, on the **Version History** tab, click **Add Version** to open the upload dialog.",
+          tutorialStep2Caption: "Header of the Version History tab",
+          tutorialStep3Title: "Choose an SBOM file and preview it",
+          tutorialStep3: "Click **Choose file** and select an SBOM file (CycloneDX or SPDX, JSON format only), then click **Preview**. The tool parses the file and scans its components for known vulnerabilities.",
+          tutorialStep3Caption: "The Select SBOM file dialog",
+          tutorialStep4Title: "Name and save the version",
+          tutorialStep4: "Enter a **Version name** and click **Save version**. If a file with the same content already exists, you will be notified. All saved versions appear under **Version History**.",
+          tutorialStep4Caption: "Version name and save button below the preview results",
+          tutorialStep5Title: "Open the analysis and inspect components",
+          tutorialStep5: "In **Version History**, click **Open analysis** on a saved version, then click any component in the dependency list to view its details, including dependencies, vulnerability information, licenses and suggested fix versions.",
+          tutorialStep5Caption: "A row in Version History",
+          tutorialStep5CaptionList: "Two rows of the dependency list",
+          tutorialMarkersIntro: "When the scan finds a match, the dependency list shows one of these markers next to the component name:",
+          tutorialMarkerDirect: "The scan found a known vulnerability in this component.",
+          tutorialMarkerDependency: "The scan found a vulnerability in one of this component's dependencies.",
+          tutorialStep6Title: "Search across versions",
+          tutorialStep6: "Type a component name or CVE ID in **Search components or CVEs** in the page header to search all versions of the project and see which versions are affected.",
+          tutorialStep6Caption: "Search field in the page header with one result",
+          tutorialStep7Title: "Compare two versions",
+          tutorialStep7: "Choose **Compare Versions** in the sidebar, select **SBOM A (before)** and **SBOM B (after)**, then click **Compare** to see which components were added, removed or changed, along with a vulnerability summary.",
+          tutorialStep7Caption: "Compare Versions in the sidebar and the version selects",
+          tutorialStep8Title: "Download a PDF report",
+          tutorialStep8: "In an open analysis, click **Download PDF Report**; or in **Version History**, click **⋯** on the version's row and choose **Download PDF Report**. The report lists the version's vulnerability findings for sharing or record keeping.",
+          tutorialStep8Caption: "Header of a version tab and the version row menu",
+          tutorialIndicatorsHeading: "Indicators: CVSS, EPSS and LEV",
+          tutorialCvss: "CVSS (Common Vulnerability Scoring System) is a standardized framework for assessing the severity of information security vulnerabilities. It gives a score from 0 to 10 that takes into account exploitability, impact and potential effects on systems. CVSS scores help organizations prioritize remediation and develop effective security strategies.",
+          tutorialEpss: "EPSS (Exploit Prediction Scoring System) predicts the likelihood that an information security vulnerability will be exploited. It estimates the probability of exploitation in the future based on historical data and machine learning models. EPSS scores help organizations identify high-risk vulnerabilities, prioritize remediation and strengthen defenses.",
+          tutorialLev: "LEV (Likely Exploited Vulnerabilities, NIST CSWP 41) estimates the probability (from 0 to 1) that a vulnerability has been exploited up to the assessment date, calculated from historical EPSS scores using Eq. 10. Without a local EPSS archive (EPSS_ARCHIVE_DIR), ex-sbom requests recent 30-day EPSS history from FIRST and reports a conservative lower bound; with a verified local archive, it can compute a lifetime estimate.",
+          tutorialSeverityHeading: "Severity",
+          tutorialSeverity: "Each vulnerability falls into one of six levels by its CVSS score.",
+          tutorialNoCvss: "No CVSS score",
+          tutorialFindingCaption: "A vulnerability in the component details",
+          tutorialKnowHeading: "Things to know",
+          tutorialKnow: "The effectiveness of an SBOM depends on its timeliness, the completeness of its supply chain information, and its correspondence to the actual software version. An outdated or incomplete SBOM may not reflect the true state of the software, which limits its use in vulnerability management and compliance, so update and maintain your SBOMs regularly. Also make sure that the components you use disclose the components they depend on; otherwise the supply chain information may be broken. For shared components that cannot be made public within an organization, we recommend scanning them separately to ensure their security.",
+          tutorialSampleProject: "Security Portal",
         },
         zh: {
           closeVersion: "關閉「{0}」的分析",
@@ -398,7 +444,7 @@ import { State } from "./state.js";
           otherFixVersions: "公告所列的其他候選版本",
           close: "關閉",
           loading: "載入中...",
-          tutorialBtn: "使用教學",
+          tutorialBtn: "操作教學",
           dependencyVulnPaths: "相依性漏洞路徑",
           vulnerablePath: "漏洞路徑 {0}",
           vulnerableNode: "{0}（有漏洞）",
@@ -472,6 +518,52 @@ import { State } from "./state.js";
           diffColLev: "最高 LEV",
           diffLevelTitle: "層級 {0}",
           diffLevelVulns: "漏洞：{0} → {1}",
+          // Tutorial view (templates/index.html); **…** marks the control names shown in bold.
+          tutorialToc: "本頁內容",
+          tutorialIllustration: "畫面示意",
+          tutorialWhyHeading: "為什麼要做這個工具？",
+          tutorialWhy: "SBOM（軟體物料清單）列出軟體系統使用的元件與相依關係，能協助開發與資安人員更精確地識別漏洞、支援合規作業，並管理軟體供應鏈風險。然而 SBOM 資料不易閱讀，需要比較多次掃描結果、追蹤元件與弱點變化時更是如此。因此，ex-sbom 提供以專案為核心的視覺化流程：匯入 SBOM、將每次掃描儲存為版本、檢視相依性與弱點影響路徑、跨版本搜尋與比對，並匯出報告。",
+          tutorialStepsHeading: "使用步驟",
+          tutorialStep1Title: "建立或選擇專案",
+          tutorialStep1: "開啟側欄**「專案範圍」**下的專案選單，選擇既有專案；或選擇**「新增專案」**，輸入名稱後點擊**「建立專案」**。專案用來彙整同一產品或系統的多個 SBOM 版本。",
+          tutorialStep1Caption: "側欄的專案切換器與專案選單（節錄）",
+          tutorialStep1CaptionRail: "收合側欄的專案項目與專案選單（節錄）",
+          tutorialStep2Title: "新增版本",
+          tutorialStep2: "在**「SBOM 分析」**的**「版本歷程」**分頁中，點擊**「新增版本」**開啟上傳視窗。",
+          tutorialStep2Caption: "版本歷程分頁的標題列",
+          tutorialStep3Title: "選擇 SBOM 檔案並預覽",
+          tutorialStep3: "點擊**「選擇檔案」**選取 SBOM 檔案（支援 CycloneDX 與 SPDX，僅限 JSON 格式），再點擊**「預覽」**。工具會解析檔案，並掃描其中元件是否有已知漏洞。",
+          tutorialStep3Caption: "「選擇 SBOM 檔案」視窗",
+          tutorialStep4Title: "命名並建立版本",
+          tutorialStep4: "在**「版本名稱」**輸入名稱，點擊**「建立版本」**儲存。若檔案內容與既有版本相同，系統會提示；所有已儲存的版本都會列在**「版本歷程」**中。",
+          tutorialStep4Caption: "預覽結果下方的版本名稱與建立按鈕",
+          tutorialStep5Title: "開啟分析並查看元件",
+          tutorialStep5: "在**「版本歷程」**中點擊版本的**「開啟分析」**，再點擊相依元件清單中的任一元件，即可查看詳細資訊，包括相依關係、漏洞資訊、授權條款與建議修補版本。",
+          tutorialStep5Caption: "版本歷程中的一列",
+          tutorialStep5CaptionList: "相依元件清單中的兩列",
+          tutorialMarkersIntro: "掃描比對到漏洞時，相依元件清單會在元件名稱旁顯示下列其中一種標記：",
+          tutorialMarkerDirect: "掃描比對到此元件本身的已知漏洞。",
+          tutorialMarkerDependency: "掃描比對到此元件依賴的其他元件有已知漏洞。",
+          tutorialStep6Title: "跨版本搜尋",
+          tutorialStep6: "在頁首的**「搜尋元件或 CVE」**欄位輸入元件名稱或 CVE 編號，即可在專案的所有版本中搜尋，並看出它出現在哪些版本。",
+          tutorialStep6Caption: "頁首搜尋欄與一筆搜尋結果",
+          tutorialStep7Title: "比對兩個版本",
+          tutorialStep7: "在側欄選擇**「版本比對」**，選好**「SBOM A（舊版）」**與**「SBOM B（新版）」**後點擊**「比較」**，即可查看新增、移除或變更的元件，以及漏洞的彙總資訊。",
+          tutorialStep7Caption: "側欄的版本比對與比對條件",
+          tutorialStep8Title: "下載 PDF 報告",
+          tutorialStep8: "開啟版本分析後點擊**「下載 PDF 報告」**；或在**「版本歷程」**該版本列點擊**「⋯」**，再選擇**「下載 PDF 報告」**。報告列出該版本的弱點發現，方便分享或留存紀錄。",
+          tutorialStep8Caption: "版本分頁的標題列與版本列選單",
+          tutorialIndicatorsHeading: "弱點指標：CVSS、EPSS 與 LEV",
+          tutorialCvss: "CVSS（Common Vulnerability Scoring System）是評估資訊安全漏洞嚴重程度的標準化框架，以 0 到 10 的分數表示，並考量可利用性、影響範圍及對系統的潛在影響等因素。CVSS 分數有助於組織排定漏洞修補的優先順序，並制定有效的安全策略。",
+          tutorialEpss: "EPSS（Exploit Prediction Scoring System）用於預測資訊安全漏洞被利用的可能性。它依據歷史資料與機器學習模型，估計特定漏洞未來遭攻擊者利用的機率。EPSS 分數有助於組織找出高風險漏洞，優先修補並加強防禦。",
+          tutorialLev: "LEV（Likely Exploited Vulnerabilities，可能曾遭利用漏洞，依 NIST CSWP 41 式 10）利用歷史 EPSS 分數估算漏洞截至目前曾被利用的機率（數值範圍 0 到 1）。未設定本機 EPSS 封存（EPSS_ARCHIVE_DIR）時，ex-sbom 會向 FIRST 取得近 30 天 EPSS 歷史並推算保守下限；設定並驗證本機封存後，則可計算完整歷史估計值。",
+          tutorialSeverityHeading: "嚴重程度",
+          tutorialSeverity: "每筆弱點依 CVSS 分數分為六級。",
+          tutorialNoCvss: "無 CVSS 分數",
+          tutorialFindingCaption: "元件詳細資訊中的一筆弱點",
+          tutorialKnowHeading: "使用須知",
+          tutorialKnow: "SBOM 的有效性取決於時效性、供應鏈資訊的完整性，以及與實際軟體版本是否相符。過時或不完整的 SBOM 可能無法準確反映軟體的真實狀態，降低它在漏洞管理與合規作業上的效用，因此需要定期更新與維護。此外，請確認所使用的元件有揭露其使用到的元件，否則可能造成元件供應鏈資訊斷鏈。單位內部無法公開的共用元件，建議另外獨立掃描，以確保其安全性。",
+          tutorialSampleProject: "資安防護入口網",
         },
       },
 
@@ -483,7 +575,10 @@ import { State } from "./state.js";
       apply() {
         document.querySelectorAll("[data-i18n]").forEach(el => {
           const args = el.dataset.i18nArgs ? JSON.parse(el.dataset.i18nArgs) : [];
-          el.textContent = this.t(el.dataset.i18n, ...args);
+          const text = this.t(el.dataset.i18n, ...args);
+          // data-i18n-bold: the string marks control names with **…**.
+          if (el.dataset.i18nBold !== undefined) el.innerHTML = boldMarkup(text);
+          else el.textContent = text;
         });
         document.querySelectorAll("[data-i18n-placeholder]").forEach(el => {
           el.placeholder = this.t(el.dataset.i18nPlaceholder);
@@ -501,3 +596,10 @@ import { State } from "./state.js";
 
     // Convenience shorthand
     export function t(key, ...args) { return i18n.t(key, ...args); }
+
+    // A string with **…** around control names as HTML: everything escaped
+    // first, then each marked part in <strong>.
+    export function boldMarkup(text) {
+      const escaped = String(text).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+      return escaped.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+    }

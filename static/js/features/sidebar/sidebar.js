@@ -108,7 +108,7 @@ import { Search } from "../search/search.js";
         });
 
         // Choosing a view closes the drawer (focus goes back to the menu button).
-        for (const id of ["main-tab-analysis", "main-tab-diff"]) {
+        for (const id of ["main-tab-analysis", "main-tab-diff", "tutorial-btn"]) {
           sidebarById(id)?.addEventListener("click", () => {
             if (this._drawerOpen) this.closeDrawer();
           });

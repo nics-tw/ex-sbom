@@ -13,6 +13,7 @@ import { MainTab, Breadcrumb } from "./features/shell/shell.js";
 import { VersionHistory } from "./features/version-history/version-history.js";
 import { SbomModal } from "./features/import-dialog/import-dialog.js";
 import { Sidebar } from "./features/sidebar/sidebar.js";
+import { Tutorial } from "./features/tutorial/tutorial.js";
 
     // ═══════════════════════════════════════════════════════════════════════════
     // APP INIT — wire up all event listeners, then load initial data
@@ -48,6 +49,11 @@ import { Sidebar } from "./features/sidebar/sidebar.js";
       // Main tab switching
       document.getElementById("main-tab-analysis").addEventListener("click", () => MainTab.show("analysis"));
       document.getElementById("main-tab-diff").addEventListener("click",     () => MainTab.show("diff"));
+
+      // Tutorial: the sidebar link, Back / Forward and the …#tutorial address
+      Tutorial.bind({ open: () => MainTab.show("tutorial"), leave: () => MainTab.leaveTutorial() });
+      onStateChange(() => Tutorial.onStateChange());
+      if (Tutorial.requested()) MainTab.show("tutorial");
 
       // SBOM modal
       document.getElementById("sbom-modal").addEventListener("cancel", e => {

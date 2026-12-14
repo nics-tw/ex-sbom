@@ -129,8 +129,8 @@ import { ProjectDialogs } from "./project-dialogs.js";
         document.getElementById("upload-status").innerHTML = "";
         Search.clear();
 
-        // Default to SBOM 分析 tab on project load
-        MainTab.show("analysis");
+        // Default to SBOM 分析 on project load (the tutorial stays open if shown)
+        MainTab.showProject();
       },
 
       async get(id) {

@@ -10,8 +10,9 @@ import { esc } from "../../shared/dom.js";
 
     // The trail for a state: the project (when one is selected), the view, then
     // the selected version or the version history tab, or the compared pair.
-    // With no project created yet there is only the view.
+    // With no project created yet, and in the tutorial, there is only the view.
     export function breadcrumbParts(state) {
+      if (state.view === "tutorial") return [{ kind: "view", text: t("tutorialBtn") }];
       if (state.noProjects) return [{ kind: "view", text: t(state.view === "diff" ? "crumbDiff" : "crumbAnalysis") }];
       const parts = [];
       if (state.projectID && state.projectName) parts.push({ kind: "project", text: state.projectName });

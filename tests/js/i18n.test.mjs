@@ -14,14 +14,7 @@ const lineAt = (text, index) => text.slice(0, index).split("\n").length;
 
 // Keys that no literal names because the code builds them from data. Each entry
 // says where and why; the test fails when an entry is no longer needed.
-const DYNAMIC_KEYS = {
-  severityCritical: 't("severity" + level) in component-details.js, diff-table.js and import-dialog.js (level from _severityFromCvss)',
-  severityHigh: 't("severity" + level) in component-details.js, diff-table.js and import-dialog.js (level from _severityFromCvss)',
-  severityMedium: 't("severity" + level) in component-details.js, diff-table.js and import-dialog.js (level from _severityFromCvss)',
-  severityLow: 't("severity" + level) in component-details.js, diff-table.js and import-dialog.js (level from _severityFromCvss)',
-  severityNone: 't("severity" + level) in component-details.js, diff-table.js and import-dialog.js (level from _severityFromCvss)',
-  severityUnknown: 't("severity" + level) in component-details.js, diff-table.js and import-dialog.js (level from _severityFromCvss)',
-};
+const DYNAMIC_KEYS = {};
 
 // ── The two tables, parsed from the source (keys with their line numbers) ──────
 const source = read(I18N);
@@ -53,7 +46,7 @@ const zh = table("zh");
 const scripts = readdirSync(new URL("static/js/", root), { recursive: true }).map(f => f.replaceAll("\\", "/"))
   .filter(f => f.endsWith(".js") && `static/js/${f}` !== I18N).sort()
   .map(f => ({ path: `static/js/${f}`, text: read(`static/js/${f}`) }));
-// The tutorial page has its own string table inline; only the main page uses i18n.js.
+// Only the main page uses i18n.js (the tutorial is one of its views).
 const templates = ["templates/index.html"].map(path => ({ path, text: read(path) }));
 const sources = [...scripts, ...templates];
 

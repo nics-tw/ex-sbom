@@ -597,15 +597,19 @@ test("preserves a chosen interface language across navigation and reload", async
   const html = page.locator("html");
   await expect(html).toHaveAttribute("lang", "en");
   await page.locator("#lang-zh").click();
-  await page.locator("#tutorial-btn").click();
-  await expect(page).toHaveURL(/\/tutorial$/);
+  // The old tutorial address is another page that leads back to this one.
+  await page.goto(new URL("/tutorial", service.url).href);
+  await expect(page).toHaveURL(new URL("/#tutorial", service.url).href);
   await expect(html).toHaveAttribute("lang", "zh-Hant");
   await page.reload();
   await expect(html).toHaveAttribute("lang", "zh-Hant");
   await expect(page.locator("#lang-zh")).toHaveAttribute("aria-pressed", "true");
   await page.locator("#lang-en").click();
-  await page.locator("#back-btn").click();
+  await page.locator("#main-tab-analysis").click();
   await expect(page).toHaveURL(new URL("/", service.url).href);
+  await expect(html).toHaveAttribute("lang", "en");
+  await page.goto(new URL("/tutorial", service.url).href);
+  await expect(page.locator("#panel-tutorial")).toBeVisible();
   await expect(html).toHaveAttribute("lang", "en");
 });
 
@@ -632,10 +636,12 @@ test("provides bilingual landmarks, field names, and keyboard skip links", async
   await page.keyboard.press("Escape");
   await expect(switcher).toBeFocused();
   await page.getByRole("link", { name: "操作教學" }).click();
-  await expect(page).toHaveTitle("ex-sbom · 操作教學");
-  await expect(main.getByRole("heading", { level: 1, name: "ex-sbom 操作教學" })).toBeVisible();
+  await expect(main.getByRole("heading", { level: 2, name: "ex-sbom 操作教學" })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "網站導覽" })).toBeVisible();
 
+  // The skip link also leads into the tutorial view (opened from its address).
+  await page.reload();
+  await expect(main.getByRole("heading", { level: 2, name: "ex-sbom 操作教學" })).toBeVisible();
   await page.keyboard.press(browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab");
   await expect(page.getByRole("link", { name: "跳至主要內容" })).toBeFocused();
   await page.keyboard.press("Enter");
@@ -2536,7 +2542,7 @@ test("at phone width a top bar opens the navigation drawer, which keeps focus an
   await expect(page.locator("#sidebar-scrim")).toBeHidden();
 });
 
-test("no main screen scrolls sideways at 1024, 390 and 320 pixels", async ({ page, service }) => {
+test("no main screen scrolls sideways at 1024, 390 and 320 pixels, the tutorial in both languages included", async ({ page, service }) => {
   await page.goto(service.url);
   await createProject(page, "Overflow check");
   await upload(page, sbom("overflow-fixture", "1.0.0"), "Overflow 1.0");
@@ -2585,7 +2591,275 @@ test("no main screen scrolls sideways at 1024, 390 and 320 pixels", async ({ pag
     expect(await overflow(), `import at ${width}`).toBeLessThanOrEqual(0);
     await page.keyboard.press("Escape");
     await expect(page.locator("#sbom-modal")).toBeHidden();
+    // The tutorial, its illustrations included, in both languages.
+    await go("tutorial-btn");
+    await expect(page.locator("#panel-tutorial")).toBeVisible();
+    for (const lang of ["zh", "en"]) {
+      if (phone) await openNavDrawer(page);
+      if (width >= 640 && width < 1100) await chooseRailLanguage(page, lang === "zh" ? "正體中文" : "English");
+      else await page.locator("#lang-" + lang).click();
+      if (phone) await closeNavDrawer(page);
+      await expect(page.locator("html")).toHaveAttribute("lang", lang === "zh" ? "zh-Hant" : "en");
+      expect(await overflow(), `tutorial ${lang} at ${width}`).toBeLessThanOrEqual(0);
+      expect(await page.locator("#panel-tutorial").evaluate(panel => [...panel.querySelectorAll("figure, figure *")]
+        .filter(el => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== "visible").map(el => el.className)), `tutorial ${lang} at ${width}`).toEqual([]);
+      expect(await page.locator("#panel-tutorial").evaluate(panel => [...panel.querySelectorAll("figure")]
+        .filter(figure => [...figure.querySelectorAll("*")].some(el => { const r = el.getBoundingClientRect(), f = figure.getBoundingClientRect();
+          return r.width > 0 && (r.right > f.right + 0.5 || r.left < f.left - 0.5); })).length), `tutorial ${lang} at ${width}`).toBe(0);
+    }
   }
+});
+
+// The tutorial is a view of the main page (sidebar link, breadcrumb, #tutorial).
+async function openTutorial(page) {
+  await page.locator("#tutorial-btn").click();
+  await expect(page.locator("#panel-tutorial")).toBeVisible();
+}
+
+test("the tutorial opens as a view, keeps the other views' state and follows its address", async ({ page, service }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(service.url);
+  await createProject(page, "Tutorial project");
+  await upload(page, sbom("tutorial-fixture", "1.0.0"), "Alpha");
+  await upload(page, sbom("tutorial-fixture", "2.0.0"), "Beta");
+  const alpha = page.getByRole("tab", { name: "Alpha", exact: true });
+  await alpha.click();
+  await expect(alpha).toHaveAttribute("aria-selected", "true");
+
+  // From the sidebar: selected like the other items, only 「操作教學」 in the breadcrumb.
+  const link = page.locator("#tutorial-btn");
+  const crumb = page.locator("#breadcrumb-list");
+  await openTutorial(page);
+  await expect(page).toHaveURL(new URL("/#tutorial", service.url).href);
+  await expect(link).toHaveAttribute("aria-current", "page");
+  await expect(page.locator("#main-tab-analysis")).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator("#main-tab-diff")).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator("#panel-analysis")).toBeHidden();
+  await expect(page.locator("#analysis-tabbar")).toBeHidden();
+  await expect(crumb.locator("li")).toHaveText(["Tutorial"]);
+  await expect(crumb.locator("[aria-current='page']")).toHaveText("Tutorial");
+  await expect(page.getByRole("heading", { level: 2, name: "How to use ex-sbom" })).toBeVisible();
+  await expect(page.locator(".app-main")).toHaveCSS("background-color", "rgb(255, 255, 255)");
+
+  // Back to the analysis: the version tab is still selected, the fragment is gone.
+  await page.locator("#main-tab-analysis").click();
+  await expect(page).toHaveURL(new URL("/", service.url).href);
+  await expect(alpha).toHaveAttribute("aria-selected", "true");
+  await expect(link).toHaveAttribute("aria-current", "false");
+  await expect(crumb.locator("[aria-current='page']")).toHaveText("Alpha");
+
+  // A comparison survives a visit to the tutorial; Back and Forward move between them.
+  await page.locator("#main-tab-diff").click();
+  await page.locator("#diff-select-a").selectOption("Alpha");
+  await page.locator("#diff-select-b").selectOption("Beta");
+  await page.locator("#diff-compare-btn").click();
+  await expect(page.locator("#diff-table")).toBeVisible();
+  await expect(crumb.locator("[aria-current='page']")).toHaveText("Alpha → Beta");
+  await openTutorial(page);
+  await page.goBack();
+  await expect(page).toHaveURL(new URL("/", service.url).href);
+  await expect(page.locator("#panel-diff")).toBeVisible();
+  await expect(page.locator("#diff-table")).toBeVisible();
+  await expect(page.locator("#diff-select-a")).toHaveValue("Alpha");
+  await expect(crumb.locator("[aria-current='page']")).toHaveText("Alpha → Beta");
+  await page.goForward();
+  await expect(page.locator("#panel-tutorial")).toBeVisible();
+  await expect(link).toHaveAttribute("aria-current", "page");
+
+  // Reload keeps the tutorial; the old address opens it in the main page.
+  await page.reload();
+  await expect(page.locator("#panel-tutorial")).toBeVisible();
+  await expect(crumb.locator("li")).toHaveText(["Tutorial"]);
+  await page.goto(new URL("/tutorial", service.url).href);
+  await expect(page).toHaveURL(new URL("/#tutorial", service.url).href);
+  await expect(page.locator("#panel-tutorial")).toBeVisible();
+  await expect(link).toHaveAttribute("aria-current", "page");
+
+  // Switching the project keeps the tutorial; the analysis shows the new project afterwards.
+  await projectMenuAction(page, "New project");
+  await page.locator("#project-name-input").fill("Second project");
+  await page.locator("#project-name-submit").click();
+  await expect(page.locator("#project-name-dialog")).toBeHidden();
+  await expect(page.locator("#project-menu-btn-text")).toHaveText("Second project");
+  await expect(page.locator("#panel-tutorial")).toBeVisible();
+  await expect(crumb.locator("li")).toHaveText(["Tutorial"]);
+  await page.locator("#main-tab-analysis").click();
+  await expect(page.locator("#history-tab")).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByText("No versions yet. Add a version to start analysis.")).toBeVisible();
+  await expect(crumb.locator("li")).toHaveText(["Second project", "SBOM Analysis", "Version History"]);
+});
+
+test("the tutorial link works in the rail and in the phone drawer, and On this page shows only beside a wide column", async ({ page, service, browserName }) => {
+  const tabKey = tabKeyFor(browserName);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(service.url);
+  await expect(page.locator("#project-menu-btn-text")).toHaveText("default");
+  await openTutorial(page);
+  const toc = page.getByRole("navigation", { name: "On this page" });
+  await expect(toc).toBeVisible();
+  await expect(toc.getByRole("link")).toHaveCount(12);
+  // A link moves focus to its heading and leaves the address alone.
+  await toc.getByRole("link", { name: "Things to know" }).click();
+  await expect(page.getByRole("heading", { level: 3, name: "Things to know" })).toBeFocused();
+  await toc.getByRole("link", { name: "5. Open the analysis and inspect components" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { level: 4, name: "Open the analysis and inspect components" })).toBeFocused();
+  await expect(page).toHaveURL(new URL("/#tutorial", service.url).href);
+  await expect(page.locator("#panel-tutorial")).toBeVisible();
+  // From the heading, Tab passes over the illustrations to the list.
+  await page.keyboard.press(tabKey);
+  await expect(toc.getByRole("link", { name: "Why we made this tool" })).toBeFocused();
+
+  // Rail: short label, tooltip with the full name, selected like the other items.
+  await page.setViewportSize({ width: 1024, height: 800 });
+  const link = page.locator("#tutorial-btn");
+  await expect(link.locator(".rail-label")).toHaveText("Tutorial");
+  await expect(toc).toBeHidden();
+  await page.locator("#main-tab-analysis").click();
+  await expect(link).toHaveAttribute("aria-current", "false");
+  await page.locator("#main-tab-diff").focus();
+  await page.keyboard.press(tabKey);
+  await expect(link).toBeFocused();
+  await expect(page.locator("#rail-tooltip")).toHaveText("Tutorial");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#panel-tutorial")).toBeVisible();
+  await expect(link).toHaveAttribute("aria-current", "page");
+  await expect(page.locator(".tutorial-caption").first()).toHaveText("Illustration · Project item in the collapsed sidebar and project menu (excerpt)", { useInnerText: true });
+
+  // Phone: the drawer closes after choosing the tutorial, focus on the menu button.
+  await page.setViewportSize({ width: 390, height: 800 });
+  await openNavDrawer(page);
+  await page.locator("#main-tab-analysis").click();
+  await expect(page.locator("#panel-tutorial")).toBeHidden();
+  await openNavDrawer(page);
+  await page.locator("#tutorial-btn").click();
+  await expect(page.getByRole("navigation", { name: "Site navigation" })).toBeHidden();
+  await expect(page.getByRole("button", { name: "Open navigation menu", exact: true })).toBeFocused();
+  await expect(page.locator("#panel-tutorial")).toBeVisible();
+  await expect(page.locator("#breadcrumb-list li")).toHaveText(["Tutorial"]);
+  await expect(toc).toBeHidden();
+  await expect(page.locator(".tutorial-caption").first()).toHaveText("Illustration · Project switcher and project menu in the sidebar (excerpt)", { useInnerText: true });
+});
+
+// The reading column sits in the middle of the main area, together with the
+// "On this page" list when that is shown.
+test("the tutorial column is centred in the main area", async ({ page, service }) => {
+  const margins = () => page.evaluate(() => {
+    const layout = document.querySelector("#panel-tutorial .tutorial-layout").getBoundingClientRect();
+    const shown = [...document.querySelectorAll("#panel-tutorial .tutorial-article, #panel-tutorial .tutorial-toc")]
+      .map(node => node.getBoundingClientRect()).filter(rect => rect.width > 0);
+    const left = Math.min(...shown.map(rect => rect.left)) - layout.left;
+    const right = layout.right - Math.max(...shown.map(rect => rect.right));
+    return { left, right, parts: shown.length };
+  });
+  for (const [width, parts] of [[1440, 2], [1200, 1], [1024, 1]]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(new URL("/#tutorial", service.url).href);
+    await expect(page.locator("#panel-tutorial")).toBeVisible();
+    const result = await margins();
+    expect(result.parts, `parts at ${width}`).toBe(parts);
+    expect(result.left, `left margin at ${width}`).toBeGreaterThan(0);
+    expect(Math.abs(result.left - result.right), `centred at ${width}`).toBeLessThanOrEqual(1);
+  }
+});
+
+// The illustrations reuse the product's classes, some of which float above the
+// page (a menu); inside an illustration they must stay under the real floating
+// parts. The search panel looks the same whether or not the tutorial is behind it.
+test("the search panel is drawn above the tutorial's illustrations", async ({ page, service }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(new URL("/#tutorial", service.url).href);
+  const panel = page.locator("#panel-tutorial");
+  await expect(panel).toBeVisible();
+  // Enough results for the panel to reach step 1's copy of the project menu.
+  const results = Array.from({ length: 8 }, (_, i) => ({
+    sbom: `v${i + 1}`, component: "commons-io", version: "2.6", vuln_count: 2, level: 0, has_vuln: true, has_vuln_dep: false, match_type: "component",
+  }));
+  await page.route("**/search?*", route => route.fulfill({ json: { data: { query: "commons-io", results, total: results.length } } }));
+  await page.locator("#search-input").fill("commons-io");
+  const popover = page.locator(".search-popover");
+  await expect(popover.locator(".search-row")).toHaveCount(8);
+  const overlap = await page.evaluate(() => {
+    const a = document.querySelector(".search-popover").getBoundingClientRect();
+    const b = document.querySelector("#panel-tutorial .tutorial-replica .menu").getBoundingClientRect();
+    return Math.min(a.right, b.right) - Math.max(a.left, b.left) > 8 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 8;
+  });
+  expect(overlap, "the panel covers part of the illustration").toBe(true);
+  // Inside the panel's rounded corners, where nothing behind it can show.
+  const box = await popover.boundingBox();
+  const clip = { x: box.x + 12, y: box.y + 12, width: box.width - 24, height: box.height - 24 };
+  const withTutorial = await page.screenshot({ clip });
+  await panel.evaluate(node => { node.style.visibility = "hidden"; });
+  const without = await page.screenshot({ clip });
+  expect(withTutorial.equals(without), "nothing of the tutorial shows through or above the panel").toBe(true);
+});
+
+test("every tutorial text follows the language, illustrations included, and the illustrations are inert", async ({ page, service, browserName }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(new URL("/#tutorial", service.url).href);
+  await expect(page.locator("#project-menu-btn-text")).toHaveText("default");
+  const panel = page.locator("#panel-tutorial");
+  await expect(panel).toBeVisible();
+
+  // Outline: the view title, four sections, eight steps in an ordered list.
+  await expect(panel.getByRole("heading", { level: 2 })).toHaveText(["How to use ex-sbom"]);
+  await expect(panel.getByRole("heading", { level: 3 })).toHaveText(["Why we made this tool", "Steps", "Indicators: CVSS, EPSS and LEV", "Things to know"]);
+  await expect(panel.locator("ol > li")).toHaveCount(8);
+  await expect(panel.locator("figure")).toHaveCount(10);
+  await expect(panel.locator("figure > figcaption")).toHaveCount(10);
+
+  // Each string key shows its text in both languages (the tables of i18n.js),
+  // and no key is left in the other language after a switch.
+  const check = lang => panel.evaluate(async (root, lang) => {
+    const { i18n } = await import("/static/js/shared/i18n.js");
+    const text = (l, el) => i18n.data[l][el.dataset.i18n]
+      .replace(/{(\d+)}/g, (_, i) => JSON.parse(el.dataset.i18nArgs || "[]")[i]).replaceAll("**", "");
+    const other = lang === "zh" ? "en" : "zh";
+    const wrong = [];
+    for (const el of root.querySelectorAll("[data-i18n]")) {
+      const want = text(lang, el);
+      if (el.textContent !== want) wrong.push(`${el.dataset.i18n}: "${el.textContent}" ≠ "${want}"`);
+      else if (want !== text(other, el) && el.textContent === text(other, el)) wrong.push(`${el.dataset.i18n} still in ${other}`);
+    }
+    const used = new Set([...root.querySelectorAll("[data-i18n]")].map(el => el.dataset.i18n));
+    const unused = Object.keys(i18n.data.en).filter(key => key.startsWith("tutorial") && key !== "tutorialBtn" && !used.has(key));
+    return { wrong, unused, count: used.size };
+  }, lang);
+  let result = await check("en");
+  expect(result.wrong).toEqual([]);
+  expect(result.unused).toEqual([]);
+  expect(result.count).toBeGreaterThan(70);
+  await page.locator("#lang-zh").click();
+  result = await check("zh");
+  expect(result.wrong).toEqual([]);
+  // Shell strings and a few texts exactly as written for the page.
+  await expect(panel.getByRole("heading", { level: 2 })).toHaveText(["ex-sbom 操作教學"]);
+  await expect(panel.getByRole("heading", { level: 3 })).toHaveText(["為什麼要做這個工具？", "使用步驟", "弱點指標：CVSS、EPSS 與 LEV", "使用須知"]);
+  await expect(page.locator("#breadcrumb-list li")).toHaveText(["操作教學"]);
+  await expect(panel.locator("[data-shell-i18n]")).toHaveText(["ex-sbom 操作教學", "專案範圍", "清除搜尋", "版本比對"]);
+  await expect(panel.locator(".tutorial-caption").first()).toHaveText("畫面示意 · 側欄的專案切換器與專案選單（節錄）", { useInnerText: true });
+  await expect(panel.locator("#tutorial-step-1 + .tutorial-step-body strong")).toHaveText(["「專案範圍」", "「新增專案」", "「建立專案」"]);
+  await page.locator("#lang-en").click();
+  await expect(panel.locator("#tutorial-step-1 + .tutorial-step-body strong")).toHaveText(["Project scope", "New project", "Create project"]);
+
+  // The copies of controls: inert, hidden from assistive technology, no ids.
+  const replicas = panel.locator(".tutorial-replica");
+  await expect(replicas).toHaveCount(10);
+  expect(await replicas.evaluateAll(list => list.every(el => el.inert && el.getAttribute("aria-hidden") === "true" && !el.querySelector("[id]")))).toBe(true);
+  for (const role of ["button", "link", "combobox", "textbox", "menu", "menuitem", "table", "list"]) {
+    await expect(replicas.getByRole(role), role).toHaveCount(0);
+  }
+  // Only the real controls answer to their names while the tutorial is shown.
+  await expect(page.getByRole("button", { name: "Add Version" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Download PDF Report" })).toHaveCount(0);
+  await page.locator(".tutorial-replica .control-primary").first().click({ force: true });
+  await expect(page.locator("#sbom-modal")).toBeHidden();
+  // Tab goes from the search field straight to the On this page links.
+  await page.locator("#search-input").focus();
+  await page.keyboard.press(tabKeyFor(browserName));
+  await expect(page.getByRole("link", { name: "Why we made this tool" })).toBeFocused();
+  for (let i = 0; i < 14; i++) await page.keyboard.press(tabKeyFor(browserName));
+  expect(await page.evaluate(() => Boolean(document.activeElement.closest(".tutorial-replica")))).toBe(false);
 });
 
 test("a failed topology shows one line with Retry, and the report button shows its busy state", async ({ page, service }) => {

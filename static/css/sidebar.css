@@ -171,6 +171,15 @@ body .main-tab[aria-pressed="true"] {
   font-weight: 700;
 }
 
+/* The tutorial link while the tutorial is shown: the same selection, with the
+   bar drawn inside the item (the link has no start border). */
+.app-nav-link[aria-current="page"] {
+  padding-inline-start: var(--space-16);
+  background-color: var(--color-brand-surface);
+  box-shadow: inset 3px 0 0 var(--color-brand-primary);
+  font-weight: 700;
+}
+
 .app-nav-icon {
   flex: none;
   inline-size: 16px;
@@ -328,7 +337,7 @@ body .main-tab[aria-pressed="true"] {
   .app-sidebar :is(.project-switcher, .rail-language) {
     border: 1px solid transparent;
   }
-  .app-sidebar .main-tab[aria-pressed="true"] {
+  .app-sidebar :is(.main-tab[aria-pressed="true"], .app-nav-link[aria-current="page"]) {
     font-weight: 700;
   }
   .app-sidebar :is(.app-nav-icon, .project-switcher-icon) {
@@ -417,6 +426,9 @@ body .main-tab[aria-pressed="true"] {
 @media (forced-colors: active) {
   body .main-tab[aria-pressed="true"] {
     border-inline-start-color: ButtonText;
+  }
+  .app-nav-link[aria-current="page"] {
+    border-inline-start: 3px solid ButtonText;
   }
   .rail-tooltip {
     border: 1px solid CanvasText;

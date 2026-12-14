@@ -3,21 +3,24 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 
-test("tutorial.html inline scripts compile cleanly and align LEV docs", () => {
-  const htmlPath = path.resolve(import.meta.dirname, "../../templates/tutorial.html");
-  const html = fs.readFileSync(htmlPath, "utf8");
+const root = path.resolve(import.meta.dirname, "../..");
 
-  const scripts = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)];
-  assert.ok(scripts.length > 0, "expected at least one inline <script> in tutorial.html");
-  for (const [, code] of scripts) {
-    assert.doesNotThrow(() => new Function(code), "inline script must be valid JavaScript");
-  }
+// The tutorial is a view of the main page; its texts live in static/js/shared/i18n.js.
+// templates/tutorial.html only takes the old address to that view.
+test("tutorial.html leads to the tutorial view without inline script", () => {
+  const html = fs.readFileSync(path.join(root, "templates/tutorial.html"), "utf8");
+  assert.match(html, /<meta http-equiv="refresh" content="0; url=\/#tutorial"/);
+  assert.match(html, /<a href="\/#tutorial"/);
+  assert.equal([...html.matchAll(/<script\b/gi)].length, 0, "the redirect page needs no script");
+});
 
-  const enMatch = html.match(/en:\s*\{[\s\S]*?LEVExplain:\s*([\s\S]*?),\n\s*ThingsYouNeedToKnow:/);
-  const zhMatch = html.match(/zh:\s*\{[\s\S]*?LEVExplain:\s*([\s\S]*?),\n\s*ThingsYouNeedToKnow:/);
-  assert.ok(enMatch && zhMatch, "expected EN and ZH LEVExplain definitions");
-  for (const raw of [enMatch[1], zhMatch[1]]) {
-    assert.match(raw, /Likely Exploited Vulnerabilities/);
-    assert.match(raw, /EPSS_ARCHIVE_DIR/);
+test("the tutorial's LEV text keeps the NIST name and the archive note in both languages", () => {
+  const source = fs.readFileSync(path.join(root, "static/js/shared/i18n.js"), "utf8");
+  const texts = [...source.matchAll(/^\s*tutorialLev:\s*("(?:[^"\\]|\\.)*"),$/gm)].map(match => JSON.parse(match[1]));
+  assert.equal(texts.length, 2, "expected the English and the Chinese tutorialLev");
+  for (const text of texts) {
+    assert.match(text, /Likely Exploited Vulnerabilities/);
+    assert.match(text, /NIST CSWP 41/);
+    assert.match(text, /EPSS_ARCHIVE_DIR/);
   }
 });
