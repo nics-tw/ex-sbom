@@ -51,7 +51,7 @@
   padding-block: var(--space-4);
   color: var(--color-text-main);
   font-size: var(--text-lg);
-  font-weight: 600;
+  font-weight: 700;
   line-height: var(--line-lg);
   overflow-wrap: anywhere;
 }
@@ -675,9 +675,9 @@ body .component-dialog-body:focus-visible {
   background: var(--color-backdrop);
 }
 
-/* 「（版本：… · …）」 moves to the next line as a whole and only wraps inside
+/* 「（版本：… · …）」 / 「（預覽：… · …）」 moves to the next line as a whole and only wraps inside
    when it is wider than the line. */
-.component-drawer-title-version {
+.component-dialog-title-version {
   display: inline-block;
   max-inline-size: 100%;
 }

@@ -68,8 +68,10 @@
   --shadow-overlay: 0 2px 6px rgb(17 24 39 / 0.08), 0 8px 24px rgb(17 24 39 / 0.16);
 
   /* No web fonts are loaded: design fonts first, then system fallbacks. */
-  --font-sans: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
-  --font-sans-latin: "Inter", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+  /* Latin-only fonts come before the system CJK fonts, so letters, digits and punctuation
+     are not drawn with the CJK font's Latin glyphs (its hyphen is as wide as a dash). */
+  --font-sans: "Noto Sans TC", "Helvetica Neue", "Segoe UI", Arial, "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+  --font-sans-latin: "Inter", "Helvetica Neue", "Segoe UI", Arial, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
   /* Icon shapes used as CSS masks (colour comes from the element). */
@@ -185,11 +187,17 @@ html:lang(en) body {
   color: var(--color-text-main);
   font-size: var(--text-md);
   line-height: var(--line-md);
+  text-overflow: ellipsis;
 }
 
+/* A placeholder longer than the field ends with an ellipsis instead of being
+   cut mid-letter (the field's accessible name is its label, not this text). */
 .control-field::placeholder {
+  overflow: hidden;
   color: var(--color-text-muted);
   opacity: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .control-error {
@@ -237,6 +245,7 @@ html:lang(en) body {
   border-color: var(--color-brand-primary);
   background-color: var(--color-brand-primary);
   color: var(--color-text-inverse);
+  font-weight: 700;
 }
 
 .control-secondary {
@@ -260,6 +269,11 @@ html:lang(en) body {
   background-color: var(--color-surface-muted);
   color: var(--color-text-muted);
   cursor: not-allowed;
+}
+
+/* The board's Disabled button keeps the secondary weight. */
+.control-primary:disabled {
+  font-weight: 500;
 }
 
 .control-primary[aria-disabled="true"] {

@@ -70,6 +70,24 @@ async function projectMenuAction(page, name) {
   await page.locator("#project-menu").getByRole("menuitem", { name, exact: true }).click();
 }
 
+// At phone width the project switcher, the navigation and the language switch
+// sit in the drawer that the top bar's menu button opens.
+async function openNavDrawer(page) {
+  await page.getByRole("button", { name: /^(Open navigation menu|開啟導覽選單)$/ }).click();
+  await expect(page.locator("#project-menu-btn")).toBeVisible();
+}
+
+async function closeNavDrawer(page) {
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#project-menu-btn")).toBeHidden();
+}
+
+// In the rail (640–1099px wide) the language switch is a menu.
+async function chooseRailLanguage(page, name) {
+  await page.locator("#language-menu-btn").click();
+  await page.locator("#language-menu").getByRole("menuitemradio", { name, exact: true }).click();
+}
+
 // The loaded project, as the breadcrumb shows it once the project has loaded.
 function loadedProject(page) {
   return page.locator("#breadcrumb .breadcrumb-project");
@@ -197,7 +215,9 @@ test("keeps long upload filenames readable with enlarged text", async ({ page, s
   const filename = dialog.locator("#sbom-filename-display");
 
   for (const language of ["en", "zh"]) {
+    await openNavDrawer(page);
     await page.locator("#lang-" + language).click();
+    await closeNavDrawer(page);
     await page.locator("#select-sbom-btn").click();
     await page.locator("#sbom-file-input").setInputFiles(payload);
     await expect(filename).toBeVisible();
@@ -736,7 +756,7 @@ test("downloads verified remediation findings after storing and reopening an SBO
   });
   expect(saved.vulns.find(vuln => vuln.id === "CVE-2025-99998")).toMatchObject({ kev: "unlisted" });
   for (const [lang, button] of [["en", "Download PDF Report"], ["zh", "下載 PDF 報告"]]) {
-    await page.locator("#lang-" + lang).click();
+    await chooseRailLanguage(page, lang === "en" ? "English" : "正體中文");
     const savedComponent = page.locator("#active-topology").getByRole("button", { name: "fixture-remediation" });
     await savedComponent.focus();
     await page.keyboard.press("Enter");
@@ -1081,6 +1101,7 @@ test("announces comparison errors and clears them before retry", async ({ page, 
 test("provides a labelled and keyboard-scrollable version history region", async ({ page, service }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   await page.goto(service.url);
+  await openNavDrawer(page);
   await createProject(page, "Version history region");
   await upload(page, sbom("history-fixture", "1.0.0"), "First release");
   await showHistory(page);
@@ -1103,11 +1124,15 @@ test("provides a labelled and keyboard-scrollable version history region", async
   await page.keyboard.press("ArrowRight");
   await expect.poll(() => tableRegion.evaluate(el => el.scrollLeft)).toBeGreaterThan(0);
   const position = await tableRegion.evaluate(el => el.scrollLeft);
+  await openNavDrawer(page);
   await page.locator("#lang-zh").click();
+  await closeNavDrawer(page);
   const translatedRegion = page.getByRole("region", { name: "版本歷程", exact: true });
   await expect(translatedRegion.getByRole("table")).toBeVisible();
   await expect.poll(() => translatedRegion.evaluate(el => el.scrollLeft)).toBe(position);
+  await openNavDrawer(page);
   await page.locator("#lang-en").click();
+  await closeNavDrawer(page);
   await expect.poll(() => tableRegion.evaluate(el => el.scrollLeft)).toBe(position);
 });
 
@@ -1943,6 +1968,8 @@ test("details opened from the import preview hide the preview and return to it w
   await component.click();
   const details = page.getByRole("dialog", { name: "Component details for preview-lib" });
   await expect(details).toBeVisible();
+  // Opened from the preview, the title names the chosen file instead of a version (A4d).
+  await expect(details).toHaveAccessibleName("Component details for preview-lib (Preview: preview-lib.json · 1.0.0)");
   await expect(previewDialog).toBeHidden();
   await details.getByRole("button", { name: "Back to preview results" }).click();
   await expect(details).toBeHidden();
@@ -2160,6 +2187,8 @@ test("search panel groups results by category in a fixed order, with its states,
   await page.keyboard.press("Enter");
   const details = page.getByRole("dialog", { name: /Component details.*alpha-lib/ });
   await expect(details).toBeVisible();
+  // The centred dialog names the SBOM version and the component version, like the drawer (A5b).
+  await expect(details).toHaveAccessibleName("Component details for alpha-lib (Version: R1 · 1.0.0)");
   await expect(popover).toBeHidden();
   await page.keyboard.press("Escape");
   await expect(details).toBeHidden();
@@ -2296,4 +2325,398 @@ test("import dialog shows the supported formats, the full file name, six severit
   await expect(page.locator("#sbom-version-hint")).toHaveText("Enter a version name, for example v1.0.0.");
   await expect(commit).toBeDisabled();
   await expect(versionInput).toHaveAccessibleDescription(/already exists in version First/);
+});
+
+// On macOS, WebKit's Tab stops on buttons and links only with Option (Alt).
+function tabKeyFor(browserName) {
+  return browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
+}
+
+// Focus order from the top of the page: the skip link, then the sidebar, then main.
+async function tabOrder(page, count, browserName) {
+  await page.reload();
+  await expect(page.locator("#project-menu-btn-text")).not.toHaveText(/^(Select project|選擇專案)$/);
+  const order = [];
+  for (let i = 0; i < count; i++) {
+    await page.keyboard.press(tabKeyFor(browserName));
+    order.push(await page.evaluate(() => {
+      const el = document.activeElement;
+      return el.id || el.className || el.tagName;
+    }));
+  }
+  return order;
+}
+
+test("the sidebar is a rail at 1024px with tooltips, a project menu and a language menu beside it", async ({ page, service, browserName }) => {
+  const tabKey = tabKeyFor(browserName);
+  // Wide screens: the expanded column, focus order skip link → sidebar → main.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(service.url);
+  await expect(page.locator("#project-menu-btn-text")).toHaveText("default");
+  expect(Math.round((await page.locator("#app-sidebar").boundingBox()).width)).toBe(240);
+  expect(await tabOrder(page, 9, browserName)).toEqual(["site-skip", "sidebar-toggle", "project-menu-btn", "main-tab-analysis",
+    "main-tab-diff", "tutorial-btn", "lang-zh", "lang-en", "search-input"]);
+
+  await page.setViewportSize({ width: 1024, height: 800 });
+  const sidebar = page.locator("#app-sidebar");
+  await expect.poll(async () => Math.round((await sidebar.boundingBox()).width)).toBe(80);
+  const toggle = page.locator("#sidebar-toggle");
+  await expect(toggle).toHaveAccessibleName("Expand sidebar");
+  expect(await tabOrder(page, 8, browserName)).toEqual(["site-skip", "sidebar-toggle", "project-menu-btn", "main-tab-analysis",
+    "main-tab-diff", "tutorial-btn", "language-menu-btn", "search-input"]);
+
+  // Items show a short label; the full name stays the accessible name and shows
+  // in a tooltip on keyboard focus, 8px right of the rail; Esc hides it.
+  const diffTab = page.getByRole("button", { name: "Compare Versions", exact: true });
+  await expect(diffTab.locator(".rail-label")).toHaveText("Compare");
+  await expect(page.locator("#lang-zh")).toBeHidden();
+  await page.locator("#main-tab-analysis").focus();
+  await page.keyboard.press(tabKey);
+  await expect(diffTab).toBeFocused();
+  const tooltip = page.locator("#rail-tooltip");
+  await expect(tooltip).toBeVisible();
+  await expect(tooltip).toHaveText("Compare Versions");
+  const tipBox = await tooltip.boundingBox();
+  const diffBox = await diffTab.boundingBox();
+  expect(Math.round(tipBox.x)).toBe(88);
+  expect(Math.abs((tipBox.y + tipBox.height / 2) - (diffBox.y + diffBox.height / 2))).toBeLessThanOrEqual(1);
+  await page.keyboard.press("Escape");
+  await expect(tooltip).toBeHidden();
+  await expect(diffTab).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(diffTab).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#panel-diff")).toBeVisible();
+  await page.getByRole("button", { name: "SBOM Analysis", exact: true }).click();
+  await expect(page.locator("#panel-analysis")).toBeVisible();
+
+  // The project menu opens beside the rail item, focus on its first item, and
+  // returns focus to the item when closed.
+  const switcher = page.getByRole("button", { name: "Project: default", exact: true });
+  await switcher.click();
+  const projectMenu = page.locator("#project-menu");
+  await expect(projectMenu).toBeVisible();
+  const switcherBox = await switcher.boundingBox();
+  const menuBox = await projectMenu.boundingBox();
+  expect(Math.round(menuBox.x)).toBe(88);
+  expect(Math.round(menuBox.y - switcherBox.y)).toBe(4);
+  await expect(projectMenu.getByRole("menuitemradio", { name: "default" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(projectMenu).toBeHidden();
+  await expect(switcher).toBeFocused();
+
+  // The language item opens a menu with both languages, the current one checked;
+  // choosing one translates the page and returns focus to the item.
+  const languageButton = page.getByRole("button", { name: "Display language", exact: true });
+  await languageButton.focus();
+  await page.keyboard.press("Enter");
+  const languageMenu = page.locator("#language-menu");
+  await expect(languageMenu).toBeVisible();
+  await expect(languageButton).toHaveAttribute("aria-expanded", "true");
+  const languageBox = await languageButton.boundingBox();
+  const languageMenuBox = await languageMenu.boundingBox();
+  expect(Math.round(languageMenuBox.x)).toBe(88);
+  expect(Math.round(languageMenuBox.y + languageMenuBox.height - (languageBox.y + languageBox.height))).toBe(2);
+  const chinese = languageMenu.getByRole("menuitemradio", { name: "正體中文" });
+  await expect(chinese).toBeFocused();
+  await expect(languageMenu.getByRole("menuitemradio", { name: "English" })).toHaveAttribute("aria-checked", "true");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("html")).toHaveAttribute("lang", "zh-Hant");
+  await expect(languageMenu).toBeHidden();
+  const languageButtonZh = page.getByRole("button", { name: "顯示語言", exact: true });
+  await expect(languageButtonZh).toBeFocused();
+  await expect(page.getByRole("button", { name: "版本比對", exact: true }).locator(".rail-label")).toHaveText("比對");
+  await page.keyboard.press("Enter");
+  await expect(languageMenu.getByRole("menuitemradio", { name: "正體中文" })).toHaveAttribute("aria-checked", "true");
+  await page.keyboard.press(tabKey);
+  await expect(languageMenu).toBeHidden();
+  await expect(languageButtonZh).toBeFocused();
+
+  // The top-left button expands the rail to the 240px column and collapses it again.
+  await expect(toggle).toHaveAccessibleName("展開側欄");
+  await toggle.click();
+  await expect.poll(async () => Math.round((await sidebar.boundingBox()).width)).toBe(240);
+  await expect(toggle).toHaveAccessibleName("收合側欄");
+  await expect(page.locator("#lang-zh")).toBeVisible();
+  await expect(toggle).toBeFocused();
+  await toggle.click();
+  await expect.poll(async () => Math.round((await sidebar.boundingBox()).width)).toBe(80);
+  await expect(toggle).toHaveAccessibleName("展開側欄");
+});
+
+test("at phone width a top bar opens the navigation drawer, which keeps focus and closes after navigating", async ({ page, service, browserName }) => {
+  const tabKey = tabKeyFor(browserName);
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto(service.url);
+  await expect(page.locator("#project-menu-btn-text")).toHaveText("default");
+  const bar = await page.locator("#app-sidebar").boundingBox();
+  expect(Math.round(bar.height)).toBe(52);
+  const navigation = page.getByRole("navigation", { name: /^(Site navigation|網站導覽)$/ });
+  await expect(navigation).toBeHidden();
+  const main = page.locator("#main-content");
+  expect(await tabOrder(page, 3, browserName)).toEqual(["site-skip", "sidebar-toggle", "search-toggle"]);
+  await page.keyboard.press(tabKey);
+  expect(await main.evaluate(el => el.contains(document.activeElement))).toBe(true);
+
+  // Open: the same button closes it, the rest of the page is inert, Tab wraps.
+  const openButton = page.getByRole("button", { name: "Open navigation menu", exact: true });
+  await openButton.click();
+  const closeButton = page.getByRole("button", { name: "Close navigation menu", exact: true });
+  await expect(closeButton).toBeFocused();
+  await expect(navigation).toBeVisible();
+  expect(await main.evaluate(el => el.inert)).toBe(true);
+  await expect(page.locator("#sidebar-scrim")).toBeVisible();
+  await page.keyboard.press(`Shift+${tabKey}`);
+  await expect(page.locator("#lang-en")).toBeFocused();
+  await page.keyboard.press(tabKey);
+  await expect(closeButton).toBeFocused();
+  await page.keyboard.press(tabKey);
+  await expect(page.locator("#project-menu-btn")).toBeFocused();
+
+  // Esc closes it and focus returns to the menu button.
+  await page.keyboard.press("Escape");
+  await expect(navigation).toBeHidden();
+  await expect(openButton).toBeFocused();
+  expect(await main.evaluate(el => el.inert)).toBe(false);
+
+  // Choosing a view closes it.
+  await openButton.click();
+  await page.getByRole("button", { name: "Compare Versions", exact: true }).click();
+  await expect(navigation).toBeHidden();
+  await expect(page.locator("#panel-diff")).toBeVisible();
+  await expect(openButton).toBeFocused();
+
+  // A press on the scrim closes it.
+  await openButton.click();
+  await page.mouse.click(370, 500);
+  await expect(navigation).toBeHidden();
+
+  // A menu inside the drawer: Esc closes the menu first, then the drawer.
+  await openButton.click();
+  await page.locator("#project-menu-btn").click();
+  await expect(page.locator("#project-menu")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#project-menu")).toBeHidden();
+  await expect(navigation).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(navigation).toBeHidden();
+
+  // Switching the project (here by creating one) closes it, focus on the menu button.
+  await openNavDrawer(page);
+  await createProject(page, "Phone project");
+  await expect(navigation).toBeHidden();
+  await expect(openButton).toBeFocused();
+
+  // The language switch in the drawer keeps it open.
+  await openNavDrawer(page);
+  await page.locator("#lang-zh").click();
+  await expect(page.getByRole("button", { name: "關閉導覽選單", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // The search button shows the search field as a full-width row above the breadcrumb.
+  const searchButton = page.getByRole("button", { name: "搜尋", exact: true });
+  await expect(page.getByRole("searchbox")).toBeHidden();
+  await searchButton.click();
+  await expect(searchButton).toHaveAttribute("aria-expanded", "true");
+  const searchbox = page.getByRole("searchbox", { name: "搜尋元件或 CVE" });
+  await expect(searchbox).toBeFocused();
+  const searchBox = await page.locator("#search-area .search-field").boundingBox();
+  const crumb = await page.locator("#breadcrumb").boundingBox();
+  expect(searchBox.y + searchBox.height).toBeLessThanOrEqual(crumb.y);
+  expect(Math.round(searchBox.x)).toBe(12);
+  expect(Math.round(searchBox.width)).toBe(390 - 2 * 12);
+  await searchButton.click();
+  await expect(searchbox).toBeHidden();
+  await expect(searchButton).toHaveAttribute("aria-expanded", "false");
+
+  // Back to a wide window: no drawer state is left behind.
+  await openNavDrawer(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(navigation).toBeVisible();
+  await expect.poll(() => main.evaluate(el => el.inert)).toBe(false);
+  await expect(page.locator("#sidebar-scrim")).toBeHidden();
+});
+
+test("no main screen scrolls sideways at 1024, 390 and 320 pixels", async ({ page, service }) => {
+  await page.goto(service.url);
+  await createProject(page, "Overflow check");
+  await upload(page, sbom("overflow-fixture", "1.0.0"), "Overflow 1.0");
+  await upload(page, sbom("overflow-fixture", "2.0.0"), "Overflow 2.0");
+  const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  for (const width of [1024, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    const phone = width < 640;
+    const go = async id => {
+      if (phone) await openNavDrawer(page);
+      await page.locator("#" + id).click();
+    };
+    await go("main-tab-analysis");
+    await showHistory(page);
+    expect(await overflow(), `history at ${width}`).toBeLessThanOrEqual(0);
+    await page.getByRole("tab", { name: "Overflow 1.0", exact: true }).click();
+    const component = page.locator("#active-topology").getByRole("button", { name: "overflow-fixture" });
+    await expect(component).toBeVisible();
+    expect(await overflow(), `version tab at ${width}`).toBeLessThanOrEqual(0);
+    await component.click();
+    await expect(page.locator("#component-drawer")).toBeVisible();
+    expect(await overflow(), `details at ${width}`).toBeLessThanOrEqual(0);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#component-drawer")).toBeHidden();
+    if (phone) {
+      await openNavDrawer(page);
+      expect(await overflow(), `drawer at ${width}`).toBeLessThanOrEqual(0);
+      await closeNavDrawer(page);
+    }
+    await go("main-tab-diff");
+    await page.locator("#diff-select-a").selectOption("Overflow 1.0");
+    await page.locator("#diff-select-b").selectOption("Overflow 2.0");
+    await page.locator("#diff-compare-btn").click();
+    await expect(page.locator("#diff-table")).toBeVisible();
+    expect(await overflow(), `compare at ${width}`).toBeLessThanOrEqual(0);
+    if (phone) await page.locator("#search-toggle").click();
+    await page.locator("#search-input").fill("overflow");
+    await expect(page.locator("#search-results button").first()).toBeVisible();
+    expect(await overflow(), `search at ${width}`).toBeLessThanOrEqual(0);
+    await page.locator("#search-input").press("Escape");
+    if (phone) await page.locator("#search-toggle").click();
+    await go("main-tab-analysis");
+    await showHistory(page);
+    await page.locator("#select-sbom-btn").click();
+    await expect(page.locator("#sbom-modal")).toBeVisible();
+    expect(await overflow(), `import at ${width}`).toBeLessThanOrEqual(0);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#sbom-modal")).toBeHidden();
+  }
+});
+
+test("a failed topology shows one line with Retry, and the report button shows its busy state", async ({ page, service }) => {
+  await page.goto(service.url);
+  await createProject(page, "Topology states");
+  // Every topology request fails until 「重試」 (opening the new tab may ask more than once).
+  let topologyFails = true;
+  await page.route(url => new URL(url).pathname.endsWith("/topology"), route =>
+    topologyFails ? route.fulfill({ status: 500, json: { error: "internal detail" } }) : route.continue());
+  await upload(page, sbom("state-lib", "1.0.0"), "R1");
+  const panel = page.locator("#tab-content");
+  const failure = panel.getByRole("alert");
+  await expect(failure).toHaveText("Could not process the data. Please try again.");
+  await expect(panel).not.toContainText("internal detail");
+  await page.locator("#lang-zh").evaluate(button => button.click());
+  await expect(failure).toHaveText("資料處理失敗，請再試一次。");
+  await page.locator("#lang-en").evaluate(button => button.click());
+  topologyFails = false;
+  await panel.getByRole("button", { name: "Retry" }).click();
+  await expect(panel.getByRole("heading", { name: "R1" })).toBeFocused();
+  await expect(page.locator("#active-topology").getByRole("button", { name: "state-lib" })).toBeVisible();
+  await expect(failure).toHaveCount(0);
+
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  await page.route("**/report?*", async route => { await held; await route.continue(); }, { times: 1 });
+  const report = panel.getByRole("button", { name: "Download PDF Report" });
+  await report.focus();
+  const download = page.waitForEvent("download");
+  await page.keyboard.press("Enter");
+  const busy = panel.getByRole("button", { name: "Preparing the PDF report…" });
+  await expect(busy).toHaveAttribute("aria-disabled", "true");
+  await expect(busy).toBeFocused();
+  await expect(panel.getByRole("status")).toHaveText("Preparing the PDF report…");
+  release();
+  await download;
+  await expect(report).toBeFocused();
+  await expect(report).not.toHaveAttribute("aria-disabled", "true");
+});
+
+// English labels are longer than the Chinese ones the columns were measured with;
+// this machine draws them with its Latin fallback (Arial metrics, close to Helvetica).
+test("compare cells and the search field keep long English labels inside at 1024 and 390", async ({ page, service }) => {
+  await page.goto(service.url);
+  await createProject(page, "English widths");
+  await upload(page, sbom("lodash", "4.17.20"), "v1.0.0");
+  await upload(page, sbom("lodash", "4.17.21"), "v1.1.0");
+  await page.route("**/projects/*/diff?*", route => route.fulfill({ json: { data: { by_level: {
+    0: { added: [],
+         removed: [{ name: "left-pad", version_a: "1.3.0", vulns_a: 1, max_cvss_a: "5.3", has_vuln: true, has_vuln_dep: true }],
+         changed: [{ name: "lodash", version_a: "4.17.20", version_b: "4.17.21", vulns_a: 4, vulns_b: 2, max_cvss_a: "9.1", max_cvss_b: "8.1",
+                     max_epss_a: "0.1364", max_epss_b: "0.0139", has_vuln: true, has_vuln_dep: true }],
+         total_vulns_a: 4, total_vulns_b: 2 },
+  } } } }));
+  const overflowingCells = () => page.locator("#diff-table").evaluate(table =>
+    Array.from(table.querySelectorAll("th, td"), cell => (cell.scrollWidth > cell.clientWidth
+      ? `${cell.className || cell.tagName}: ${cell.clientWidth} < ${cell.scrollWidth} "${cell.textContent.trim()}"` : "")).filter(Boolean));
+  // A placeholder wider than its field ends with an ellipsis instead of being cut.
+  const placeholderFits = () => page.locator("#search-input").evaluate(input => {
+    const style = getComputedStyle(input);
+    const context = document.createElement("canvas").getContext("2d");
+    context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    const room = input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    return context.measureText(input.placeholder).width <= room || style.textOverflow === "ellipsis";
+  });
+  for (const width of [1024, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    const phone = width < 640;
+    if (phone) await openNavDrawer(page);
+    await page.locator("#main-tab-diff").click();
+    await page.locator("#diff-select-a").selectOption("v1.0.0");
+    await page.locator("#diff-select-b").selectOption("v1.1.0");
+    await page.locator("#diff-compare-btn").click();
+    const rows = page.locator("#diff-table .diff-row");
+    await expect(rows).toHaveCount(2);
+    await expect(rows.filter({ hasText: "lodash" })).toContainText(/Changed\s*lodash\s*Known vulnerability\s*Vulnerable dependency/);
+    expect(await overflowingCells(), `compare at ${width}`).toEqual([]);
+    if (phone) await page.locator("#search-toggle").click();
+    await expect(page.locator("#search-input")).toBeVisible();
+    expect(await placeholderFits(), `search placeholder at ${width}`).toBe(true);
+    if (phone) await page.locator("#search-toggle").click();
+  }
+});
+
+// Safari does not move focus to a button pressed with the pointer. A script's
+// element.click() moves focus in no engine, so it stands in for that press here.
+test("a press that does not move focus still leaves focus where the flows expect it", async ({ page, service }) => {
+  await page.goto(service.url);
+  await createProject(page, "Pointer focus");
+  await uploadTree(page, "R1");
+  const press = locator => locator.evaluate(element => element.click());
+
+  // The import dialog gives focus back to 「新增版本」 when it is dismissed.
+  await showHistory(page);
+  const trigger = page.locator("#select-sbom-btn");
+  const dialog = page.locator("#sbom-modal");
+  await press(trigger);
+  await expect(dialog).toBeVisible();
+  await press(page.locator("#sbom-modal-step1").getByRole("button", { name: "Close" }));
+  await expect(dialog).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await press(trigger);
+  await expect(dialog).toBeVisible();
+  await press(page.locator("#sbom-modal-cancel"));
+  await expect(dialog).toBeHidden();
+  await expect(trigger).toBeFocused();
+
+  // 「顯示全部路徑」 keeps focus on the toggle, which now reads 「顯示較少」.
+  const component = { name: "alpha", version: "1.0.0", licences: "", vuln_number: 0, vulns: [] };
+  const paths = Array.from({ length: 5 }, (_, i) => ({ start: "alpha", end: "beta", path: ["alpha", `hop-${i}`, "beta"] }));
+  await page.route("**/topology/component?*", route => route.fulfill({ json: { data: component } }));
+  await page.route("**/topology/component/vuln-dep?*", route => route.fulfill({ json: { data: paths } }));
+  await page.getByRole("tab", { name: "R1", exact: true }).click();
+  await page.locator("#active-topology").getByRole("button", { name: "alpha", exact: true }).click();
+  const content = page.locator("#component-drawer-content");
+  await press(content.getByRole("button", { name: "Show all 5 paths" }));
+  await expect(content.locator(".cd-path:visible")).toHaveCount(5);
+  await expect(content.getByRole("button", { name: "Show less" })).toBeFocused();
+
+  // Focus leaving the page from the search field, so that no element receives it
+  // (Shift+Tab into the browser's controls), collapses the panel and keeps the
+  // query; a press on a part of the panel that cannot take focus does not.
+  const input = page.locator("#search-input");
+  const popover = page.locator("#search-popover");
+  await input.fill("alpha");
+  await expect(page.locator("#search-status")).toHaveText(/^Search results: \d+$/);
+  await page.locator("#search-status").click();
+  await expect(popover).toBeVisible();
+  await input.focus();
+  await expect(popover).toBeVisible();
+  await input.evaluate(element => element.blur());
+  await expect(popover).toBeHidden();
+  await expect(input).toHaveValue("alpha");
 });

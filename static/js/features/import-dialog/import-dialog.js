@@ -60,10 +60,16 @@ import { VersionHistory } from "../version-history/version-history.js";
       _bomTimestamp: null,
       _previewToken: null,
       _existingVersion: null,
+      // The chosen file's whole name (title of details opened from the preview).
+      _previewFileName: "",
       // Only this dialog's active project and file can submit its preview.
       _projectID: null,
       _preview: new RequestSlot(),
       _saving: null,
+      // The button that opened the dialog; focus returns to it when the dialog
+      // is dismissed (not left to the browser, which remembers whatever had
+      // focus, and Safari does not focus a pressed button).
+      _opener: null,
 
       _resetPreview() {
         this._preview.cancel();
@@ -76,7 +82,8 @@ import { VersionHistory } from "../version-history/version-history.js";
         this._projectID = null;
       },
 
-      open() {
+      open(opener = null) {
+        this._opener = opener;
         this._resetPreview();
         const previewBtn = document.getElementById("sbom-modal-preview-btn");
         previewBtn.disabled = false;
@@ -99,12 +106,16 @@ import { VersionHistory } from "../version-history/version-history.js";
         if (!dialog.open) dialog.showModal();
       },
 
-      close() {
+      close({ returnFocus = true } = {}) {
         const dialog = document.getElementById("sbom-modal");
+        const wasOpen = dialog.open;
+        const opener = this._opener;
+        this._opener = null;
         dialog.classList.remove("sbom-dialog-covered");
         if (dialog.open) dialog.close();
         this._resetPreview();
         document.getElementById("sbom-file-input").value = "";
+        if (wasOpen && returnFocus && opener?.isConnected && opener.getClientRects?.().length) opener.focus();
       },
 
       back() {
@@ -205,6 +216,7 @@ import { VersionHistory } from "../version-history/version-history.js";
 
           // The whole name of the chosen file (the service cuts the last extension).
           const displayName = req.file.name || data.filename || "";
+          this._previewFileName = displayName;
           document.getElementById("sbom-preview-title").innerHTML =
             `<span data-i18n="uploadPreviewTitle">${t("uploadPreviewTitle")}</span> <span class="sbom-preview-file">— ${esc(displayName)}</span>`;
           document.getElementById("sbom-version-input").value = "";
@@ -301,7 +313,7 @@ import { VersionHistory } from "../version-history/version-history.js";
             return;
           }
 
-          this.close();
+          this.close({ returnFocus: false });
           Sbom.addTab(version);
           // The new version's tab is selected; the hidden 「新增版本」 cannot keep focus.
           Sbom.focusActiveTab();
@@ -373,9 +385,9 @@ import { VersionHistory } from "../version-history/version-history.js";
         const titleEl = document.createElement("div");
         titleEl.className = "topology-group-title";
         if (level.level === 0) {
-          titleEl.innerHTML = `<span class="topology-group-name">${t("rootLevel")}</span> <span class="topology-group-desc">${t("topLevelDependencies")}</span>`;
+          titleEl.innerHTML = `<span class="topology-group-name">${t("rootLevel")}</span>${t("titleGap")}<span class="topology-group-desc topology-group-desc-root">${t("topLevelDependencies")}</span>`;
         } else {
-          titleEl.innerHTML = `<span class="topology-group-name">${t("level", level.level)}</span> <span class="topology-group-desc">${t("componentsCount", level.components.length)}</span>`;
+          titleEl.innerHTML = `<span class="topology-group-name">${t("level", level.level)}</span>${t("titleGap")}<span class="topology-group-desc">${t("componentsCount", level.components.length)}</span>`;
         }
         const badge = document.createElement("div");
         badge.className = "topology-group-count";
@@ -397,6 +409,7 @@ import { VersionHistory } from "../version-history/version-history.js";
           const dialog = document.getElementById("sbom-modal");
           dialog.classList.add("sbom-dialog-covered");
           ComponentModal.showFromLocal(comp, details, bomResult, trigger, {
+            fileName: this._previewFileName,
             onClose: () => dialog.classList.remove("sbom-dialog-covered"),
           });
         }));

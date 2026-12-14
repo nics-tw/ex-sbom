@@ -42,8 +42,10 @@ import { ProjectDialogs } from "./project-dialogs.js";
         return document.getElementById("project-menu-btn");
       },
 
-      bind() {
+      // menuPlacement: see ProjectMenu.bind.
+      bind({ menuPlacement = null } = {}) {
         ProjectMenu.bind({
+          placement: menuPlacement,
           state: () => ({
             projects: this._projects,
             checkedID: this._selectedID,

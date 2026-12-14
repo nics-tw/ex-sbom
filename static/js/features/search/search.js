@@ -27,6 +27,8 @@ import { searchCounts, sortSearchResults, filterSearchResults, searchFilterHtml,
       _total: 0,
       // The selected pill: "all" | "component" | "vuln".
       _category: "all",
+      // True while a pointer press that started in the search area lasts.
+      _pressInside: false,
 
       translate() {
         if (this._state !== "idle") this._show(this._state, { keepFocus: true });
@@ -219,16 +221,32 @@ import { searchCounts, sortSearchResults, filterSearchResults, searchFilterHtml,
         next.focus();
       },
 
+      notePress(inside) {
+        this._pressInside = inside;
+      },
+
       // Focus moving to another element outside the search area (Tab, Shift+Tab)
-      // collapses the panel. Focus going into the details dialog opened from a
-      // row, or to nowhere (window blur, a re-rendered row), does not; nor does
-      // focus falling back to an ancestor (#main-content) when a non-focusable
-      // part of the panel is pressed: presses are handled by the pointer rule.
+      // collapses the panel, and so does focus leaving the page from the area
+      // (Safari's Tab skips buttons, so Shift+Tab from the field goes to the
+      // browser's own controls and no element receives focus). It does not
+      // collapse when focus goes into the details dialog opened from a row,
+      // stays on the field while the window is in the background, leaves a
+      // re-rendered row, or falls back to <body> or an ancestor (#main-content)
+      // because part of the area is pressed: presses follow the pointer rule.
       onFocusOut(e) {
+        const area = e.currentTarget;
         const next = e.relatedTarget;
-        if (!next?.closest) return;
-        if (next.closest("#search-area, #component-modal")) return;
-        if (next.contains?.(e.currentTarget)) return;
-        this.collapse();
+        if (next?.closest) {
+          if (next.closest("#search-area, #component-modal")) return;
+          if (next.contains?.(area)) return;
+          this.collapse();
+          return;
+        }
+        if (this._pressInside || e.target?.isConnected === false) return;
+        setTimeout(() => {
+          const active = document.activeElement;
+          if (this._pressInside || (active && active !== document.body)) return;
+          this.collapse();
+        }, 0);
       },
     };

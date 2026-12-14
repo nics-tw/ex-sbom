@@ -23,10 +23,9 @@ const SPACING_ONE_OFF = [
   { file: "ui.css", selector: ".severity-critical::before", value: "1px", why: "optical: the rotated 8px diamond takes the 10px box of the other markers" },
   { file: "import-dialog.css", selector: ".sbom-dialog", value: "56px", why: "computed: same top offset as the component dialog" },
   { file: "shell.css", selector: ".site-container", value: "3vw", why: "fluid tutorial page gutter between --space-16 and --space-32" },
-  { file: "shell.css", selector: ".language-btn.active-language::before", value: "2px", why: "optical: lifts the drawn check mark onto the label's centre line" },
-  { file: "shell.css", selector: "body .main-tab, .app-nav-link", value: "13px", why: "border compensation: 13px + the 3px start bar = 16px" },
-  { file: "shell.css", selector: ".app-nav-group > .main-tab", value: "5px", why: "border compensation: narrow screens, 5px + the 3px start bar = 8px, matching the end padding" },
-  { file: "shell.css", selector: ".app-main", value: "var(--sidebar-width)", why: "layout token: the content starts after the fixed sidebar" },
+  { file: "sidebar.css", selector: "body .main-tab, .app-nav-link, .rail-language", value: "13px", why: "border compensation: 13px + the 3px start bar = 16px" },
+  { file: "sidebar.css", selector: ".app-main", value: "var(--sidebar-current)", why: "layout token: the content starts after the fixed sidebar (240px expanded, 80px rail)" },
+  { file: "sidebar.css", selector: ".app-shell[data-drawer=\"open\"] .app-sidebar-panel", value: "var(--appbar-height)", why: "layout token: the drawer's items start below the 52px brand row of the top bar" },
   { file: "site.css", selector: ".site-visually-hidden, .site-skip:not(:focus)", value: "-1px", why: "standard visually-hidden pattern" },
   { file: "topology.css", selector: ".sbom-tab-close", value: "-1px", why: "border compensation: narrow screens, the 36px close button covers the tab border" },
   { file: "ui.css", selector: ".status-msg-error::before, .status-msg-warning::before", value: "3px", why: "optical: centres the 14px icon on the 20px first line" },
@@ -46,15 +45,15 @@ const LINE_HEIGHT_ONE_OFF = [
 // Classes that templates or scripts write but no CSS rule styles.
 const UNSTYLED_CLASSES = {
   // Behaviour hooks: scripts or tests look them up.
-  "pager-next": "app.js finds the pager buttons by class",
-  "pager-prev": "app.js finds the pager buttons by class",
-  "version-load-btn": "app.js and the browser tests find the row action by class",
+  "pager-next": "version-history.js finds the pager buttons by class",
+  "pager-prev": "version-history.js finds the pager buttons by class",
+  "version-load-btn": "version-history.js and the browser tests find the row action by class",
   "version-menu-btn": "version-history.js and the tests find the row's 「⋯」 button by class",
+  "rail-tip": "sidebar.js finds the sidebar items that show a tooltip in the rail",
   // Markers: only written into markup today (candidates for removal).
   "diff-label": "marker on the compare field labels",
   "history-th-actions": "marker on the actions column header",
   "site-navigation": "marker on the tutorial page navigation",
-  "status-msg-title": "marker on the topology error title",
   "topology-more-list": "marker on the revealed topology rows",
 };
 

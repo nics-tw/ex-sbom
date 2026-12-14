@@ -11,8 +11,9 @@
     //   close it too, so focus never moves on into the page behind it;
     // - closing returns focus to the button, except after a press outside the menu,
     //   which leaves focus where that press put it;
-    // - the menu is placed below the button (above it when there is no room),
-    //   kept inside the viewport and kept in place while the page scrolls.
+    // - the menu is placed below the button (above it when there is no room) or,
+    //   for a button in a narrow column, beside it; it is kept inside the
+    //   viewport and kept in place while the page scrolls.
     // ═══════════════════════════════════════════════════════════════════════════
 
     const MENU_ITEM = '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]';
@@ -42,7 +43,19 @@
     // below and there is more room above), its start edge `offset` from the
     // anchor's (align "start") or its end edge lined up with the anchor's
     // (align "end"), kept `margin` inside the viewport. maxHeight is the room it has.
-    export function menuPlacement(anchor, size, viewport, { gap = 8, offset = 0, margin = 8, align = "start" } = {}) {
+    // side "end": `gap` after the anchor's end edge instead, its top `offset`
+    // below the anchor's top (align "start") or its bottom `offset` below the
+    // anchor's bottom (align "end"), moved up or down to stay inside the viewport.
+    export function menuPlacement(anchor, size, viewport, { gap = 8, offset = 0, margin = 8, align = "start", side = "below" } = {}) {
+      if (side === "end") {
+        const maxHeight = Math.max(0, viewport.height - 2 * margin);
+        const height = Math.min(size.height, maxHeight);
+        const wanted = align === "end" ? anchor.bottom + offset - height : anchor.top + offset;
+        const top = Math.min(Math.max(wanted, margin), viewport.height - margin - height);
+        const maxLeft = Math.max(margin, viewport.width - margin - size.width);
+        const left = Math.min(Math.max(anchor.right + gap, margin), maxLeft);
+        return { top: Math.round(top), left: Math.round(left), maxHeight: Math.floor(maxHeight) };
+      }
       const below = viewport.height - anchor.bottom - gap - margin;
       const above = anchor.top - gap - margin;
       const up = size.height > below && above > below;
@@ -59,8 +72,9 @@
       // button: the trigger; menu: the role="menu" element (hidden while closed).
       // onOpen() fills the menu just before it shows; onChoose(item) runs after
       // the menu closed, with focus already back on the button. offset, gap and
-      // align are passed to menuPlacement.
-      constructor(button, menu, { onOpen = () => {}, onChoose = () => {}, offset = 0, gap = 8, align = "start" } = {}) {
+      // align are passed to menuPlacement; placement(), when given, returns
+      // options that replace them each time the menu is placed.
+      constructor(button, menu, { onOpen = () => {}, onChoose = () => {}, offset = 0, gap = 8, align = "start", placement = null } = {}) {
         this.button = button;
         this.menu = menu;
         this.onOpen = onOpen;
@@ -68,6 +82,7 @@
         this.offset = offset;
         this.gap = gap;
         this.align = align;
+        this.placement = placement;
         this.isOpen = false;
         this._place = () => this.place();
         this._outside = event => {
@@ -132,7 +147,10 @@
         const anchor = this.button.getBoundingClientRect();
         const box = this.menu.getBoundingClientRect();
         const viewport = { width: document.documentElement.clientWidth, height: document.documentElement.clientHeight };
-        const spot = menuPlacement(anchor, { width: box.width, height: this.menu.scrollHeight }, viewport, { offset: this.offset, gap: this.gap, align: this.align });
+        const options = { offset: this.offset, gap: this.gap, align: this.align, ...(this.placement?.() ?? {}) };
+        // Full height: the content (also the part a max height would hide) plus the border.
+        const height = this.menu.scrollHeight + Math.max(0, box.height - this.menu.clientHeight);
+        const spot = menuPlacement(anchor, { width: box.width, height }, viewport, options);
         style.top = `${spot.top}px`;
         style.left = `${spot.left}px`;
         style.maxBlockSize = `${spot.maxHeight}px`;

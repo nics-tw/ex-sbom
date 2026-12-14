@@ -180,6 +180,16 @@
     font-size: var(--text-sm);
     line-height: var(--line-sm);
   }
+
+  /* English labels are longer than the Chinese ones the frame was measured
+     with (「~ Changed」, 「Vulnerable dependency」): the change and component
+     columns take the width from the version and probability columns, so the
+     table keeps its 902px minimum. */
+  html:lang(en) .diff-col-change    { inline-size: 100px; }
+  html:lang(en) .diff-col-component { inline-size: 188px; }
+  html:lang(en) .diff-col-version   { inline-size: 126px; }
+  html:lang(en) .diff-col-epss      { inline-size: 128px; }
+  html:lang(en) .diff-col-lev       { inline-size: 140px; }
 }
 
 .diff-table :is(th, td) {
@@ -245,6 +255,12 @@
   font-weight: 500;
 }
 
+/* No label leaves its cell: with a wider font than measured, the sign and
+   label wrap instead of running into the next column. */
+.diff-row td.diff-change {
+  white-space: normal;
+}
+
 .diff-row td.diff-component {
   white-space: normal;
 }
@@ -256,15 +272,16 @@
   overflow-wrap: anywhere;
 }
 
-/* 「具有已知漏洞」 / 「相依元件具有漏洞」 below the name. */
+/* 「具有已知漏洞」 / 「相依元件具有漏洞」 below the name. A label longer than
+   the column wraps; the icon stays beside its first line. */
 .diff-marker {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-4);
-  block-size: 22px;
+  min-block-size: 22px;
   margin-block-start: var(--space-4);
   font-weight: 500;
-  white-space: nowrap;
+  white-space: normal;
 }
 
 .diff-marker + .diff-marker {
@@ -275,10 +292,10 @@
   content: "";
   flex: none;
   inline-size: 14px;
-  block-size: 14px;
+  block-size: 22px;
   background-color: var(--color-status-error);
-  -webkit-mask: var(--icon-warning) center / contain no-repeat;
-  mask: var(--icon-warning) center / contain no-repeat;
+  -webkit-mask: var(--icon-warning) center / 14px 14px no-repeat;
+  mask: var(--icon-warning) center / 14px 14px no-repeat;
 }
 
 .diff-marker-dependency::before {

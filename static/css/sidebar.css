@@ -1,0 +1,424 @@
+/* SPDX-License-Identifier: MIT */
+
+/* Sidebar in three presentations (board §3, A1-1024, A9-1024a–d, A2-320):
+   - expanded column, 240px, at 1100px and wider;
+   - rail, 80px, from 640px to 1099px (and wider after the collapse button);
+   - below 640px a top bar (menu button, brand, search button) whose menu button
+     opens the column as a drawer over a scrim.
+   The column's own width decides between expanded and rail (container query),
+   so one set of rail rules serves both the default and the button's choice. */
+
+.app-shell {
+  --appbar-height: 52px;
+}
+
+.app-sidebar {
+  box-sizing: border-box;
+  background-color: var(--color-surface);
+}
+
+.app-sidebar-inner {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  block-size: 100%;
+  padding: var(--space-16) var(--sidebar-pad, var(--space-24));
+}
+
+.app-sidebar-panel {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+
+/* ── Brand row: collapse button, mark and name; description below ─────── */
+
+.app-brand-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.sidebar-toggle,
+.search-toggle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  inline-size: 36px;
+  block-size: 36px;
+  padding: 0;
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-6);
+  background-color: var(--color-surface);
+  color: var(--color-text-main);
+}
+
+.sidebar-toggle:hover,
+.search-toggle:hover {
+  background-color: var(--color-surface-muted);
+}
+
+.sidebar-toggle-icon,
+.search-toggle-icon {
+  inline-size: 16px;
+  block-size: 16px;
+}
+
+/* The search button belongs to the phone top bar only. */
+.search-toggle {
+  display: none;
+}
+
+.app-sidebar .site-brand {
+  flex-wrap: nowrap;
+  gap: var(--space-8);
+  min-block-size: 36px;
+}
+
+.app-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: 26px;
+  block-size: 26px;
+  border-radius: var(--radius-6);
+  background-color: var(--color-brand-primary);
+  color: var(--color-text-inverse);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.app-sidebar .site-brand-title {
+  font-size: var(--text-lg);
+  line-height: var(--line-lg);
+}
+
+.app-sidebar .site-description {
+  margin-block-start: var(--space-4);
+  font-size: var(--text-sm);
+  line-height: var(--line-sm);
+  /* When the line does not fit, break evenly instead of leaving one character alone. */
+  text-wrap: balance;
+}
+
+/* ── Project scope, navigation, tutorial link and language switch ──────── */
+
+.app-scope {
+  margin-block-start: var(--space-24);
+}
+
+.app-sidebar-label {
+  margin-block-end: var(--space-4);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  line-height: var(--line-sm);
+}
+
+.app-nav {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  margin-block-start: var(--space-24);
+  padding-block-start: var(--space-24);
+  border-block-start: 1px solid var(--color-border-subtle);
+}
+
+.app-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin-block-end: var(--space-24);
+}
+
+body .main-tab,
+.app-nav-link,
+.rail-language {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: 40px;
+  padding: 0 var(--space-12) 0 13px;
+  border: 0;
+  border-inline-start: 3px solid transparent;
+  border-radius: var(--radius-6);
+  background-color: transparent;
+  color: var(--color-text-main);
+  font-size: var(--text-md);
+  font-weight: 500;
+  line-height: var(--line-md);
+  text-align: start;
+  text-decoration: none;
+}
+
+body .main-tab:hover,
+.app-nav-link:hover,
+.rail-language:hover {
+  background-color: var(--color-surface-muted);
+  color: var(--color-text-main);
+}
+
+body .main-tab[aria-pressed="true"] {
+  border-inline-start-color: var(--color-brand-primary);
+  background-color: var(--color-brand-surface);
+  color: var(--color-text-main);
+  font-weight: 700;
+}
+
+.app-nav-icon {
+  flex: none;
+  inline-size: 16px;
+  block-size: 16px;
+}
+
+/* The tutorial link and the language switch sit at the bottom of the column. */
+.app-nav-link {
+  min-block-size: 38px;
+  margin-block-start: auto;
+  padding-inline-start: var(--space-12);
+  border-inline-start: 0;
+}
+
+.app-sidebar .site-language {
+  display: grid;
+  margin-block-start: var(--space-8);
+}
+
+/* Short labels and the language button exist for the rail only. */
+.rail-label,
+.rail-language {
+  display: none;
+}
+
+/* ── Rail tooltip, language menu, scrim ─────────────────────────────────── */
+
+.rail-tooltip {
+  position: fixed;
+  z-index: 36;
+  box-sizing: border-box;
+  padding: var(--space-8) var(--space-12);
+  border-radius: var(--radius-6);
+  background-color: var(--color-text-main);
+  color: var(--color-text-inverse);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: var(--line-sm);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.rail-tooltip[hidden],
+.sidebar-scrim {
+  display: none;
+}
+
+.language-menu {
+  inline-size: 180px;
+  gap: var(--space-4);
+}
+
+/* ── From 640px: a fixed column on the left (rail by default) ──────────── */
+
+@media (min-width: 640px) {
+  .app-shell {
+    --sidebar-current: 80px;
+    --sidebar-pad: var(--space-8);
+  }
+  .app-sidebar {
+    position: fixed;
+    inset-block: 0;
+    inset-inline-start: 0;
+    z-index: 10;
+    inline-size: var(--sidebar-current);
+    /* The edge line is drawn inside, so the rail's items are 64px wide. */
+    box-shadow: inset -1px 0 0 var(--color-border-subtle);
+  }
+  .app-sidebar-inner {
+    container: sidebar / inline-size;
+    overflow-y: auto;
+  }
+  .app-main {
+    margin-inline-start: var(--sidebar-current);
+  }
+}
+
+@media (min-width: 1100px) {
+  .app-shell {
+    --sidebar-current: var(--sidebar-width);
+    --sidebar-pad: var(--space-24);
+  }
+}
+
+/* The collapse / expand button's choice for this page view. */
+.app-shell[data-sidebar="rail"] {
+  --sidebar-current: 80px;
+  --sidebar-pad: var(--space-8);
+}
+
+.app-shell[data-sidebar="expanded"] {
+  --sidebar-current: var(--sidebar-width);
+  --sidebar-pad: var(--space-24);
+}
+
+/* ── Rail: icon above a two-character label, 64×52 items (board §3) ────── */
+
+@container sidebar (max-width: 120px) {
+  .app-brand,
+  .app-brand-row {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .app-brand-row {
+    gap: var(--space-8);
+  }
+  .app-sidebar .site-brand {
+    min-block-size: 0;
+  }
+  .app-mark {
+    inline-size: 36px;
+    block-size: 36px;
+    border-radius: var(--radius-8);
+    font-size: var(--text-md);
+  }
+  .app-sidebar :is(.site-brand-title, .site-description, .app-sidebar-label, .app-nav-label) {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    padding: 0;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+  .app-sidebar .site-language,
+  .app-sidebar :is(.project-switcher-text, .project-switcher-chevron) {
+    display: none;
+  }
+  .rail-label {
+    display: block;
+    font-size: var(--text-sm);
+    line-height: var(--line-sm);
+  }
+  .app-sidebar :is(.main-tab, .app-nav-link, .rail-language, .project-switcher) {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: var(--space-4);
+    inline-size: 100%;
+    min-block-size: 52px;
+    padding: 0;
+    border-radius: var(--radius-8);
+    color: var(--color-text-main);
+    font-weight: 500;
+    text-align: center;
+    text-decoration: none;
+  }
+  /* The 3px selection bar is balanced by a clear 3px border on the other side;
+     the menu buttons keep a 1px border for their open-menu state. */
+  .app-sidebar .main-tab {
+    border-inline-end: 3px solid transparent;
+  }
+  .app-sidebar :is(.project-switcher, .rail-language) {
+    border: 1px solid transparent;
+  }
+  .app-sidebar .main-tab[aria-pressed="true"] {
+    font-weight: 700;
+  }
+  .app-sidebar :is(.app-nav-icon, .project-switcher-icon) {
+    inline-size: 18px;
+    block-size: 18px;
+    color: var(--color-text-main);
+  }
+  .app-nav-group {
+    margin-block-end: var(--space-24);
+  }
+  .rail-language {
+    margin-block-start: var(--space-8);
+  }
+  .rail-language[aria-expanded="true"] {
+    border-color: var(--color-brand-primary);
+    box-shadow: inset 0 0 0 0.5px var(--color-brand-primary);
+  }
+}
+
+/* ── Phone width: top bar and drawer (A2-320) ──────────────────────────── */
+
+@media (max-width: 639px) {
+  .app-sidebar {
+    border-block-end: 1px solid var(--color-border-subtle);
+  }
+  .app-sidebar-inner {
+    flex-direction: row;
+    align-items: center;
+    min-block-size: calc(var(--appbar-height) - 1px);
+    padding: 0 var(--space-12);
+  }
+  .app-sidebar .site-description {
+    display: none;
+  }
+  .search-toggle {
+    display: inline-flex;
+    margin-inline-start: auto;
+  }
+  .search-toggle[aria-expanded="true"] {
+    border-color: var(--color-brand-primary);
+    box-shadow: inset 0 0 0 0.5px var(--color-brand-primary);
+  }
+  .app-sidebar-panel {
+    display: none;
+  }
+  /* Open: the column slides over the page below the brand row, which stays
+     where it was so the menu button does not move. */
+  .app-shell[data-drawer="open"] .app-sidebar-panel {
+    position: fixed;
+    inset-block: 0;
+    inset-inline-start: 0;
+    z-index: 41;
+    display: flex;
+    box-sizing: border-box;
+    inline-size: min(288px, calc(100vw - 48px));
+    padding: var(--appbar-height) var(--space-12) var(--space-16);
+    overflow-y: auto;
+    background-color: var(--color-surface);
+    box-shadow: var(--shadow-overlay);
+  }
+  .app-shell[data-drawer="open"] .app-brand {
+    position: fixed;
+    inset-block-start: 0;
+    inset-inline-start: var(--space-12);
+    z-index: 42;
+    display: flex;
+    align-items: center;
+    block-size: calc(var(--appbar-height) - 1px);
+  }
+  .app-shell[data-drawer="open"] .sidebar-scrim:not([hidden]) {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    display: block;
+    background: var(--color-backdrop);
+  }
+  .app-sidebar .menu {
+    z-index: 45;
+  }
+  body .main-tab,
+  .app-nav-link {
+    min-block-size: 40px;
+  }
+}
+
+@media (forced-colors: active) {
+  body .main-tab[aria-pressed="true"] {
+    border-inline-start-color: ButtonText;
+  }
+  .rail-tooltip {
+    border: 1px solid CanvasText;
+  }
+}

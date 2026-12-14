@@ -3,6 +3,7 @@
 import { onStateChange } from "./shared/state.js";
 import { i18n } from "./shared/i18n.js";
 import { bindLanguageSwitcher } from "./shared/language-switcher.js";
+import { bindPointerFocus } from "./shared/pointer-focus.js";
 import { Project } from "./features/project/project.js";
 import { Sbom } from "./features/topology/topology.js";
 import { ComponentModal } from "./features/component-dialog/component-dialog.js";
@@ -11,13 +12,23 @@ import { Diff } from "./features/diff/diff.js";
 import { MainTab, Breadcrumb } from "./features/shell/shell.js";
 import { VersionHistory } from "./features/version-history/version-history.js";
 import { SbomModal } from "./features/import-dialog/import-dialog.js";
+import { Sidebar } from "./features/sidebar/sidebar.js";
 
     // ═══════════════════════════════════════════════════════════════════════════
     // APP INIT — wire up all event listeners, then load initial data
     // ═══════════════════════════════════════════════════════════════════════════
     document.addEventListener("DOMContentLoaded", () => {
+      // A pressed button takes focus on every engine (Safari does not move it),
+      // before any click handler below runs.
+      bindPointerFocus();
+
       // The breadcrumb follows project, view, selected tab and compared pair.
       onStateChange(() => Breadcrumb.render());
+
+      // Sidebar: expanded column, rail or phone drawer; rail tooltips and language
+      // menu; a project switch closes the drawer.
+      Sidebar.bind();
+      onStateChange(() => Sidebar.onStateChange());
 
       // Language
       bindLanguageSwitcher(lang => {
@@ -27,6 +38,7 @@ import { SbomModal } from "./features/import-dialog/import-dialog.js";
         VersionHistory.translate();
         Sbom.translate();
         Project.translate();
+        Sidebar.translate();
         Breadcrumb.render();
       });
 
@@ -42,7 +54,7 @@ import { SbomModal } from "./features/import-dialog/import-dialog.js";
         e.preventDefault();
         SbomModal.close();
       });
-      document.getElementById("select-sbom-btn").addEventListener("click", () => SbomModal.open());
+      document.getElementById("select-sbom-btn").addEventListener("click", e => SbomModal.open(e.currentTarget));
       document.getElementById("sbom-pick-file-btn").addEventListener("click", () => document.getElementById("sbom-file-input").click());
       document.getElementById("sbom-file-input").addEventListener("change", e => SbomModal._onFileSelected(e.target.files));
       document.getElementById("sbom-modal-cancel").addEventListener("click", () => SbomModal.close());
@@ -69,9 +81,12 @@ import { SbomModal } from "./features/import-dialog/import-dialog.js";
       // component dialog is excluded: it opens from a result row and hands
       // focus back to that row when it closes.
       document.addEventListener("pointerdown", e => {
+        Search.notePress(Boolean(e.target.closest?.("#search-area")));
         if (e.target.id === "search-input") Search.expand();
         else if (!e.target.closest?.(".search-controls, #component-modal")) Search.collapse();
       });
+      document.addEventListener("pointerup", () => Search.notePress(false));
+      document.addEventListener("pointercancel", () => Search.notePress(false));
       // Keyboard in the search area (field, pills, rows); focus leaving it with
       // Tab or Shift+Tab collapses the results.
       document.getElementById("search-area")?.addEventListener("keydown", e => Search.onKeydown(e));
@@ -96,7 +111,7 @@ import { SbomModal } from "./features/import-dialog/import-dialog.js";
       });
 
       // Project switcher, project menu and project dialogs
-      Project.bind();
+      Project.bind({ menuPlacement: () => Sidebar.menuPlacement("project") });
 
       // Version history rows: rename and delete dialogs
       VersionHistory.bind();

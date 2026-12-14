@@ -324,8 +324,12 @@ body .search-row:focus-visible {
   overflow-wrap: anywhere;
 }
 
-/* 1024 frame: roomier panel padding, tighter rows. */
+/* 1024 frame: narrower field (220), roomier panel padding, tighter rows. */
 @media (max-width: 1099px) {
+  .search-field {
+    inline-size: 220px;
+  }
+
   .search-popover {
     gap: var(--space-8);
     inline-size: min(624px, calc(100vw - 2 * var(--space-16)));
@@ -350,10 +354,13 @@ body .search-row:focus-visible {
   .search-field {
     flex: 1 1 100%;
     inline-size: auto;
+    min-inline-size: 0;
     min-block-size: 40px;
   }
 
+  /* The input takes the room the icon and 「清除搜尋」 leave, down to 320px wide screens. */
   .search-field .control-field {
+    inline-size: 0;
     min-block-size: 38px;
   }
 

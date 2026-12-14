@@ -2,7 +2,7 @@
 
 import { State, updateState } from "../../shared/state.js";
 import { t } from "../../shared/i18n.js";
-import { localizeText, esc } from "../../shared/dom.js";
+import { localizeText } from "../../shared/dom.js";
 import { Api } from "../../shared/api.js";
 import { RequestSlot } from "../../shared/request-slot.js";
 import { ComponentDrawer } from "../component-dialog/component-dialog.js";
@@ -91,9 +91,7 @@ import { buildLevelPanel, buildRows } from "./topology-list.js";
 
         const downloadBtn = document.createElement("button");
         downloadBtn.className = "control-primary";
-        downloadBtn.innerHTML = `<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" class="control-icon" focusable="false" viewBox="0 0 20 20" fill="currentColor">
-          <path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clip-rule="evenodd" />
-        </svg><span data-i18n="downloadReport">${t("downloadReport")}</span>`;
+        downloadBtn.innerHTML = `<span data-i18n="downloadReport">${t("downloadReport")}</span>`;
         const status = document.createElement("span");
         status.className = "report-status";
         status.setAttribute("role", "status");
@@ -130,8 +128,13 @@ import { buildLevelPanel, buildRows } from "./topology-list.js";
         const projectID = State.projectID;
         const isCurrent = () => State.projectID === projectID && State.activeTab?.dataset.version === version && button.isConnected;
         if (button.getAttribute("aria-disabled") === "true") return;
+        // Busy (S3): the button shows the spinner and 「正在產製 PDF 報告…」 and keeps
+        // focus (aria-disabled, not disabled); the status line only announces it.
+        const label = button.querySelector("[data-i18n]");
         button.setAttribute("aria-disabled", "true");
-        status.className = "report-status status-msg status-msg-loading";
+        button.classList.add("control-busy");
+        if (label) localizeText(label, "reportPreparing");
+        status.className = "report-status site-visually-hidden";
         localizeText(status, "reportPreparing");
         try {
           const report = await this.fetchReport(projectID, version);
@@ -146,6 +149,8 @@ import { buildLevelPanel, buildRows } from "./topology-list.js";
           }
         } finally {
           button.removeAttribute("aria-disabled");
+          button.classList.remove("control-busy");
+          if (label) localizeText(label, "downloadReport");
         }
       },
 
@@ -205,13 +210,23 @@ import { buildLevelPanel, buildRows } from "./topology-list.js";
         } catch (e) {
           if (e.name === "AbortError" || !isCurrent()) return;
           console.error("Topology error:", e);
-          content.innerHTML = "";
-          const errEl = document.createElement("div");
-          errEl.className = "status-msg status-msg-error";
-          errEl.setAttribute("role", "alert");
-          errEl.innerHTML = `<div class="status-msg-body"><div class="status-msg-title" data-i18n="failedToLoadTopology">${t("failedToLoadTopology")}</div>
-            <div class="status-msg-detail">${esc(e.message) || t("unknownError")}</div></div>`;
-          content.appendChild(errEl);
+          // One line and 「重試」 (S3); the server's text is not shown (fixed sentence).
+          content.innerHTML = `<div class="status-msg status-msg-error topology-error">
+              <span role="alert" data-i18n="failedToLoadTopology">${t("failedToLoadTopology")}</span>
+              <button type="button" class="control-secondary topology-retry" data-i18n="retry">${t("retry")}</button>
+            </div>`;
+          content.querySelector(".topology-retry").addEventListener("click", () => {
+            // The button goes away with the message; focus stays in the panel on its title.
+            const title = document.querySelector("#tab-content .version-title");
+            title?.setAttribute("tabindex", "-1");
+            title?.focus({ preventScroll: true });
+            content.innerHTML = "";
+            const loading = document.createElement("p");
+            loading.className = "status-msg status-msg-loading";
+            localizeText(loading, "loadingTopology");
+            content.appendChild(loading);
+            this.fetchTopology(fileName);
+          });
         } finally {
           this._topology.finish(req);
         }

@@ -95,11 +95,12 @@ import { detailsHtml, detailsErrorHtml, pathsHtml, bindDetails, captureDetailsSt
       },
 
       // footer: the 「返回預覽結果」 row of details opened from the import preview.
-      _open(component, trigger, { footer = false } = {}) {
+      // title: [main text, gap, bracket part] (drawerTitleParts / previewTitleParts).
+      _open(title, trigger, { footer = false } = {}) {
         const modal = document.getElementById("component-modal");
         const closeButton = document.getElementById("component-modal-close");
         closeButton.setAttribute("aria-label", t("close"));
-        document.getElementById("component-modal-title").textContent = t("componentDetailsFor", component);
+        renderTitle(document.getElementById("component-modal-title"), title);
         document.getElementById("component-modal-status").textContent = "";
         document.getElementById("component-modal-footer")?.classList.toggle("hidden", !footer);
         const back = document.getElementById("component-modal-back");
@@ -142,7 +143,7 @@ import { detailsHtml, detailsErrorHtml, pathsHtml, bindDetails, captureDetailsSt
         const view = { sbomName, component, data: null, paths: [], pathsFailed: false };
         this._view = view;
         const opening = !document.getElementById("component-modal")?.open;
-        const modal = this._open(component, trigger);
+        const modal = this._open(drawerTitleParts(component, sbomName, ""), trigger);
         if (opening) this._onClose = onClose || null;
         const isCurrent = () => this._details.owns(req) &&
           State.projectID === req.projectID &&
@@ -157,6 +158,7 @@ import { detailsHtml, detailsErrorHtml, pathsHtml, bindDetails, captureDetailsSt
           if (!isCurrent()) return;
           if (!result.data) throw new Error(t("componentLoadError"));
           Object.assign(view, result);
+          renderTitle(document.getElementById("component-modal-title"), drawerTitleParts(component, sbomName, view.data.version || ""));
           this._renderDetails(view.data, view.paths, { pathsFailed: view.pathsFailed });
           status.textContent = t("componentLoaded");
         } catch {
@@ -171,12 +173,13 @@ import { detailsHtml, detailsErrorHtml, pathsHtml, bindDetails, captureDetailsSt
       // Details from the import preview, built from the preview's data. onClose
       // runs when they close (the preview shows itself again); the footer offers
       // 「返回預覽結果」.
-      showFromLocal(compKey, compInfo, bomResult, trigger = document.activeElement, { onClose } = {}) {
+      // fileName: the chosen file's name, shown in the title 「（預覽：檔名 · 版本）」.
+      showFromLocal(compKey, compInfo, bomResult, trigger = document.activeElement, { onClose, fileName = "" } = {}) {
         this._ensureModal();
         // Local render must not be overwritten by a late in-flight response
         this._details.cancel();
         this._view = null;
-        this._open(compInfo.name || compKey, trigger, { footer: Boolean(onClose) });
+        this._open(previewTitleParts(compInfo.name || compKey, fileName, compInfo.version), trigger, { footer: Boolean(onClose) });
         this._onClose = onClose || null;
 
         // Compute vuln dep paths from local dependency map
@@ -215,9 +218,37 @@ import { detailsHtml, detailsErrorHtml, pathsHtml, bindDetails, captureDetailsSt
     export function drawerTitleParts(component, sbomName, version) {
       return [
         t("componentDetailsFor", component),
-        t("drawerTitleGap"),
+        t("titleGap"),
         version ? t("drawerTitleVersion", sbomName, version) : t("drawerTitleSbom", sbomName),
       ];
+    }
+
+    // The centred dialog's title for details opened from the import preview:
+    // the chosen file instead of a saved version.
+    export function previewTitleParts(component, fileName, version) {
+      if (!fileName) return [t("componentDetailsFor", component), "", ""];
+      return [
+        t("componentDetailsFor", component),
+        t("titleGap"),
+        version ? t("previewTitleVersion", fileName, version) : t("previewTitleFile", fileName),
+      ];
+    }
+
+    // Puts [main, gap, bracket] into a title element; the bracket part moves to
+    // the next line as a whole.
+    function renderTitle(title, [main, gap, bracket]) {
+      if (!bracket) {
+        title.textContent = main;
+        title.removeAttribute("aria-label");
+        return;
+      }
+      const part = document.createElement("span");
+      part.className = "component-dialog-title-version";
+      part.textContent = bracket;
+      title.replaceChildren(main, gap, part);
+      // The bracket part is an inline block, which would put an extra space in
+      // the computed name; the name is given as written.
+      title.setAttribute("aria-label", main + gap + bracket);
     }
 
     export const ComponentDrawer = {
@@ -347,15 +378,7 @@ import { detailsHtml, detailsErrorHtml, pathsHtml, bindDetails, captureDetailsSt
 
       _renderTitle() {
         const { component, sbomName, version } = this._view;
-        const [main, gap, bracket] = drawerTitleParts(component, sbomName, version);
-        const part = document.createElement("span");
-        part.className = "component-drawer-title-version";
-        part.textContent = bracket;
-        const title = document.getElementById("component-drawer-title");
-        title.replaceChildren(main, gap, part);
-        // The bracket part is an inline block, which would put an extra space in
-        // the computed name; the name is given as written.
-        title.setAttribute("aria-label", main + gap + bracket);
+        renderTitle(document.getElementById("component-drawer-title"), drawerTitleParts(component, sbomName, version));
       },
 
       // restoreFocus=false when the caller moves focus itself (tab switch, project switch).

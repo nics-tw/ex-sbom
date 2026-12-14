@@ -74,7 +74,7 @@
   padding-block: var(--space-4);
   color: var(--color-text-main);
   font-size: var(--text-lg);
-  font-weight: 600;
+  font-weight: 700;
   line-height: var(--line-lg);
   overflow-wrap: anywhere;
 }
@@ -255,8 +255,14 @@ body .sbom-preview-topology .topology-row:focus-visible {
   border-start-end-radius: 5px;
 }
 
-.sbom-preview-group-header .topology-group-name {
-  font-weight: 700;
+/* The preview shows the root level's name only (A4b); the description is read out. */
+.sbom-preview-group-header .topology-group-desc-root {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .sbom-preview-group .topology-row {

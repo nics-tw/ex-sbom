@@ -176,7 +176,7 @@ body .sbom-tab-label:focus-visible {
   color: var(--color-text-main);
   font-family: var(--font-mono);
   font-size: var(--text-lg);
-  font-weight: 600;
+  font-weight: 700;
   line-height: var(--line-lg);
   overflow-wrap: anywhere;
 }
@@ -261,13 +261,10 @@ body .sbom-tab-label:focus-visible {
   overflow-wrap: anywhere;
 }
 
-.topology-group-name {
-  font-weight: 600;
-}
-
+/* The level name and its parenthetical read as one bold title (A2a). */
+.topology-group-name,
 .topology-group-desc {
-  color: var(--color-text-muted);
-  font-weight: 400;
+  font-weight: 700;
 }
 
 .topology-group-count {
@@ -276,7 +273,7 @@ body .sbom-tab-label:focus-visible {
   padding-inline-start: var(--space-12);
   color: var(--color-text-muted);
   font-size: var(--text-md);
-  font-weight: 400;
+  font-weight: 500;
   line-height: var(--line-md);
   white-space: nowrap;
 }
@@ -400,9 +397,12 @@ html:lang(en) .topology-status {
   padding: 0;
 }
 
+/* White down to the bottom of the window: header and tab bar take the rest
+   (at phone width the top bar, the breadcrumb row and the tab bar). */
 .topology-workspace {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  min-block-size: calc(100vh - var(--topbar-height) - 52px);
   background-color: var(--color-surface);
 }
 
@@ -412,7 +412,7 @@ html:lang(en) .topology-status {
 
 .topology-pane {
   min-inline-size: 0;
-  padding: var(--space-20) var(--space-32) var(--space-32);
+  padding: var(--space-20) var(--space-32) var(--space-24);
 }
 
 .topology-workspace:has(> .component-drawer[open]:not(:modal)) > .topology-pane {
@@ -502,7 +502,11 @@ html:lang(en) .topology-status {
 
 .topology-level-select {
   min-inline-size: 120px;
+  padding-inline-start: var(--space-16);
+  background-position: right 16px center;
   font-weight: 500;
+  /* As wide as the chosen option (Dropdown 36 hugs its text), where supported. */
+  field-sizing: content;
 }
 
 .topology-filter-field {
@@ -536,11 +540,17 @@ html:lang(en) .topology-status {
   margin-block-end: var(--space-16);
 }
 
+/* Topology load failure: one line and 「重試」 (S3). */
+.topology-error {
+  align-items: center;
+}
+
+.topology-retry {
+  flex: none;
+  margin-inline-start: var(--space-8);
+}
+
 @media (min-width: 1100px) {
-  /* White down to the bottom of the window: header and tab bar take the rest. */
-  .topology-workspace {
-    min-block-size: calc(100vh - var(--topbar-height) - 52px);
-  }
   /* The drawer takes the height of the list (at least the rest of the window,
      at most the window) instead of making the page longer with its content. */
   .topology-workspace > .component-drawer:not(:modal) {
@@ -550,13 +560,13 @@ html:lang(en) .topology-status {
 
 @media (max-width: 1099px) {
   .analysis-tabbar {
-    padding-inline: var(--space-24);
+    padding-inline: var(--space-20);
   }
   .topology-workspace:has(> .component-drawer[open]:not(:modal)) {
     grid-template-columns: minmax(0, 1fr) 448px;
   }
   .topology-pane {
-    padding: var(--space-20) var(--space-24) var(--space-24);
+    padding: var(--space-20) var(--space-20) var(--space-24);
   }
   .topology-workspace:has(> .component-drawer[open]:not(:modal)) > .topology-pane {
     padding-inline-end: var(--space-16);
@@ -565,7 +575,7 @@ html:lang(en) .topology-status {
 
 @media (max-width: 639px) {
   .analysis-tabbar {
-    padding-inline: var(--space-16);
+    padding: 0 var(--space-12) var(--space-8);
   }
   .history-tab {
     min-block-size: 36px;
@@ -586,8 +596,11 @@ html:lang(en) .topology-status {
   .topology-more {
     min-block-size: 44px;
   }
+  .topology-workspace {
+    min-block-size: calc(100vh - 52px - 40px - 53px); /* top bar, breadcrumb row, tab bar */
+  }
   .topology-pane {
-    padding: var(--space-16);
+    padding: var(--space-16) var(--space-12) var(--space-24);
   }
   /* Switch, level and name each take a full-width row. */
   .topology-filter-controls {
@@ -600,6 +613,15 @@ html:lang(en) .topology-status {
   }
   .topology-filter-field {
     flex-basis: 100%;
+  }
+/* The root level's long description is read out but not shown (A2-320 shows the name only). */
+  .topology-group-desc-root {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 

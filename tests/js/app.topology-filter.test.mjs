@@ -39,7 +39,7 @@ function makeApp(language = "en") {
   };
   vm.createContext(sandbox);
   vm.runInContext(appJs + `
-    ;globalThis.__test = { State, Api, i18n, Sbom, ComponentDrawer, drawerTitleParts,
+    ;globalThis.__test = { State, Api, i18n, Sbom, ComponentDrawer, drawerTitleParts, previewTitleParts,
       defaultFilter, prepareLevels, filterCounts, isFiltering, levelShown, matchingComponents };`, sandbox);
   const app = sandbox.__test;
   app.i18n.change(language);
@@ -103,6 +103,15 @@ test("the drawer title names the SBOM version and, once known, the component ver
   assert.equal(zh.drawerTitleParts("lodash", "v1.2.0", "").join(""), "元件詳細資訊：lodash（版本：v1.2.0）");
   const en = makeApp("en");
   assert.equal(en.drawerTitleParts("lodash", "v1.2.0", "4.17.20").join(""), "Component details for lodash (Version: v1.2.0 · 4.17.20)");
+});
+
+test("details opened from the import preview name the chosen file instead of a version", () => {
+  const zh = makeApp("zh");
+  assert.equal(zh.previewTitleParts("lodash", "cyclonedx-1.7.cdx.json", "4.17.20").join(""), "元件詳細資訊：lodash（預覽：cyclonedx-1.7.cdx.json · 4.17.20）");
+  assert.equal(zh.previewTitleParts("lodash", "bom.json", "").join(""), "元件詳細資訊：lodash（預覽：bom.json）");
+  assert.equal(zh.previewTitleParts("lodash", "", "4.17.20").join(""), "元件詳細資訊：lodash", "no file name: the component only");
+  const en = makeApp("en");
+  assert.equal(en.previewTitleParts("lodash", "bom.json", "4.17.20").join(""), "Component details for lodash (Preview: bom.json · 4.17.20)");
 });
 
 test("a late details response for an earlier row does not fill the drawer", async () => {

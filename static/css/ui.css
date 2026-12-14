@@ -85,10 +85,6 @@
   min-inline-size: 0;
 }
 
-.status-msg-detail {
-  font-weight: 400;
-}
-
 @media (forced-colors: active) {
   .status-msg-error::before,
   .status-msg-warning::before,
@@ -133,7 +129,7 @@
   gap: var(--space-4);
   color: var(--color-text-main);
   font-size: var(--text-md);
-  font-weight: 600;
+  font-weight: 500;
   line-height: var(--line-md);
   white-space: nowrap;
 }
@@ -209,11 +205,14 @@
 
 /* ── Busy button (import dialog, project dialogs) ──────────────────────── */
 
-/* Same colours as the secondary button, with the open-arc spinner. */
-:is(.control-primary, .control-secondary, .control-danger-filled).control-busy:disabled {
+/* Same colours as the secondary button, with the open-arc spinner. A busy
+   button that keeps focus (the PDF report) uses aria-disabled instead of disabled. */
+:is(.control-primary, .control-secondary, .control-danger-filled).control-busy:is(:disabled, [aria-disabled="true"]) {
   border-color: var(--color-border-control);
   background-color: var(--color-surface-muted);
   color: var(--color-text-main);
+  font-weight: 500;
+  opacity: 1;
   cursor: wait;
 }
 
@@ -514,6 +513,22 @@
   mask: var(--icon-warning) center / 14px no-repeat;
 }
 
+/* ── Select (board Dropdown 36): the native element with the drawn Chevron Down 12 ── */
+
+select.control-field {
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23111827' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4.25 6 7.75l3.5-3.5'/%3E%3C/svg%3E");
+  appearance: none;
+  padding-inline-end: var(--space-32);
+  background-image: var(--select-chevron);
+  background-position: right 12px center;
+  background-repeat: no-repeat;
+  background-size: 12px 12px;
+}
+
+select.control-field:disabled {
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%234b5563' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4.25 6 7.75l3.5-3.5'/%3E%3C/svg%3E");
+}
+
 @media (max-width: 639px) {
   .menu-item {
     min-block-size: 36px;
@@ -521,9 +536,20 @@
   .control-danger-filled {
     min-block-size: 40px;
   }
+  /* 36px targets on phone-width screens (board rule), as the details dialog's close. */
+  .dialog-close {
+    inline-size: 36px;
+    block-size: 36px;
+  }
 }
 
 @media (forced-colors: active) {
+  /* System colours: back to the platform's own select arrow. */
+  select.control-field {
+    appearance: auto;
+    padding-inline-end: var(--space-12);
+    background-image: none;
+  }
   .field-error::before {
     background-color: CanvasText;
     forced-color-adjust: none;

@@ -30,13 +30,17 @@ import { levelShown, matchingComponents } from "./topology-filter.js";
       const description = document.createElement("span");
       description.className = "topology-group-desc";
       if (level.level === 0) {
+        description.classList.add("topology-group-desc-root");
         localizeText(levelName, "rootLevel");
         localizeText(description, "topLevelDependencies");
       } else {
         localizeText(levelName, "level", level.level);
         localizeText(description, "componentsCount", level.components.length);
       }
-      titleEl.append(levelName, " ", description);
+      // A space before 「(…)」 in English; none before the full-width 「（…）」.
+      const gap = document.createElement("span");
+      localizeText(gap, "titleGap");
+      titleEl.append(levelName, gap, description);
 
       const right = document.createElement("span");
       right.className = "topology-group-count";

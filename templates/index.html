@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="/static/css/site.css" />
     <link rel="stylesheet" href="/static/css/ui.css" />
     <link rel="stylesheet" href="/static/css/shell.css" />
+    <link rel="stylesheet" href="/static/css/sidebar.css" />
     <link rel="stylesheet" href="/static/css/project.css" />
     <link rel="stylesheet" href="/static/css/version-history.css" />
     <link rel="stylesheet" href="/static/css/topology.css" />
@@ -22,60 +23,99 @@
   <body>
     <a class="site-skip" href="#main-content" data-shell-i18n="skipToMain">Skip to main content</a>
     <div class="app-shell">
-      <header class="app-sidebar">
-        <div class="app-brand">
-          <div class="site-brand">
-            <span class="app-mark" aria-hidden="true">ex</span>
-            <h1 class="site-brand-title">ex-sbom</h1>
+      <header id="app-sidebar" class="app-sidebar">
+        <!-- Expanded column (240px), rail (80px) or, at phone width, a top bar
+             whose menu button opens the same content as a drawer. -->
+        <div class="app-sidebar-inner">
+          <div class="app-brand">
+            <div class="app-brand-row">
+              <button type="button" id="sidebar-toggle" class="sidebar-toggle" aria-controls="sidebar-panel" aria-label="Collapse sidebar">
+              <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" class="sidebar-toggle-icon" viewBox="0 0 16 16" fill="currentColor">
+                <rect x="2" y="3" width="12" height="2" rx="1" />
+                <rect x="2" y="7" width="12" height="2" rx="1" />
+                <rect x="2" y="12" width="12" height="2" rx="1" />
+              </svg>
+              </button>
+              <div class="site-brand">
+                <span class="app-mark" aria-hidden="true">ex</span>
+                <h1 class="site-brand-title">ex-sbom</h1>
+              </div>
+            </div>
+            <p class="site-description" id="app-description" data-shell-i18n="appDescription">SBOM Explorer, designed by NICS-ra</p>
           </div>
-          <p class="site-description" id="app-description" data-shell-i18n="appDescription">SBOM Explorer, designed by NICS-ra</p>
-        </div>
-
-        <section class="app-scope" aria-labelledby="project-scope-heading">
-          <h2 id="project-scope-heading" class="app-sidebar-label" data-shell-i18n="projectScope">Project scope</h2>
-          <!-- Project switcher: opens the project menu -->
-          <button type="button" id="project-menu-btn" class="project-switcher" aria-controls="project-menu" aria-label="Project: Select project">
-            <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" class="project-switcher-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round">
-              <path d="M2.5 4.5a1 1 0 011-1h2.75l1.25 1.5h5a1 1 0 011 1v5.5a1 1 0 01-1 1h-9a1 1 0 01-1-1v-7z" />
-            </svg>
-            <span id="project-menu-btn-text" class="project-switcher-text">Select project</span>
-            <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" class="project-switcher-chevron" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M2.5 4.5L6 8l3.5-3.5" />
+          <!-- Phone width only: shows the search field as a full-width row -->
+          <button type="button" id="search-toggle" class="search-toggle" aria-controls="search-area" aria-expanded="false" aria-label="Search" data-i18n-aria-label="searchToggle">
+            <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" class="search-toggle-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+              <circle cx="7" cy="7" r="4.25" />
+              <path d="M10.25 10.25L13.5 13.5" />
             </svg>
           </button>
-          <div id="project-menu" class="menu" role="menu" aria-labelledby="project-menu-btn" hidden></div>
-        </section>
 
-        <nav class="app-nav" aria-label="Site navigation" data-shell-aria-label="siteNavigation">
-          <div class="app-nav-group">
-            <button id="main-tab-analysis" aria-pressed="true" aria-controls="panel-analysis" class="main-tab">
-              <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" class="app-nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2">
-                <rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1" />
-                <rect x="9" y="2.5" width="4.5" height="4.5" rx="1" />
-                <rect x="2.5" y="9" width="4.5" height="4.5" rx="1" />
-                <rect x="9" y="9" width="4.5" height="4.5" rx="1" />
+          <div id="sidebar-panel" class="app-sidebar-panel">
+            <section class="app-scope" aria-labelledby="project-scope-heading">
+              <h2 id="project-scope-heading" class="app-sidebar-label" data-shell-i18n="projectScope">Project scope</h2>
+              <!-- Project switcher: opens the project menu -->
+              <button type="button" id="project-menu-btn" class="project-switcher rail-tip" aria-controls="project-menu" aria-label="Project: Select project">
+                <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" class="project-switcher-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round">
+                  <path d="M2.5 4.5a1 1 0 011-1h2.75l1.25 1.5h5a1 1 0 011 1v5.5a1 1 0 01-1 1h-9a1 1 0 01-1-1v-7z" />
+                </svg>
+                <span id="project-menu-btn-text" class="project-switcher-text">Select project</span>
+                <span class="rail-label" aria-hidden="true" data-i18n="railProject">Project</span>
+                <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" class="project-switcher-chevron" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M2.5 4.5L6 8l3.5-3.5" />
+                </svg>
+              </button>
+            </section>
+
+            <nav class="app-nav" aria-label="Site navigation" data-shell-aria-label="siteNavigation">
+              <div class="app-nav-group">
+                <button id="main-tab-analysis" aria-pressed="true" aria-controls="panel-analysis" class="main-tab rail-tip">
+                  <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" class="app-nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2">
+                    <rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1" />
+                    <rect x="9" y="2.5" width="4.5" height="4.5" rx="1" />
+                    <rect x="2.5" y="9" width="4.5" height="4.5" rx="1" />
+                    <rect x="9" y="9" width="4.5" height="4.5" rx="1" />
+                  </svg>
+                  <span class="app-nav-label" data-shell-i18n="analysisTab">SBOM Analysis</span>
+                  <span class="rail-label" aria-hidden="true" data-i18n="railAnalysis">Analysis</span>
+                </button>
+                <button id="main-tab-diff" aria-pressed="false" aria-controls="panel-diff" class="main-tab rail-tip">
+                  <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" class="app-nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3 5.5h9.5M10 3l2.5 2.5L10 8M13 10.5H3.5M6 8l-2.5 2.5L6 13" />
+                  </svg>
+                  <span class="app-nav-label" data-shell-i18n="diffTab">Compare Versions</span>
+                  <span class="rail-label" aria-hidden="true" data-i18n="railDiff">Compare</span>
+                </button>
+              </div>
+              <a id="tutorial-btn" class="site-navigation-link app-nav-link rail-tip" href="/tutorial">
+                <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" class="app-nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round">
+                  <path d="M3.5 2.5h7.5a1 1 0 011 1v10H4.5a1 1 0 01-1-1v-10zM3.5 12.5a1 1 0 011-1H12" />
+                </svg>
+                <span class="app-nav-label" data-shell-i18n="tutorialBtn">Tutorial</span>
+                <span class="rail-label" aria-hidden="true" data-i18n="railTutorial">Tutorial</span>
+              </a>
+            </nav>
+            <div class="site-language" role="group" aria-label="Display language" data-shell-aria-label="displayLanguage">
+              <button type="button" id="lang-zh" class="language-btn" aria-pressed="false" lang="zh-Hant">正體中文</button>
+              <button type="button" id="lang-en" class="language-btn active-language" aria-pressed="true" lang="en">English</button>
+            </div>
+            <!-- Rail only: the language switch becomes a menu -->
+            <button type="button" id="language-menu-btn" class="rail-language rail-tip" aria-controls="language-menu">
+              <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" class="app-nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round">
+                <circle cx="8" cy="8" r="5.75" />
+                <path d="M2.25 8h11.5M8 2.25c1.6 1.6 2.4 3.5 2.4 5.75S9.6 12.15 8 13.75M8 2.25C6.4 3.85 5.6 5.75 5.6 8s.8 4.15 2.4 5.75" />
               </svg>
-              <span data-shell-i18n="analysisTab">SBOM Analysis</span>
-            </button>
-            <button id="main-tab-diff" aria-pressed="false" aria-controls="panel-diff" class="main-tab">
-              <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" class="app-nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M3 5.5h9.5M10 3l2.5 2.5L10 8M13 10.5H3.5M6 8l-2.5 2.5L6 13" />
-              </svg>
-              <span data-shell-i18n="diffTab">Compare Versions</span>
+              <span class="app-nav-label" data-shell-i18n="displayLanguage">Display language</span>
+              <span class="rail-label" aria-hidden="true" data-i18n="railLanguage">Language</span>
             </button>
           </div>
-          <a id="tutorial-btn" class="site-navigation-link app-nav-link" href="/tutorial">
-            <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" class="app-nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round">
-              <path d="M3.5 2.5h7.5a1 1 0 011 1v10H4.5a1 1 0 01-1-1v-10zM3.5 12.5a1 1 0 011-1H12" />
-            </svg>
-            <span data-shell-i18n="tutorialBtn">Tutorial</span>
-          </a>
-        </nav>
-        <div class="site-language" role="group" aria-label="Display language" data-shell-aria-label="displayLanguage">
-          <button type="button" id="lang-zh" class="language-btn" aria-pressed="false" lang="zh-Hant">正體中文</button>
-          <button type="button" id="lang-en" class="language-btn active-language" aria-pressed="true" lang="en">English</button>
         </div>
+        <!-- Overlays of the sidebar, kept outside its scrolling column -->
+        <div id="project-menu" class="menu" role="menu" aria-labelledby="project-menu-btn" hidden></div>
+        <div id="language-menu" class="menu language-menu" role="menu" aria-labelledby="language-menu-btn" hidden></div>
+        <div id="rail-tooltip" class="rail-tooltip" aria-hidden="true" hidden></div>
       </header>
+      <div id="sidebar-scrim" class="sidebar-scrim" hidden></div>
 
       <main id="main-content" class="app-main" tabindex="-1">
         <div class="app-topbar">

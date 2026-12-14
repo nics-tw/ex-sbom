@@ -63,13 +63,16 @@ import { MenuButton } from "../../shared/menu.js";
       _menu: null,
 
       // state() returns { projects, checkedID, current } at the moment the menu opens.
-      bind({ state, onSelect, onCreate, onRename, onDelete }) {
+      // placement() gives the menu's position options for the switcher's current
+      // place (below it in the sidebar column, beside it in the rail).
+      bind({ state, onSelect, onCreate, onRename, onDelete, placement = null }) {
         const button = document.getElementById("project-menu-btn");
         const menu = document.getElementById("project-menu");
         if (!button || !menu) return;
         this._menu = new MenuButton(button, menu, {
           // The menu's edge sits 2px left of the switcher's, as designed.
           offset: -2,
+          placement,
           onOpen: () => {
             const { projects, checkedID, current } = state();
             menu.innerHTML = projectMenuHtml(projects, checkedID, current);

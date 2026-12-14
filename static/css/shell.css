@@ -105,14 +105,15 @@
   font-weight: 700;
 }
 
+/* Check 14 before the current language, 4px from the text (board, A1). */
 .language-btn.active-language::before {
   content: "";
-  inline-size: 4px;
-  block-size: 8px;
-  margin-block-end: 2px;
-  border: solid currentColor;
-  border-width: 0 1.75px 1.75px 0;
-  transform: rotate(45deg);
+  flex: none;
+  inline-size: 14px;
+  block-size: 14px;
+  background-color: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7.5 5.75 10.25 11 4.5'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7.5 5.75 10.25 11 4.5'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 
 .site-main {
@@ -166,126 +167,10 @@
 }
 
 /* ── App shell (index page) ──────────────────────────────────────────── */
+/* The sidebar's three presentations are in sidebar.css. */
 
 .app-shell {
   min-block-size: 100vh;
-}
-
-.app-sidebar {
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
-  padding: var(--space-16) var(--space-24);
-  background-color: var(--color-surface);
-}
-
-.app-sidebar .site-brand {
-  flex-wrap: nowrap;
-  gap: var(--space-8);
-  min-block-size: 36px;
-}
-
-.app-mark {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  inline-size: 26px;
-  block-size: 26px;
-  border-radius: var(--radius-6);
-  background-color: var(--color-brand-primary);
-  color: var(--color-text-inverse);
-  font-size: var(--text-sm);
-  font-weight: 700;
-  line-height: 1;
-}
-
-.app-sidebar .site-brand-title {
-  font-size: var(--text-lg);
-  line-height: var(--line-lg);
-}
-
-.app-sidebar .site-description {
-  margin-block-start: var(--space-4);
-  font-size: var(--text-sm);
-  line-height: var(--line-sm);
-  /* When the line does not fit, break evenly instead of leaving one character alone. */
-  text-wrap: balance;
-}
-
-.app-scope {
-  margin-block-start: var(--space-24);
-}
-
-.app-sidebar-label {
-  margin-block-end: var(--space-8);
-  color: var(--color-text-main);
-  font-size: var(--text-sm);
-  font-weight: 700;
-  line-height: var(--line-sm);
-}
-
-.app-nav {
-  display: flex;
-  flex-direction: column;
-  margin-block-start: var(--space-24);
-  padding-block-start: var(--space-24);
-  border-block-start: 1px solid var(--color-border-subtle);
-}
-
-.app-nav-group {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-}
-
-body .main-tab,
-.app-nav-link {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-  inline-size: 100%;
-  min-block-size: 40px;
-  padding: 0 var(--space-12) 0 13px;
-  border: 0;
-  border-inline-start: 3px solid transparent;
-  border-radius: var(--radius-6);
-  background-color: transparent;
-  color: var(--color-text-main);
-  font-size: var(--text-md);
-  font-weight: 500;
-  line-height: var(--line-md);
-  text-align: start;
-  text-decoration: none;
-}
-
-body .main-tab:hover,
-.app-nav-link:hover {
-  background-color: var(--color-surface-muted);
-  color: var(--color-text-main);
-}
-
-body .main-tab[aria-pressed="true"] {
-  border-inline-start-color: var(--color-brand-primary);
-  background-color: var(--color-brand-surface);
-  color: var(--color-text-main);
-  font-weight: 700;
-}
-
-.app-nav-icon {
-  flex: none;
-  inline-size: 16px;
-  block-size: 16px;
-}
-
-.app-nav-link {
-  min-block-size: 38px;
-  margin-block-start: var(--space-24);
-}
-
-.app-sidebar .site-language {
-  display: grid;
-  margin-block-start: var(--space-8);
 }
 
 .app-main {
@@ -362,8 +247,9 @@ body .main-tab[aria-pressed="true"] {
   gap: var(--space-12);
 }
 
+/* Page gutters per width (A1, A3: 24 32; 1024 frames: 24 20; A2-320: 16 12 24). */
 .app-content {
-  padding: var(--space-32);
+  padding: var(--space-24) var(--space-32);
 }
 
 .app-card {
@@ -373,137 +259,52 @@ body .main-tab[aria-pressed="true"] {
   background-color: var(--color-surface);
 }
 
-@media (min-width: 1100px) {
-  .app-sidebar {
-    position: fixed;
-    inset-block: 0;
-    inset-inline-start: 0;
-    z-index: 10;
-    inline-size: var(--sidebar-width);
-    overflow-y: auto;
-    border-inline-end: 1px solid var(--color-border-subtle);
-  }
-  .app-main {
-    margin-inline-start: var(--sidebar-width);
-  }
-  .analysis-tabbar:not(.hidden) + .app-content {
-    padding-block-start: var(--space-24);
-  }
-  .app-nav {
-    flex: 1 0 auto;
-  }
-  .app-nav-link {
-    margin-block-start: auto;
-  }
-}
-
-@media (max-width: 1099px) {
-  .app-sidebar {
-    gap: var(--space-16);
-    padding: var(--space-16) var(--space-24);
-    border-block-end: 1px solid var(--color-border-subtle);
-  }
-  .app-brand {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    column-gap: var(--space-12);
-  }
-  .app-scope,
-  .app-nav,
-  .app-nav-link,
-  .app-sidebar .site-language {
-    margin-block-start: 0;
-  }
-  .app-nav {
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-8);
-    padding-block-start: var(--space-16);
-  }
-  .app-nav-group {
-    flex-direction: row;
-    flex-wrap: wrap;
-  }
-  body .main-tab,
-  .app-nav-link {
-    inline-size: auto;
-  }
-  .app-sidebar .site-language {
-    justify-self: start;
-    align-self: flex-start;
-    display: inline-grid;
-  }
+@media (min-width: 640px) and (max-width: 1099px) {
   .app-topbar {
-    padding-inline: var(--space-24);
+    padding-inline: var(--space-20);
   }
   .app-content {
-    padding: var(--space-24);
+    padding: var(--space-24) var(--space-20);
   }
 }
 
-@media (min-width: 640px) and (max-width: 1099px) {
-  .app-sidebar {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-  }
-  .app-brand,
-  .app-scope {
-    grid-column: 1 / -1;
-  }
-  .app-scope {
-    padding-block-end: var(--space-16);
-    border-block-end: 1px solid var(--color-border-subtle);
-  }
-  .app-nav {
-    padding-block-start: 0;
-    border-block-start: 0;
-  }
-  .app-sidebar .site-language {
-    align-self: center;
-  }
-}
-
+/* Phone width: the breadcrumb is a 40px row under the top bar; the search
+   field is a full-width row above it, shown by the top bar's search button. */
 @media (max-width: 639px) {
-  .app-sidebar {
-    padding-inline: var(--space-16);
+  .app-main {
+    min-block-size: calc(100vh - 52px); /* below the 52px top bar */
   }
   .app-topbar {
     flex-wrap: wrap;
+    gap: 0;
+    min-block-size: 40px;
+    padding: 0 var(--space-12);
+    border-block-end: 0;
   }
   .app-topbar-start {
+    display: flex;
     flex-basis: 100%;
-    order: 1;
+    align-items: center;
+    min-block-size: 40px;
   }
-  .app-nav-group {
-    display: grid;
-    flex: 1 1 100%;
-    grid-template-columns: 1fr 1fr;
-  }
-  .app-nav-group > .main-tab {
-    justify-content: center;
-    gap: var(--space-4);
-    padding-inline: 5px var(--space-8);
-  }
-  .app-sidebar .site-language {
-    display: grid;
-    align-self: stretch;
-  }
-  .language-btn {
-    min-block-size: 36px;
-  }
-  .app-topbar {
-    padding: var(--space-12) var(--space-16);
+  .app-topbar-start > nav {
+    flex: 1 1 auto;
+    min-inline-size: 0;
   }
   .app-topbar-actions {
+    display: none;
     flex: 1 1 100%;
     flex-direction: column;
     align-items: stretch;
+    order: -1;
+    min-inline-size: 0;
+    padding-block-start: var(--space-8);
+  }
+  .app-shell[data-search="open"] .app-topbar-actions {
+    display: flex;
   }
   .app-content {
-    padding: var(--space-16);
+    padding: var(--space-16) var(--space-12) var(--space-24);
   }
   .app-card {
     padding: var(--space-16);
@@ -514,7 +315,8 @@ body .main-tab[aria-pressed="true"] {
   .language-btn.active-language {
     border-color: ButtonText;
   }
-  body .main-tab[aria-pressed="true"] {
-    border-inline-start-color: ButtonText;
+  .language-btn.active-language::before {
+    background-color: ButtonText;
+    forced-color-adjust: none;
   }
 }
