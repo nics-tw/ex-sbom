@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 
 import { t } from "../../shared/i18n.js";
-import { esc } from "../../shared/dom.js";
+import { esc, failureHtml } from "../../shared/dom.js";
 import { _severityFromCvss, _severityClass, _renderMarkdown, formatPercent, formatCvss } from "../../shared/format.js";
+import { isUnqueried, queryReasonKey, unqueriedMarkHtml } from "../../shared/query-status.js";
 
     // ═══════════════════════════════════════════════════════════════════════════
     // COMPONENT DETAILS — the HTML of the details (remediation, basic fields,
@@ -23,9 +24,41 @@ import { _severityFromCvss, _severityClass, _renderMarkdown, formatPercent, form
       return text == null ? null : lowerBound ? t("atLeast", text) : text;
     }
 
+    // ── Version actually used ────────────────────────────────────────────────
+
+    // The version the details show: the one actually used when the declared one
+    // is a placeholder (effective_version, e.g. "0.0.8" for "UNKNOWN"), else the
+    // declared one.
+    export function shownVersion(comp) {
+      return comp?.effective_version || comp?.version || "";
+    }
+
+    // The declared placeholder, for the note 「宣告為 {0}」 under the version;
+    // "" when the details show the declared version or nothing was declared.
+    export function declaredPlaceholder(comp) {
+      const declared = String(comp?.version ?? "").trim();
+      return comp?.effective_version && declared && comp.effective_version !== comp.version ? comp.version : "";
+    }
+
+    // ── Malicious packages ───────────────────────────────────────────────────
+
+    // The MAL- identifier of a finding (its id, else the first alias), or "".
+    export function maliciousId(vuln) {
+      const ids = [vuln?.id, ...(Array.isArray(vuln?.aliases) ? vuln.aliases : [])];
+      return ids.find(id => typeof id === "string" && id.startsWith("MAL-")) || "";
+    }
+
+    // The mark 「惡意套件」: a filled circle with a cross and the word (never
+    // colour alone).
+    export function maliciousMarkHtml() {
+      return `<span class="malicious-mark" data-i18n="maliciousPackage">${t("maliciousPackage")}</span>`;
+    }
+
     // ── Remediation ──────────────────────────────────────────────────────────
 
-    export function remediationHtml({ name, version, remediation: r }, prefix = "") {
+    export function remediationHtml(comp, prefix = "") {
+      const { name, remediation: r } = comp;
+      const version = shownVersion(comp);
       const priority = {
         urgent: "remediationUrgent", elevated: "remediationElevated", attention: "remediationAttention",
         review: "remediationReview", routine: "remediationRoutine",
@@ -43,6 +76,21 @@ import { _severityFromCvss, _severityClass, _renderMarkdown, formatPercent, form
       if (r.indirect) sentences[0] = t("checkParent");
       if (r.priority === "urgent") sentences.unshift(t("checkDeployment"));
       if (r.kev_status === "listed" && !r.installed_confirmed) sentences.splice(0, sentences.length, t("confirmInstalled"));
+      // A malicious package is removed or replaced, not patched: one fixed
+      // sentence under 「處理方式」, and labels that do not say "update".
+      if (r.malicious) {
+        sentences.splice(0, sentences.length, t("maliciousConfirm"));
+        priority.urgent = "remediationMaliciousUrgent";
+        priority.elevated = "remediationMaliciousElevated";
+      }
+
+      // The advisory named beside the mark: the deciding finding when it is the
+      // malicious one, else the first malicious finding of the component.
+      const findings = Array.isArray(comp.vulns) ? comp.vulns : [];
+      const driver = findings.find(vuln => vuln?.id && vuln.id === r.driver_id);
+      const malicious = r.malicious
+        ? { id: maliciousId(driver) || findings.map(maliciousId).find(Boolean) || "", driver: driver ? Boolean(maliciousId(driver)) : true }
+        : null;
 
       const current = r.installed_version || version;
       const target = r.upgrade
@@ -68,15 +116,17 @@ import { _severityFromCvss, _severityClass, _renderMarkdown, formatPercent, form
       // The deciding line names the finding once: its own id is not repeated in the KEV part.
       const deciding = [
         r.driver_id ? t("priorityFinding", r.driver_id) : "",
+        malicious?.driver && r.driver_id ? t("maliciousPackage") : "",
         kev(r.driver_kev_status, (r.driver_kev_ids || []).filter(id => id !== r.driver_id)),
       ].filter(Boolean).join(" · ");
 
       return `<section aria-labelledby="${prefix}remediation-action" class="cd-remediation">
         <h3 id="${prefix}remediation-action" class="remediation-label ${r.priority === "urgent" ? "remediation-label-urgent" : "remediation-label-neutral"}">${t(priority[r.priority] || "remediationReview")}</h3>
+        ${malicious ? `<p class="cd-malicious">${maliciousMarkHtml()}${malicious.id ? ` <span class="cd-malicious-id">${esc(malicious.id)}</span>` : ""}</p>` : ""}
         <h4 class="cd-subheading">${t("upgradeToTest")}</h4>
         <p class="cd-line cd-target">${esc([r.display_name || name, target].filter(Boolean).join(" · "))}</p>
         ${coverage.length ? `<p class="cd-line cd-note">${esc(coverage.join(" · "))}</p>` : ""}
-        <h4 class="cd-subheading">${t("confirmFix")}</h4>
+        <h4 class="cd-subheading">${t(r.malicious ? "maliciousAction" : "confirmFix")}</h4>
         <p class="cd-line">${esc(sentences.join(t("sentenceGap")))}</p>
         <h4 class="cd-subheading">${t("priorityReason")}</h4>
         <div class="cd-reason">
@@ -89,12 +139,15 @@ import { _severityFromCvss, _severityClass, _renderMarkdown, formatPercent, form
 
     // ── Basic fields ─────────────────────────────────────────────────────────
 
-    function infoItem(label, value) {
+    // note: a muted line under the value as { key, args } (the declared
+    // placeholder of a version); it follows a language change by itself.
+    function infoItem(label, value, note = null) {
       const present = value != null && String(value).trim() !== "";
       const shown = present ? esc(value) : t("noData");
       return `<div class="cd-info-item">
             <h3 class="cd-info-label">${label}</h3>
             <p class="cd-info-value${present ? "" : " cd-missing"}"${present ? ` title="${esc(value)}"` : ""}>${shown}</p>
+            ${note ? `<p class="cd-info-note" data-i18n="${note.key}" data-i18n-args="${esc(JSON.stringify(note.args))}">${esc(t(note.key, ...note.args))}</p>` : ""}
           </div>`;
     }
 
@@ -102,7 +155,8 @@ import { _severityFromCvss, _severityClass, _renderMarkdown, formatPercent, form
 
     // The paths section: the cards (the first three, then a toggle for the
     // rest), or a failure with 「重試」, or "loading" while a retry runs. No
-    // section at all when the component has no path.
+    // section at all when the component has no path. failed: false, true, or the
+    // failed request's { text, key } (the service's text is shown when it gave one).
     export function pathsHtml(paths, prefix = "", { failed = false, loading = false } = {}) {
       if (!failed && !loading && !paths?.length) return "";
       const heading = `<h3 id="${prefix}paths-heading" class="cd-small-heading" tabindex="-1">${t("dependencyVulnPaths")}</h3>`;
@@ -111,7 +165,7 @@ import { _severityFromCvss, _severityClass, _renderMarkdown, formatPercent, form
         body = `<p class="status-msg status-msg-loading">${t("loading")}</p>`;
       } else if (failed) {
         body = `<div class="status-msg status-msg-error cd-error">
-            <p class="status-msg-body" role="alert">${t("pathsLoadError")}</p>
+            ${failureHtml(typeof failed === "object" ? failed : { text: "", key: "pathsLoadError" }, { tag: "p", attrs: ' class="status-msg-body" role="alert"' })}
             <button type="button" class="control-secondary cd-retry" data-action="retry-paths">${t("retry")}</button>
           </div>`;
       } else {
@@ -164,7 +218,9 @@ import { _severityFromCvss, _severityClass, _renderMarkdown, formatPercent, form
         scoreCell("epss", "EPSS", probabilityHtml(vuln.epss, vuln.epss_partial), t("noData")),
       ];
       if (!levDisabled) cells.push(scoreCell("lev", "LEV", probabilityHtml(vuln.lev, vuln.lev_partial), t("levUnavailable")));
-      const id = vuln.id ? `<span class="cd-vuln-id">${esc(vuln.id)}</span>` : `<span class="cd-vuln-id cd-missing">${t("noIdentifier")}</span>`;
+      let id = vuln.id ? `<span class="cd-vuln-id">${esc(vuln.id)}</span>` : `<span class="cd-vuln-id cd-missing">${t("noIdentifier")}</span>`;
+      // A malicious-package advisory carries the mark right of its id.
+      if (maliciousId(vuln)) id = `<span class="cd-vuln-ident">${id} ${maliciousMarkHtml()}</span>`;
 
       const blocks = [];
       if (vuln.summary) blocks.push(block(t("summary"), `<p class="cd-block-text">${esc(vuln.summary)}</p>`));
@@ -198,25 +254,33 @@ import { _severityFromCvss, _severityClass, _renderMarkdown, formatPercent, form
     // ── The whole content ────────────────────────────────────────────────────
 
     // comp: the component as the API returns it. paths: its dependency paths.
-    // pathsFailed: the path request failed (the rest is shown as usual).
+    // pathsFailed: the path request failed (the rest is shown as usual); false,
+    // true or its { text, key } as for pathsHtml. A component the service did
+    // not query shows the mark 「未查詢」 instead of a count, the reason in the
+    // status line and no remediation: it has no findings to act on.
     export function detailsHtml(comp, vulnDepPaths = [], prefix = "", { pathsFailed = false } = {}) {
-      const { name, version, vulns: list, remediation, licences, lev_archive_status } = comp;
+      const { name, vulns: list, remediation, licences, lev_archive_status } = comp;
+      const declared = declaredPlaceholder(comp);
       const levDisabled = lev_archive_status === "disabled";
       const vulns = Array.isArray(list) ? list : [];
+      const unqueried = isUnqueried(comp);
 
       let html = `<div class="cd-content">
-        ${remediation ? remediationHtml(comp, prefix) : ""}
+        ${remediation && !unqueried ? remediationHtml(comp, prefix) : ""}
         <div class="cd-info">
           ${infoItem(t("componentName"), name)}
-          ${infoItem(t("componentVersion"), version)}
+          ${infoItem(t("componentVersion"), shownVersion(comp), declared ? { key: "declaredVersion", args: [declared] } : null)}
           ${infoItem(t("componentLicense"), licences)}
         </div>
         ${pathsHtml(vulnDepPaths, prefix, { failed: pathsFailed })}
         <div class="cd-count-row">
           <h3 class="cd-count-title">${t("vulnerabilityCount")}</h3>
-          <span class="cd-count">${t("findingCount", vulns.length)}</span>
+          ${unqueried ? unqueriedMarkHtml() : `<span class="cd-count">${t("findingCount", vulns.length)}</span>`}
         </div>`;
-      if (vulns.length > 0) {
+      if (unqueried) {
+        const reason = queryReasonKey(comp.query_reason);
+        html += `<div class="status-msg status-msg-info" data-i18n="${reason}">${t(reason)}</div>`;
+      } else if (vulns.length > 0) {
         if (levDisabled) html += `<p class="cd-lev-note">${t("levDisabled")}</p>`;
         html += vulns.map((vuln, i) => findingHtml(vuln || {}, i, prefix, levDisabled)).join("");
       } else {
@@ -225,10 +289,11 @@ import { _severityFromCvss, _severityClass, _renderMarkdown, formatPercent, form
       return html + "</div>";
     }
 
-    // The failure of the whole details, with 「重試」.
-    export function detailsErrorHtml() {
+    // The failure of the whole details, with 「重試」: the service's text when
+    // it gave one ({ text, key } from failureMessage), else the fixed sentence.
+    export function detailsErrorHtml(failure = { text: "", key: "componentLoadError" }) {
       return `<div class="status-msg status-msg-error cd-error">
-          <p class="status-msg-body">${t("componentLoadError")}</p>
+          ${failureHtml(failure, { tag: "p", attrs: ' class="status-msg-body"' })}
           <button type="button" class="control-secondary cd-retry" data-action="retry-details">${t("retry")}</button>
         </div>`;
     }

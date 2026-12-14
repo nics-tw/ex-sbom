@@ -46,22 +46,31 @@ const test = base.extend({
   },
 });
 
-function sbom(component, version, purl = `pkg:npm/${component}@${version}`) {
+// A CycloneDX file with these components; without dependencies, every
+// component is used directly by the application.
+function cyclonedx(name, components, dependencies = [
+  { ref: "root", dependsOn: components.map(component => component["bom-ref"]) },
+  ...components.map(component => ({ ref: component["bom-ref"], dependsOn: [] })),
+]) {
   return {
-    name: `${component}.json`,
+    name,
     mimeType: "application/json",
     buffer: Buffer.from(JSON.stringify({
       bomFormat: "CycloneDX",
       specVersion: "1.6",
       version: 1,
       metadata: { component: { type: "application", name: "fixture", "bom-ref": "root" } },
-      components: [{
-        type: "library", name: component, version, "bom-ref": component,
-        purl,
-      }],
-      dependencies: [{ ref: "root", dependsOn: [component] }, { ref: component, dependsOn: [] }],
+      components,
+      dependencies,
     })),
   };
+}
+
+function sbom(component, version, purl = `pkg:npm/${component}@${version}`) {
+  return cyclonedx(`${component}.json`, [{
+    type: "library", name: component, version, "bom-ref": component,
+    purl,
+  }]);
 }
 
 // Chooses an action of the project menu by its visible text.
@@ -112,14 +121,14 @@ async function selectProject(page, id, name) {
   await expect(loadedProject(page)).toHaveText(name);
 }
 
-async function openPreview(page, file) {
+async function openPreview(page, file, components = 1) {
   // 「新增版本」 sits in the version history card.
   await showHistory(page);
   await page.locator("#select-sbom-btn").click();
   await page.locator("#sbom-file-input").setInputFiles(file);
   await page.locator("#sbom-modal-preview-btn").click();
   const preview = page.locator("#sbom-preview-summary");
-  await expect(preview).toContainText(/(?:元件數量|Components?)[:：]?\s*1\b/i);
+  await expect(preview).toContainText(new RegExp(`(?:元件數量|Components?)[:：]?\\s*${components}\\b`, "i"));
 }
 
 async function savePreview(page, version) {
@@ -1160,14 +1169,14 @@ test("translates pending and failed version history without interpreting error t
   } finally {
     finish();
   }
-  // The design's message replaces the server text; adding a version stays possible.
-  await expect(history.getByRole("alert")).toHaveText("無法載入版本，請再試一次。");
+  // The service's own text is shown as plain text (it has no translation, so it
+  // stays on a language change); adding a version stays possible.
+  await expect(history.getByRole("alert")).toHaveText('Failure <b>quoted</b> "&"');
   await expect(history.getByRole("button", { name: "重試" })).toBeVisible();
   await expect(add).toBeEnabled();
   await page.locator("#lang-en").click();
-  await expect(history.getByRole("alert")).toHaveText("Could not load versions. Please try again.");
+  await expect(history.getByRole("alert")).toHaveText('Failure <b>quoted</b> "&"');
   await expect(history.getByRole("button", { name: "Retry" })).toBeVisible();
-  await expect(history).not.toContainText("Failure");
   await expect(history.locator("b")).toHaveCount(0);
 });
 
@@ -1359,12 +1368,12 @@ test("version rows open a menu to download the report, rename and delete through
   await expect(page.locator("#version-delete-cancel")).toBeFocused();
   await page.locator("#version-delete-submit").click();
   await expect(confirm).toBeHidden();
-  await expect(notice.getByRole("alert")).toHaveText("無法刪除版本：找不到此版本，可能已被刪除。請重新載入版本清單。");
+  await expect(notice.getByRole("alert")).toHaveText("SBOM <b>not</b> found");
   const reload = notice.getByRole("button", { name: "重新載入" });
   await expect(reload).toBeFocused();
   await expect(notice.locator("b")).toHaveCount(0);
   await page.locator("#lang-en").click();
-  await expect(notice.getByRole("alert")).toHaveText(/^Could not delete the version: it could not be found/);
+  await expect(notice.getByRole("alert")).toHaveText("SBOM <b>not</b> found");
   await notice.getByRole("button", { name: "Reload" }).click();
   await expect(notice).toBeEmpty();
   await expect(page.getByRole("heading", { name: "Version History", level: 2 })).toBeFocused();
@@ -1456,7 +1465,7 @@ test("shows the designed project errors in the dialogs with busy state and focus
   const name = page.locator("#project-name-input");
   const error = page.locator("#project-name-error");
 
-  // Duplicate name: the message names it, the field is marked and focused.
+  // Duplicate name: the sentence for the service's code, the field is marked and focused.
   await projectMenuAction(page, "新增專案");
   await expect(page.getByRole("dialog", { name: "新增專案" })).toBeVisible();
   await name.fill("核心簽章服務");
@@ -1489,7 +1498,7 @@ test("shows the designed project errors in the dialogs with busy state and focus
   await page.keyboard.press("Escape");
   await expect(page.locator("#project-name-dialog")).toBeVisible();
   release();
-  await expect(error).toHaveText("找不到此專案，可能已被刪除。請重新選擇專案。");
+  await expect(error).toHaveText("Project not found");
   await expect(page.locator("#project-name-submit")).toBeDisabled();
   await expect(page.locator("#project-name-cancel")).toBeFocused();
   await expect(name).not.toHaveAttribute("aria-invalid");
@@ -1552,32 +1561,17 @@ test("shows the no-project state after deleting every project and creates one fr
 // A CycloneDX file with a dependency tree: root → alpha, gamma; alpha → beta.
 function treeSbom() {
   const library = (name, version) => ({ type: "library", name, version, "bom-ref": name, purl: `pkg:npm/${name}@${version}` });
-  return {
-    name: "tree.json",
-    mimeType: "application/json",
-    buffer: Buffer.from(JSON.stringify({
-      bomFormat: "CycloneDX",
-      specVersion: "1.6",
-      version: 1,
-      metadata: { component: { type: "application", name: "fixture", "bom-ref": "root" } },
-      components: [library("alpha", "1.0.0"), library("beta", "2.0.0"), library("gamma", "3.0.0")],
-      dependencies: [
-        { ref: "root", dependsOn: ["alpha", "gamma"] },
-        { ref: "alpha", dependsOn: ["beta"] },
-        { ref: "beta", dependsOn: [] },
-        { ref: "gamma", dependsOn: [] },
-      ],
-    })),
-  };
+  return cyclonedx("tree.json", [library("alpha", "1.0.0"), library("beta", "2.0.0"), library("gamma", "3.0.0")], [
+    { ref: "root", dependsOn: ["alpha", "gamma"] },
+    { ref: "alpha", dependsOn: ["beta"] },
+    { ref: "beta", dependsOn: [] },
+    { ref: "gamma", dependsOn: [] },
+  ]);
 }
 
-// Saves the three-component tree as a version (the shared helper expects one component).
+// Saves the three-component tree as a version.
 async function uploadTree(page, version) {
-  await showHistory(page);
-  await page.locator("#select-sbom-btn").click();
-  await page.locator("#sbom-file-input").setInputFiles(treeSbom());
-  await page.locator("#sbom-modal-preview-btn").click();
-  await expect(page.locator("#sbom-preview-summary")).toContainText(/Components?[:：]?\s*3\b/i);
+  await openPreview(page, treeSbom(), 3);
   await savePreview(page, version);
 }
 
@@ -2052,8 +2046,8 @@ test("compares versions in one table with filter pills, per-side values and its 
   const rows = table.locator("tbody tr");
   await expect(rows).toHaveText([
     /Level 0\s*Vulnerabilities: 4 → 5/,
-    /Changed\s*axios\s*Vulnerable dependency\s*1\.5\.1→1\.6\.0\s*4 → 0\s*7\.5 → —\s*8\.40% → —\s*12\.00% → —/,
-    /Added\s*lodash\s*Known vulnerability\s*4\.17\.20\s*4\s*9\.1\s*Critical\s*Incomplete\s*Incomplete/,
+    /Changed\s*axios\s*Vulnerable dependency\s*1\.5\.1→1\.6\.0\s*4 → 0\s*7\.5\s*8\.40%\s*12\.00%\s*$/,
+    /Added\s*lodash\s*Known vulnerability\s*4\.17\.20\s*4\s*9\.1\s*Critical\s*No data\s*No data/,
     /Level 1\s*Vulnerabilities: 4 → 2/,
     /Removed\s*moment\s*Known vulnerability\s*2\.29\.1\s*2\s*5\.3\s*1\.50%\s*3\.20%/,
     /Added\s*minimist\s*Known vulnerability\s*1\.2\.5\s*1\s*9\.8\s*Critical\s*94\.40%\s*88\.00%/,
@@ -2086,17 +2080,185 @@ test("compares versions in one table with filter pills, per-side values and its 
   await page.keyboard.press("Escape");
   await expect(link).toBeFocused();
 
-  // A new comparison resets the filter; a failed one shows a fixed sentence.
+  // A new comparison resets the filter; a failed one shows the service's text.
   await page.unroute("**/projects/*/diff?*");
   await page.route("**/projects/*/diff?*", route => route.fulfill({ status: 500, json: { error: "internal detail" } }));
   await page.locator("#diff-compare-btn").click();
   const alert = panel.getByRole("alert");
-  await expect(alert).toHaveText("無法比對這兩個版本，請再試一次。");
+  await expect(alert).toHaveText("internal detail");
   await expect(page.locator("#diff-table")).toBeHidden();
   await page.unroute("**/projects/*/diff?*");
   await page.locator("#diff-compare-btn").click();
   await expect(status).not.toHaveText("載入中...");
   await expect(page.getByRole("radio", { name: /^全部/ })).toBeChecked();
+});
+
+// A comparison as the current service sends it: whole-SBOM totals, per-side
+// flags (left out when false), change reasons, withheld maxima and the version
+// actually used. The rows are those of the design's state table.
+const SIDED_DIFF = { data: {
+  total_vulns_a: 11, total_vulns_b: 9,
+  severity_counts_a: { critical: 1, high: 3, medium: 4, low: 2, none: 0, unknown: 1 },
+  severity_counts_b: { critical: 2, high: 2, medium: 3, low: 1, none: 0, unknown: 1 },
+  by_level: {
+    0: { total_vulns_a: 6, total_vulns_b: 7, removed: [],
+         changed: [
+           { name: "axios", version_a: "1.5.1", version_b: "1.6.0", vulns_a: 4, vulns_b: 1, has_vuln: true, has_vuln_a: true, has_vuln_b: true,
+             change_reasons: ["version", "vuln_count", "vuln_risk"], max_cvss_a: "7.5", max_cvss_b: "5.3", max_epss_a: "0.084", max_epss_b: "0.012",
+             max_lev_partial_a: true, max_lev_partial_b: true },
+           { name: "qs", version_a: "6.11.0", version_b: "6.11.0", vulns_a: 2, vulns_b: 2, has_vuln: true, has_vuln_a: true, has_vuln_b: true,
+             change_reasons: ["level"], max_cvss_a: "7.5", max_cvss_b: "7.5", max_epss_a: "0.0042", max_epss_b: "0.0042",
+             max_lev_partial_a: true, max_lev_partial_b: true },
+         ],
+         added: [{ name: "lodash", version_b: "4.17.20", vulns_b: 4, has_vuln: true, has_vuln_b: true, max_cvss_b: "9.1",
+                   max_epss_partial_b: true, max_lev_partial_b: true }] },
+    1: { total_vulns_a: 5, total_vulns_b: 2,
+         removed: [{ name: "moment", version_a: "2.29.1", vulns_a: 2, has_vuln: true, has_vuln_a: true, has_vuln_dep: true, has_vuln_dep_a: true,
+                     max_cvss_a: "5.3", max_epss_a: "0.015", max_lev_partial_a: true }],
+         changed: [
+           { name: "follow-redirects", version_a: "1.15.2", version_b: "1.15.3", vulns_a: 2, vulns_b: 1, has_vuln: true, has_vuln_a: true, has_vuln_b: true,
+             change_reasons: ["version", "vuln_count"], max_cvss_a: "6.5", max_cvss_b: "3.7", max_epss_a: "0.042",
+             max_lev_partial_a: true, max_lev_partial_b: true },
+           { name: "semver", version_a: "7.5.2", version_b: "7.5.2", vulns_a: 1, has_vuln: true, has_vuln_a: true, has_vuln_dep: true, has_vuln_dep_a: true,
+             change_reasons: ["vuln_count", "vuln_dep", "vuln_risk"], max_cvss_a: "7.5", max_epss_a: "0.0042", max_lev_partial_a: true },
+         ],
+         added: [{ name: "acme-build-utils", version_b: "UNKNOWN", effective_version_b: "0.0.8", vulns_b: 1, has_vuln: true, has_vuln_b: true,
+                   max_cvss_b: "5.3", max_epss_b: "0.012", max_lev_partial_b: true }] },
+  },
+} };
+
+test("compare shows the whole-SBOM summary, side-B markers, change reasons, undetermined maxima and the version used", async ({ page, service }) => {
+  await page.goto(service.url);
+  await createProject(page, "Compare sides");
+  await upload(page, sbom("sides-fixture", "1.0.0"), "v1.1.0");
+  await upload(page, sbom("sides-fixture", "2.0.0"), "v1.2.0");
+  await page.route("**/projects/*/diff?*", route => route.fulfill({ json: SIDED_DIFF }));
+  await page.locator("#main-tab-diff").click();
+  await page.locator("#diff-select-a").selectOption("v1.1.0");
+  await page.locator("#diff-select-b").selectOption("v1.2.0");
+  await page.locator("#diff-compare-btn").click();
+
+  // The summary sits between the version selects and the pills.
+  const whole = page.locator("#diff-result .diff-whole");
+  await expect(whole).toHaveText(/^\s*Whole SBOM\s*Total vulnerabilities: 11 → 9\s*Critical\s*1 → 2\s*High\s*3 → 2\s*Medium\s*4 → 3\s*Low\s*2 → 1\s*None\s*0 → 0\s*Unknown\s*1 → 1\s*$/);
+  await expect(whole.locator(".severity-marker")).toHaveText(["Critical", "High", "Medium", "Low", "None", "Unknown"]);
+  const order = await page.locator("#panel-diff").evaluate(panel =>
+    [".diff-controls", ".diff-whole", ".diff-filter"].map(sel => panel.querySelector(sel).getBoundingClientRect().top));
+  expect(order[0]).toBeLessThan(order[1]);
+  expect(order[1]).toBeLessThan(order[2]);
+  await expect(page.locator("#diff-result .diff-summary")).toHaveText("Showing 2 additions, 1 removals, 4 changes");
+  await expect(page.locator("#diff-status")).toHaveText("Showing 2 additions, 1 removals, 4 changes");
+
+  const rows = page.locator("#diff-table tbody tr");
+  await expect(rows).toHaveText([
+    /^\s*Level 0\s*Vulnerabilities: 6 → 7\s*$/,
+    /^\s*~ Changed\s*axios\s*Known vulnerability\s*1\.5\.1→1\.6\.0\s*4 → 1\s*7\.5 → 5\.3\s*Medium\s*8\.40% → 1\.20%\s*Undetermined\s*$/,
+    /^\s*~ Changed\s*qs\s*Known vulnerability\s*Why changed: dependency level changed\s*6\.11\.0→6\.11\.0\s*2\s*7\.5\s*High\s*0\.42%\s*Undetermined\s*$/,
+    /^\s*\+ Added\s*lodash\s*Known vulnerability\s*4\.17\.20\s*4\s*9\.1\s*Critical\s*Undetermined\s*Undetermined\s*$/,
+    /^\s*Level 1\s*Vulnerabilities: 5 → 2\s*$/,
+    /^\s*− Removed\s*moment\s*2\.29\.1\s*2\s*5\.3\s*1\.50%\s*Undetermined\s*$/,
+    /^\s*~ Changed\s*follow-redirects\s*Known vulnerability\s*1\.15\.2→1\.15\.3\s*2 → 1\s*6\.5 → 3\.7\s*Low\s*4\.20% → No data\s*Undetermined\s*$/,
+    /^\s*~ Changed\s*semver\s*Why changed: vulnerability count changed, vulnerable dependencies changed, risk data changed\s*7\.5\.2→7\.5\.2\s*1 → 0\s*7\.5\s*0\.42%\s*Undetermined\s*$/,
+    /^\s*\+ Added\s*acme-build-utils\s*Known vulnerability\s*0\.0\.8\s*Declared as UNKNOWN\s*1\s*5\.3\s*Medium\s*1\.20%\s*Undetermined\s*$/,
+  ]);
+  // Side A's values that are left alone are muted, like a removed row.
+  const semver = rows.filter({ hasText: "semver" });
+  const muted = await semver.locator(".diff-value-old").evaluateAll(els => els.map(el => getComputedStyle(el).color));
+  const removedColour = await rows.filter({ hasText: "moment" }).locator(".diff-number").first().evaluate(el => getComputedStyle(el).color);
+  expect(muted).toEqual([removedColour, removedColour, removedColour]);
+  // The version actually used opens the details; its name says the version shown.
+  await expect(page.getByRole("button", { name: "0.0.8 — acme-build-utils in SBOM v1.2.0" })).toBeVisible();
+
+  // Language switch: every new text follows.
+  await page.locator("#lang-zh").click();
+  await expect(whole).toHaveText(/^\s*整份 SBOM\s*總漏洞數：11 → 9\s*重大\s*1 → 2\s*高\s*3 → 2\s*中\s*4 → 3\s*低\s*2 → 1\s*無\s*0 → 0\s*未知\s*1 → 1\s*$/);
+  await expect(rows.filter({ hasText: "semver" })).toContainText("變更原因：漏洞數改變、相依元件的漏洞狀態改變、弱點風險資料改變");
+  await expect(rows.filter({ hasText: "qs" })).toContainText(/具有已知漏洞\s*變更原因：相依層級改變/);
+  await expect(rows.filter({ hasText: "lodash" })).toHaveText(/無法確定\s*無法確定\s*$/);
+  await expect(rows.filter({ hasText: "follow-redirects" })).toContainText("4.20% → 無資料");
+  await expect(rows.filter({ hasText: "acme-build-utils" })).toContainText(/0\.0\.8\s*宣告為 UNKNOWN/);
+  await expect(page.locator("#diff-table")).not.toContainText(/無完整資料|Incomplete|僅有下限/);
+
+  // Widths: no sideways scroll of the page; the table scrolls in its region;
+  // on a phone the summary stacks with the six levels in two columns.
+  const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  for (const lang of ["zh", "en"]) {
+    if (lang === "en") await page.locator("#lang-en").click();
+    for (const width of [1024, 390, 320]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(whole).toBeVisible();
+      expect(await overflow(), `compare ${lang} at ${width}`).toBeLessThanOrEqual(0);
+      expect(await page.locator("#diff-table").evaluate(table => Array.from(table.querySelectorAll("th, td"))
+        .filter(cell => cell.scrollWidth > cell.clientWidth).map(cell => cell.textContent.trim())), `cells ${lang} at ${width}`).toEqual([]);
+      const lefts = await whole.locator("li").evaluateAll(items => items.map(li => Math.round(li.getBoundingClientRect().left)));
+      const card = await page.locator(".diff-card").boundingBox();
+      const box = await whole.boundingBox();
+      expect(box.x + box.width, `summary inside the card, ${lang} at ${width}`).toBeLessThanOrEqual(card.x + card.width);
+      if (width < 640) {
+        expect(new Set(lefts).size, `two columns, ${lang} at ${width}`).toBe(2);
+        const total = await whole.locator(".diff-whole-total").boundingBox();
+        const first = await whole.locator("li").first().boundingBox();
+        expect(first.y).toBeGreaterThanOrEqual(total.y + total.height);
+      } else {
+        expect(new Set(lefts).size, `one line, ${lang} at ${width}`).toBe(6);
+      }
+    }
+    // The language buttons are in the expanded sidebar (the rail has a menu).
+    await page.setViewportSize({ width: 1280, height: 900 });
+  }
+});
+
+test("compare against saved versions: totals match both previews and a component fixed in B has no marker", async ({ page, service }) => {
+  await page.goto(service.url);
+  await createProject(page, "Compare saved");
+  // A: app-lib uses fixture-remediation 1.0.0 (three findings); B: fixture-remediation
+  // 1.3.0 (one finding) is used directly, so app-lib no longer has a vulnerable
+  // dependency although its version stayed; left-pad's declared version is a placeholder.
+  const before = cyclonedx("before.json", [
+    { type: "library", name: "app-lib", version: "2.0.0", "bom-ref": "app-lib", purl: "pkg:npm/app-lib@2.0.0" },
+    { type: "library", name: "fixture-remediation", version: "1.0.0", "bom-ref": "fixture-remediation", purl: "pkg:npm/fixture-remediation@1.0.0" },
+    { type: "library", name: "left-pad", version: "1.3.0", "bom-ref": "left-pad", purl: "pkg:npm/left-pad@1.3.0" },
+  ], [
+    { ref: "root", dependsOn: ["app-lib", "left-pad"] },
+    { ref: "app-lib", dependsOn: ["fixture-remediation"] },
+    { ref: "fixture-remediation", dependsOn: [] },
+    { ref: "left-pad", dependsOn: [] },
+  ]);
+  const after = cyclonedx("after.json", [
+    { type: "library", name: "app-lib", version: "2.0.0", "bom-ref": "app-lib", purl: "pkg:npm/app-lib@2.0.0" },
+    { type: "library", name: "fixture-remediation", version: "1.3.0", "bom-ref": "fixture-remediation", purl: "pkg:npm/fixture-remediation@1.3.0" },
+    { type: "library", name: "left-pad", version: "UNKNOWN", "bom-ref": "left-pad", purl: "pkg:npm/left-pad@1.3.0" },
+  ]);
+  const summaries = [];
+  for (const [file, version] of [[before, "Before"], [after, "After"]]) {
+    const preview = page.waitForResponse(response => new URL(response.url()).pathname.endsWith("/sboms/preview"));
+    await openPreview(page, file, 3);
+    summaries.push((await (await preview).json()).data.summary);
+    await savePreview(page, version);
+  }
+  const [a, b] = summaries;
+  expect(a.vuln_count).toBeGreaterThan(b.vuln_count);
+  await page.locator("#main-tab-diff").click();
+  await page.locator("#diff-select-a").selectOption("Before");
+  await page.locator("#diff-select-b").selectOption("After");
+  await page.locator("#diff-compare-btn").click();
+  const levels = ["critical", "high", "medium", "low", "none", "unknown"];
+  const names = ["Critical", "High", "Medium", "Low", "None", "Unknown"];
+  await expect(page.locator("#diff-result .diff-whole")).toHaveText(new RegExp(`^\\s*Whole SBOM\\s*Total vulnerabilities: ${a.vuln_count} → ${b.vuln_count}\\s*` +
+    levels.map((level, i) => `${names[i]}\\s*${a.severity_counts[level]} → ${b.severity_counts[level]}`).join("\\s*") + "\\s*$"));
+  const rows = page.locator("#diff-table .diff-row");
+  const appLib = rows.filter({ hasText: "app-lib" });
+  await expect(appLib).toHaveText(/^\s*~ Changed\s*app-lib\s*Why changed: vulnerable dependencies changed\s*2\.0\.0→2\.0\.0/);
+  await expect(appLib.locator(".diff-marker")).toHaveCount(0);
+  const fixture = rows.filter({ hasText: "fixture-remediation" });
+  await expect(fixture.locator(".diff-marker")).toHaveText(["Known vulnerability"]);
+  await expect(fixture.locator(".diff-reasons")).toHaveCount(0);
+  await expect(fixture).toContainText("3 → 1");
+  await expect(rows.filter({ hasText: "left-pad" })).toHaveText(/left-pad\s*1\.3\.0→1\.3\.0\s*B declared as UNKNOWN/);
+  await page.locator("#lang-zh").click();
+  await expect(page.locator("#diff-result .diff-whole")).toContainText(`總漏洞數：${a.vuln_count} → ${b.vuln_count}`);
+  await expect(appLib).toContainText("變更原因：相依元件的漏洞狀態改變");
+  await expect(rows.filter({ hasText: "left-pad" })).toContainText("B 宣告為 UNKNOWN");
 });
 
 test("search panel groups results by category in a fixed order, with its states, keyboard and details", async ({ page, service }) => {
@@ -2250,21 +2412,25 @@ test("import dialog shows the supported formats, the full file name, six severit
   await expect(dialog).toBeHidden();
   await expect(trigger).toBeFocused();
 
-  // Preview errors are told apart by status only; the service's English is not shown.
+  // A failed preview without the service's text: the sentence for its status.
   const file = { ...sbom("fixture-remediation", "1.0.0"), name: "fixture-remediation.cdx.json" };
   const cases = [
     [400, "Could not read this file. Choose a CycloneDX or SPDX JSON SBOM."],
     [413, "The file is larger than the upload limit. Choose a smaller file."],
-    [502, "Could not complete the vulnerability scan: the file may have no components that can be looked up, or the scanning service is unavailable."],
+    [502, "Could not complete the vulnerability scan. The vulnerability data service may be unavailable; try again later."],
     [500, "Could not preview the SBOM. Please try again."],
   ];
   await trigger.click();
   await page.locator("#sbom-file-input").setInputFiles(file);
   for (const [status, text] of cases) {
-    await page.route("**/sboms/preview", route => route.fulfill({ status, json: { error: "XML-formatted SBOM is currently not supported" } }), { times: 1 });
+    await page.route("**/sboms/preview", route => route.fulfill({ status }), { times: 1 });
     await page.locator("#sbom-modal-preview-btn").click();
     await expect(step1Error).toHaveText(text);
   }
+  // With the service's text and no code, that text (whatever the interface language).
+  await page.route("**/sboms/preview", route => route.fulfill({ status: 400, json: { error: "XML-formatted SBOM is currently not supported" } }), { times: 1 });
+  await page.locator("#sbom-modal-preview-btn").click();
+  await expect(step1Error).toHaveText("XML-formatted SBOM is currently not supported");
 
   // While a preview runs, another file cannot be chosen.
   let release;
@@ -2295,7 +2461,7 @@ test("import dialog shows the supported formats, the full file name, six severit
   await expect(versionInput).toHaveAttribute("aria-invalid", "true");
   await expect(page.locator("#sbom-version-hint")).toBeHidden();
 
-  // 409 keeps the service's sentence (duplicate file and duplicate name differ only in text).
+  // A 409 without a code shows the service's sentence.
   await versionInput.fill("Taken");
   await page.route("**/projects/*/sboms", route => route.fulfill({ status: 409, json: { error: "版本「Taken」已存在" } }), { times: 1 });
   await commit.click();
@@ -2303,7 +2469,8 @@ test("import dialog shows the supported formats, the full file name, six severit
   await expect(versionInput).toHaveAttribute("aria-invalid", "false");
   await expect(commit).toBeEnabled();
 
-  // While saving, 「返回」 is disabled; a rejected preview token asks for a new preview.
+  // While saving, 「返回」 is disabled; a rejected preview token locks saving until
+  // a new preview, with the service's text.
   let releaseSave;
   const saving = new Promise(resolve => { releaseSave = resolve; });
   await page.route("**/projects/*/sboms", async route => {
@@ -2314,7 +2481,7 @@ test("import dialog shows the supported formats, the full file name, six severit
   await expect(page.locator("#sbom-modal-back-btn")).toBeDisabled();
   await expect(commit).toHaveText("Saving…");
   releaseSave();
-  await expect(step2Error).toHaveText("The preview has expired. Preview the file again.");
+  await expect(step2Error).toHaveText("invalid preview token; preview the SBOM again");
   await expect(commit).toBeDisabled();
   await expect(page.locator("#sbom-modal-back-btn")).toBeEnabled();
 
@@ -2331,6 +2498,168 @@ test("import dialog shows the supported formats, the full file name, six severit
   await expect(page.locator("#sbom-version-hint")).toHaveText("Enter a version name, for example v1.0.0.");
   await expect(commit).toBeDisabled();
   await expect(versionInput).toHaveAccessibleDescription(/already exists in version First/);
+});
+
+// The service sends a stable code with every error: the interface shows its
+// sentence in the interface language (409 = a name in use OR the same file;
+// 400 = what is wrong with the file), and a language switch re-translates it.
+// The dialogs are modal, so the language buttons behind them are pressed by script.
+async function switchLanguageBehindDialog(page, code) {
+  await page.locator(`#lang-${code}`).evaluate(button => button.click());
+}
+
+test("failed requests show the sentence for the service's code in the interface language", async ({ page, request, service }) => {
+  await page.goto(service.url);
+  await page.locator("#lang-zh").click();
+  const project = await createProject(page, "Shop");
+  const name = page.locator("#project-name-input");
+  const nameError = page.locator("#project-name-error");
+
+  // A project name in use: the field is marked and focused.
+  await projectMenuAction(page, "新增專案");
+  await name.fill("Shop");
+  await page.locator("#project-name-submit").click();
+  await expect(nameError).toHaveText("專案「Shop」已存在，請改用其他名稱。");
+  await expect(name).toHaveAttribute("aria-invalid", "true");
+  await expect(name).toBeFocused();
+  await switchLanguageBehindDialog(page, "en");
+  await expect(nameError).toHaveText("A project named “Shop” already exists. Choose another name.");
+  await switchLanguageBehindDialog(page, "zh");
+  await expect(nameError).toHaveText("專案「Shop」已存在，請改用其他名稱。");
+  await page.locator("#project-name-cancel").click();
+  await expect(page.locator("#project-name-dialog")).toBeHidden();
+
+  // Files the service cannot read: one sentence for each code; the dialog stays on step 1.
+  await showHistory(page);
+  await page.locator("#select-sbom-btn").click();
+  const step1Error = page.locator("#sbom-modal-step1-error");
+  const files = [
+    [{ name: "truncated.json", mimeType: "application/json", buffer: Buffer.from('{"bomFormat": "CycloneDX", "specVersion": "1.5", "components": [') },
+      "此檔案不是有效的 JSON，可能不完整或已損毀。請檢查檔案後重新選擇。",
+      "This file is not valid JSON. It may be incomplete or damaged. Check the file and choose it again."],
+    [{ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("hello world") },
+      "不支援此檔案類型，請選擇 CycloneDX 或 SPDX JSON 格式的 SBOM。",
+      "This file type is not supported. Choose a CycloneDX or SPDX JSON SBOM."],
+    [{ name: "bom.xml", mimeType: "application/xml", buffer: Buffer.from('<?xml version="1.0" encoding="UTF-8"?>\n<bom xmlns="http://cyclonedx.org/schema/bom/1.5" version="1"></bom>') },
+      "目前不支援 XML 格式的 SBOM，請選擇 CycloneDX 或 SPDX JSON 格式的 SBOM。",
+      "SBOMs in XML format are not supported yet. Choose a CycloneDX or SPDX JSON SBOM."],
+  ];
+  for (const [file, zh, en] of files) {
+    await page.locator("#sbom-file-input").setInputFiles(file);
+    await page.locator("#sbom-modal-preview-btn").click();
+    await expect(step1Error).toHaveText(zh);
+    await expect(page.locator("#sbom-modal-preview-btn")).toBeEnabled();
+    await expect(page.locator("#sbom-pick-file-btn")).toBeEnabled();
+    await switchLanguageBehindDialog(page, "en");
+    await expect(step1Error).toHaveText(en);
+    await switchLanguageBehindDialog(page, "zh");
+    await expect(step1Error).toHaveText(zh);
+  }
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#sbom-modal")).toBeHidden();
+
+  await upload(page, sbom("shop-lib", "1.0.0"), "shop1");
+
+  // Another file under a name in use: the name field is marked and focused.
+  const step2Error = page.locator("#sbom-modal-step2-error");
+  const versionInput = page.locator("#sbom-version-input");
+  const commit = page.locator("#sbom-modal-commit-btn");
+  await openPreview(page, sbom("shop-lib", "2.0.0"));
+  await versionInput.fill("shop1");
+  await commit.click();
+  await expect(step2Error).toHaveText("版本「shop1」已存在，請改用其他版本名稱。");
+  await expect(versionInput).toHaveAttribute("aria-invalid", "true");
+  await expect(versionInput).toBeFocused();
+  await expect(versionInput).toHaveAccessibleDescription(/版本「shop1」已存在/);
+  await expect(commit).toBeEnabled();
+  await switchLanguageBehindDialog(page, "en");
+  await expect(step2Error).toHaveText("A version named “shop1” already exists. Choose another name.");
+  await switchLanguageBehindDialog(page, "zh");
+  await expect(step2Error).toHaveText("版本「shop1」已存在，請改用其他版本名稱。");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#sbom-modal")).toBeHidden();
+
+  // The same file saved meanwhile from elsewhere: a message with the existing version.
+  const file = sbom("shop-lib", "3.0.0");
+  await openPreview(page, file);
+  const table = `${service.url}/projects/${project}/sboms`;
+  const { data: parsed } = await (await request.post(`${table}/preview`, { multipart: { file } })).json();
+  expect((await request.post(table, { data: { ...parsed, version: "shop2" } })).status()).toBe(200);
+  await versionInput.fill("shop3");
+  await commit.click();
+  await expect(step2Error).toHaveText("此檔案已存在於版本 shop2，請返回改選其他檔案。");
+  await expect(versionInput).toHaveAttribute("aria-invalid", "false");
+  await expect(commit).toBeEnabled();
+  await switchLanguageBehindDialog(page, "en");
+  await expect(step2Error).toHaveText("This file already exists in version shop2. Go back and choose another file.");
+  await switchLanguageBehindDialog(page, "zh");
+  await expect(step2Error).toHaveText("此檔案已存在於版本 shop2，請返回改選其他檔案。");
+  await expect(page.locator("#sbom-modal")).toBeVisible();
+});
+
+test("an unknown code shows the service's text; a code without meaning or no body shows the fallback", async ({ page, service }) => {
+  await page.goto(service.url);
+  await page.locator("#lang-zh").click();
+  // A code that tells the user nothing: the action's sentence, not the service's English.
+  await page.route("**/projects/*/versions", route => route.fulfill({ status: 500, json: { error: "sql: database is locked", code: "INTERNAL_ERROR" } }), { times: 1 });
+  await createProject(page, "Codes");
+  await showHistory(page);
+  const historyFailure = page.locator("#version-history-list").getByRole("alert");
+  await expect(historyFailure).toHaveText("無法載入版本，請再試一次。");
+  await page.locator("#version-history-list").getByRole("button", { name: "重試" }).click();
+  await expect(page.locator("#version-history-list")).toHaveText("尚無版本，請先新增版本。");
+
+  await page.locator("#select-sbom-btn").click();
+  await page.locator("#sbom-file-input").setInputFiles(sbom("codes-lib", "1.0.0"));
+  const step1Error = page.locator("#sbom-modal-step1-error");
+  // A code the interface does not know (a newer service): its text, unchanged by a language switch.
+  await page.route("**/sboms/preview", route => route.fulfill({ status: 400, json: { error: "Quota exceeded for today", code: "QUOTA_EXCEEDED" } }), { times: 1 });
+  await page.locator("#sbom-modal-preview-btn").click();
+  await expect(step1Error).toHaveText("Quota exceeded for today");
+  await switchLanguageBehindDialog(page, "en");
+  await expect(step1Error).toHaveText("Quota exceeded for today");
+  // Neither code nor text: the fallback for the status, which re-translates.
+  await page.route("**/sboms/preview", route => route.fulfill({ status: 400, json: {} }), { times: 1 });
+  await page.locator("#sbom-modal-preview-btn").click();
+  await expect(step1Error).toHaveText("Could not read this file. Choose a CycloneDX or SPDX JSON SBOM.");
+  await switchLanguageBehindDialog(page, "zh");
+  await expect(step1Error).toHaveText("無法讀取此檔案，請選擇 CycloneDX 或 SPDX JSON 格式的 SBOM。");
+});
+
+test("a hostile service message stays inert text and wraps at 1440, 1024, 390 and 320", async ({ page, service }) => {
+  const hostile = `<img src=x onerror="window.__injected = 1"><b>bold</b> "quoted" & ${"x".repeat(400)} 中文說明`;
+  await page.goto(service.url);
+  await createProject(page, "Hostile");
+  await page.route("**/projects/*/versions", route => route.fulfill({ status: 500, json: { error: hostile } }));
+  await page.route("**/sboms/preview", route => route.fulfill({ status: 400, json: { error: hostile } }));
+  const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  // The message keeps inside its box, and the box inside the given container.
+  const fits = (locator, container) => locator.evaluate((el, selector) => {
+    const box = el.getBoundingClientRect();
+    const outer = el.closest(selector).getBoundingClientRect();
+    return el.scrollWidth <= el.clientWidth && box.left >= outer.left - 0.5 && box.right <= outer.right + 0.5;
+  }, container);
+  for (const width of [1440, 1024, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.reload();
+    await showHistory(page);
+    const failure = page.locator("#version-history-list").getByRole("alert");
+    await expect(failure).toHaveText(hostile);
+    expect(await fits(failure, "#version-history-list"), `history message at ${width}`).toBe(true);
+    expect(await overflow(), `history at ${width}`).toBeLessThanOrEqual(0);
+
+    await page.locator("#select-sbom-btn").click();
+    await page.locator("#sbom-file-input").setInputFiles(sbom("hostile-lib", "1.0.0"));
+    await page.locator("#sbom-modal-preview-btn").click();
+    const error = page.locator("#sbom-modal-step1-error");
+    await expect(error).toHaveText(hostile);
+    expect(await fits(error, "#sbom-modal"), `import message at ${width}`).toBe(true);
+    expect(await overflow(), `import at ${width}`).toBeLessThanOrEqual(0);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#sbom-modal")).toBeHidden();
+  }
+  await expect(page.locator("#version-history-list img, #version-history-list b, #sbom-modal img, #sbom-modal b")).toHaveCount(0);
+  expect(await page.evaluate(() => window.__injected)).toBeUndefined();
 });
 
 // On macOS, WebKit's Tab stops on buttons and links only with Option (Alt).
@@ -2865,19 +3194,32 @@ test("every tutorial text follows the language, illustrations included, and the 
 test("a failed topology shows one line with Retry, and the report button shows its busy state", async ({ page, service }) => {
   await page.goto(service.url);
   await createProject(page, "Topology states");
-  // Every topology request fails until 「重試」 (opening the new tab may ask more than once).
-  let topologyFails = true;
+  // Every topology request fails until 「重試」 (opening the new tab may ask more
+  // than once): first without a body, then with the service's text.
+  let topologyReply = "empty";
   await page.route(url => new URL(url).pathname.endsWith("/topology"), route =>
-    topologyFails ? route.fulfill({ status: 500, json: { error: "internal detail" } }) : route.continue());
+    topologyReply === "empty" ? route.fulfill({ status: 500 })
+      : topologyReply === "text" ? route.fulfill({ status: 500, json: { error: "internal detail" } })
+        : route.continue());
   await upload(page, sbom("state-lib", "1.0.0"), "R1");
   const panel = page.locator("#tab-content");
   const failure = panel.getByRole("alert");
+  // No text from the service: the translated sentence, which follows the language.
   await expect(failure).toHaveText("Could not process the data. Please try again.");
-  await expect(panel).not.toContainText("internal detail");
   await page.locator("#lang-zh").evaluate(button => button.click());
   await expect(failure).toHaveText("資料處理失敗，請再試一次。");
   await page.locator("#lang-en").evaluate(button => button.click());
-  topologyFails = false;
+  await expect(failure).toHaveText("Could not process the data. Please try again.");
+  // The service's text replaces it and stays on a language change.
+  topologyReply = "text";
+  await panel.getByRole("button", { name: "Retry" }).click();
+  await expect(failure).toHaveText("internal detail");
+  await page.locator("#lang-zh").evaluate(button => button.click());
+  await expect(failure).toHaveText("internal detail");
+  await expect(panel.getByRole("button", { name: "重試" })).toBeVisible();
+  await page.locator("#lang-en").evaluate(button => button.click());
+  await expect(failure).toHaveText("internal detail");
+  topologyReply = "ok";
   await panel.getByRole("button", { name: "Retry" }).click();
   await expect(panel.getByRole("heading", { name: "R1" })).toBeFocused();
   await expect(page.locator("#active-topology").getByRole("button", { name: "state-lib" })).toBeVisible();
@@ -2993,4 +3335,318 @@ test("a press that does not move focus still leaves focus where the flows expect
   await input.evaluate(element => element.blur());
   await expect(popover).toBeHidden();
   await expect(input).toHaveValue("alpha");
+});
+
+// A file the parser rejects: the sentence is in the interface language and the
+// service's own reason (which names the field) stays under it as it is.
+test("a file the parser rejects shows the translated sentence with the service's reason under it", async ({ page, service }) => {
+  await page.goto(service.url);
+  await createProject(page, "Parse detail");
+  await showHistory(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("#select-sbom-btn").click();
+  const broken = { bomFormat: "CycloneDX", specVersion: "1.5", version: 1, components: [{ type: "library", name: "a", version: 5 }] };
+  await page.locator("#sbom-file-input").setInputFiles({ name: "broken.cdx.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(broken)) });
+  await page.locator("#sbom-modal-preview-btn").click();
+  const error = page.locator("#sbom-modal-step1-error");
+  const sentence = error.locator(".failure-sentence");
+  const detail = error.locator(".failure-detail");
+  await expect(sentence).toHaveText("Could not read this CycloneDX SBOM: its content does not follow the CycloneDX format. Check the file and choose it again.");
+  await expect(detail).toContainText("Error parsing CycloneDX SBOM");
+  // The exact wording of the reason depends on the Go version the service was
+  // built with; it names the field either way.
+  await expect(detail).toContainText(/components.*version/);
+  const reason = await detail.textContent();
+  // The reason sits under the sentence and stays inside the message box.
+  const boxes = await error.evaluate(el => {
+    const rect = node => { const r = node.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, right: r.right }; };
+    return { box: rect(el), sentence: rect(el.querySelector(".failure-sentence")), detail: rect(el.querySelector(".failure-detail")),
+      sideways: document.documentElement.scrollWidth > document.documentElement.clientWidth };
+  });
+  expect(boxes.detail.top).toBeGreaterThanOrEqual(boxes.sentence.bottom);
+  expect(boxes.detail.right).toBeLessThanOrEqual(boxes.box.right);
+  expect(boxes.sideways).toBe(false);
+
+  // The dialog is modal: the language button is pressed by script.
+  await page.locator("#lang-zh").evaluate(button => button.click());
+  await expect(sentence).toHaveText("無法讀取此 CycloneDX SBOM：內容不符合 CycloneDX 格式。請檢查檔案後重新選擇。");
+  await expect(detail).toHaveText(reason);
+
+  // Another attempt clears both lines.
+  await page.locator("#sbom-file-input").setInputFiles(sbom("lodash", "4.17.21"));
+  await page.locator("#sbom-modal-preview-btn").click();
+  await expect(page.locator("#sbom-preview-summary")).toBeVisible();
+  await expect(error).toHaveText("");
+});
+
+// A component without a purl cannot be queried for vulnerabilities.
+function unqueriedLibrary(name, version = "3.2.0") {
+  return { type: "library", name, version, "bom-ref": name };
+}
+
+// Preview elements of the components that were not queried.
+const queryNotice = page => page.locator("#sbom-query-notice");
+const previewRow = (page, name) => page.locator("#sbom-preview-summary").getByRole("button", { name: new RegExp(`^${name}`) });
+
+test("components that were not queried: partial notice, the mark in the preview and the reason in the details", async ({ page, service }) => {
+  await page.goto(service.url);
+  await createProject(page, "Not queried");
+  // internal-billing uses the vulnerable component: it carries both markers.
+  const file = cyclonedx("partial.cdx.json", [
+    { type: "library", name: "fixture-remediation", version: "1.0.0", "bom-ref": "fixture-remediation", purl: "pkg:npm/fixture-remediation@1.0.0" },
+    unqueriedLibrary("internal-billing"),
+  ], [
+    { ref: "root", dependsOn: ["fixture-remediation", "internal-billing"] },
+    { ref: "fixture-remediation", dependsOn: [] },
+    { ref: "internal-billing", dependsOn: ["fixture-remediation"] },
+  ]);
+  await openPreview(page, file, 2);
+
+  // The counts of the queried component, then the notice (singular in English).
+  const summary = page.locator("#sbom-preview-summary .sbom-summary");
+  await expect(summary).toContainText("Vulnerabilities: 3");
+  await expect(page.getByRole("list", { name: "Findings by severity" }).getByRole("listitem"))
+    .toHaveText([/Critical\s+1/, /High\s+0/, /Medium\s+0/, /Low\s+1/, /None\s+0/, /Unknown\s+1/]);
+  await expect(queryNotice(page)).toHaveText("1 component was not queried for vulnerabilities. It is marked Not queried in the list, and the counts above do not include it.");
+  await expect(queryNotice(page)).toHaveClass(/status-msg-info/);
+  await expect(previewRow(page, "internal-billing").locator(".query-mark")).toHaveText("Not queried");
+  await expect(previewRow(page, "internal-billing").locator(".topology-status, .query-mark")).toHaveText(["Vulnerable dependency", "Not queried"]);
+  await expect(previewRow(page, "fixture-remediation").locator(".query-mark")).toHaveCount(0);
+  await expect(previewRow(page, "fixture-remediation")).toContainText("Known vulnerability");
+  // Partial: the group headers keep their counts.
+  await expect(page.locator("#sbom-preview-summary .topology-group-count").filter({ hasText: exactText("3 vulnerabilities") })).toHaveCount(1);
+
+  // Its details: the mark instead of a count, the reason, no remediation.
+  await previewRow(page, "internal-billing").click();
+  const details = page.getByRole("dialog", { name: /^Component details for internal-billing/ });
+  await expect(details).toBeVisible();
+  await expect(details.locator(".cd-count-row .query-mark")).toHaveText("Not queried");
+  await expect(details.locator(".cd-count")).toHaveCount(0);
+  await expect(details.getByText("The SBOM has no package URL (purl) for this component, so it was not queried for vulnerabilities.")).toBeVisible();
+  await expect(details.locator(".cd-remediation")).toHaveCount(0);
+  await expect(details).not.toContainText("No vulnerabilities found for this component.");
+  await details.getByRole("button", { name: "Back to preview results" }).click();
+  await expect(details).toBeHidden();
+
+  // The queried component keeps its count and remediation.
+  await previewRow(page, "fixture-remediation").click();
+  const queried = page.getByRole("dialog", { name: /^Component details for fixture-remediation/ });
+  await expect(queried.locator(".cd-count")).toHaveText("3");
+  await expect(queried.locator(".cd-remediation")).toHaveCount(1);
+  await expect(queried.locator(".query-mark")).toHaveCount(0);
+  await queried.getByRole("button", { name: "Back to preview results" }).click();
+
+  // The texts follow the language.
+  await switchLanguageBehindDialog(page, "zh");
+  await expect(queryNotice(page)).toHaveText("1 個元件未查詢弱點，已在清單中標示「未查詢」；上方的弱點數量不含這些元件。");
+  await expect(previewRow(page, "internal-billing").locator(".query-mark")).toHaveText("未查詢");
+  await switchLanguageBehindDialog(page, "en");
+  await expect(queryNotice(page)).toHaveText(/^1 component was not queried/);
+
+  // Saved, the details of the version tab give the same reason.
+  await savePreview(page, "Partial 1.0");
+  await page.locator("#active-topology").getByRole("button", { name: "internal-billing" }).click();
+  const drawer = page.locator("#component-drawer-content");
+  await expect(drawer.locator(".cd-count-row .query-mark")).toHaveText("Not queried");
+  await expect(drawer).toContainText("The SBOM has no package URL (purl) for this component, so it was not queried for vulnerabilities.");
+  await expect(drawer.locator(".cd-remediation")).toHaveCount(0);
+  await page.locator("#lang-zh").click();
+  await expect(drawer.locator(".cd-count-row .query-mark")).toHaveText("未查詢");
+  await expect(drawer).toContainText("SBOM 未提供此元件的套件識別碼（purl），因此未查詢弱點。");
+});
+
+test("nothing queried: the summary says so, every component carries the mark, and the version can be saved", async ({ page, service }) => {
+  await page.goto(service.url);
+  await createProject(page, "Nothing queried");
+  const file = cyclonedx("unqueried.cdx.json", [unqueriedLibrary("internal-billing"), unqueriedLibrary("internal-ledger", "1.0.0")]);
+  const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  // Every part of the preview stays inside the dialog.
+  const outside = () => page.locator("#sbom-modal").evaluate(dialog => {
+    const box = dialog.getBoundingClientRect();
+    return [...dialog.querySelectorAll("#sbom-preview-summary *")].filter(el => {
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && (r.right > box.right + 0.5 || r.left < box.left - 0.5);
+    }).map(el => el.className || el.tagName);
+  });
+  await openPreview(page, file, 2);
+  const summary = page.locator("#sbom-preview-summary .sbom-summary");
+  await expect(summary).toContainText("Vulnerabilities: not queried");
+  await expect(page.locator("#sbom-preview-summary .sbom-severity-list")).toHaveCount(0);
+  await expect(queryNotice(page)).toHaveText("No component could be queried for vulnerabilities, so the counts do not mean there are none. You can still save this version.");
+  await expect(queryNotice(page)).toHaveClass(/status-msg-warning/);
+  await expect(page.locator("#sbom-preview-summary .topology-group-count")).toHaveText("Not queried");
+  await expect(page.locator("#sbom-preview-summary .topology-row .query-mark")).toHaveText(["Not queried", "Not queried"]);
+  await expect(page.locator("#sbom-modal-commit-btn")).toBeEnabled();
+
+  await switchLanguageBehindDialog(page, "zh");
+  await expect(summary).toContainText("弱點數量：未查詢");
+  await expect(queryNotice(page)).toHaveText("無法查詢任何元件的弱點，弱點數量不代表沒有漏洞。仍可建立此版本。");
+  await expect(page.locator("#sbom-preview-summary .topology-group-count")).toHaveText("未查詢");
+  for (const width of [1024, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect(await overflow(), `not queried preview at ${width}`).toBeLessThanOrEqual(0);
+    expect(await outside(), `not queried preview at ${width}`).toEqual([]);
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await savePreview(page, "Unqueried 1.0");
+
+  // A partial preview with a long English notice also fits on a phone.
+  await page.locator("#lang-en").click();
+  await openPreview(page, cyclonedx("partial-two.cdx.json", [
+    { type: "library", name: "fixture-library", version: "1.0.0", "bom-ref": "fixture-library", purl: "pkg:npm/fixture-library@1.0.0" },
+    unqueriedLibrary("internal-billing", "4.0.0"), unqueriedLibrary("internal-ledger", "2.0.0"),
+  ]), 3);
+  await expect(queryNotice(page)).toHaveText("2 components were not queried for vulnerabilities. They are marked Not queried in the list, and the counts above do not include them.");
+  for (const width of [1024, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect(await overflow(), `partial preview at ${width}`).toBeLessThanOrEqual(0);
+    expect(await outside(), `partial preview at ${width}`).toEqual([]);
+  }
+});
+
+// The version actually used and a malicious-package advisory in the details of
+// a version tab (mocked details, as the service returns them).
+test("details show the version actually used and mark a malicious-package advisory", async ({ page, service }) => {
+  await page.goto(service.url);
+  await createProject(page, "Used version");
+  await uploadTree(page, "R1");
+  const components = {
+    alpha: { name: "alpha", version: "UNKNOWN", effective_version: "0.0.8", licences: "MIT", vuln_number: 1,
+      vulns: [{ id: "CVE-2025-13465", cvss_score: "5.3", epss: "0.0214" }] },
+    beta: { name: "beta", version: "3.3.6", licences: "MIT", vuln_number: 2,
+      vulns: [{ id: "MAL-2025-41190", summary: "Malicious code" }, { id: "GHSA-aaaa-bbbb-cccc", aliases: ["CVE-2024-1"], cvss_score: "5.0" }],
+      remediation: { priority: "urgent", driver_id: "MAL-2025-41190", installed_confirmed: true, installed_version: "3.3.6",
+        kev_status: "unlisted", driver_kev_status: "unlisted", malicious: true, covered: 0, total: 2 } },
+  };
+  await page.route("**/topology/component?*", route => {
+    const name = new URL(route.request().url()).searchParams.get("component");
+    return route.fulfill({ contentType: "application/json", body: JSON.stringify({ data: components[name] }) });
+  });
+  await page.route("**/topology/component/vuln-dep?*", route => route.fulfill({ contentType: "application/json", body: JSON.stringify({ data: [] }) }));
+  await page.getByRole("tab", { name: "R1", exact: true }).click();
+  const topology = page.locator("#active-topology");
+  const drawer = page.locator("#component-drawer");
+  const content = page.locator("#component-drawer-content");
+  const versionField = content.locator(".cd-info-item").filter({ has: page.locator(".cd-info-label", { hasText: /^(Version|版本)$/ }) });
+
+  // The version actually used in the title and the field, the declared placeholder under it.
+  await topology.getByRole("button", { name: "alpha", exact: true }).click();
+  await expect(page.locator("#component-drawer-title")).toHaveText("Component details for alpha (Version: R1 · 0.0.8)");
+  await expect(versionField.locator(".cd-info-value")).toHaveText("0.0.8");
+  await expect(versionField.locator(".cd-info-note")).toHaveText("Declared as UNKNOWN");
+  await page.locator("#lang-zh").click();
+  await expect(versionField.locator(".cd-info-note")).toHaveText("宣告為 UNKNOWN");
+  await expect(page.locator("#component-drawer-title")).toHaveText("元件詳細資訊：alpha（版本：R1 · 0.0.8）");
+
+  // The malicious advisory: the mark row under the label, the single confirm sentence, the mark in its row only.
+  await topology.getByRole("button", { name: "beta", exact: true }).click();
+  const remediation = content.locator(".cd-remediation");
+  await expect(remediation.locator(".remediation-label")).toHaveText("立即處理");
+  await expect(remediation.getByRole("heading", { name: "處理方式", exact: true })).toBeVisible();
+  await expect(remediation.getByRole("heading", { name: "如何確認完成", exact: true })).toHaveCount(0);
+  await expect(remediation.locator(".cd-malicious")).toHaveText(/^\s*惡意套件\s+MAL-2025-41190\s*$/);
+  await expect(remediation).toContainText("此版本經公告含有惡意程式碼。請停止使用並移除，改用未受影響的版本或其他套件，並檢查曾安裝此版本的環境是否受到影響。");
+  await expect(remediation).toContainText("決定順位的弱點：MAL-2025-41190 · 惡意套件");
+  await expect(remediation).not.toContainText("驗測後匯入新版 SBOM");
+  const rows = content.locator(".cd-vuln-header");
+  await expect(rows.nth(0).locator(".malicious-mark")).toHaveText("惡意套件");
+  await expect(rows.nth(1).locator(".malicious-mark")).toHaveCount(0);
+  await expect(versionField.locator(".cd-info-note")).toHaveCount(0);
+  // Not by colour alone: the mark has a shape beside its word.
+  const icon = await rows.nth(0).locator(".malicious-mark").evaluate(el => {
+    const style = getComputedStyle(el, "::before");
+    return { width: style.width, mask: style.maskImage || style.webkitMaskImage };
+  });
+  expect(icon.width).toBe("14px");
+  expect(icon.mask).toContain("svg");
+  await page.locator("#lang-en").click();
+  await expect(remediation.locator(".cd-malicious")).toHaveText(/^\s*Malicious package\s+MAL-2025-41190\s*$/);
+  await expect(remediation.locator(".remediation-label")).toHaveText("Act immediately");
+  await expect(remediation).toContainText("This version is reported to contain malicious code. Stop using it and remove it, switch to an unaffected version or another package, and check the systems where it was installed.");
+  await expect(rows.nth(0)).toContainText("Malicious package");
+
+  // Phone widths: no sideways scroll, in the sheet as well.
+  const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  const sheetOverflow = () => content.evaluate(el => el.scrollWidth - el.clientWidth);
+  for (const width of [1024, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(drawer).toBeVisible();
+    // The drawer becomes a sheet when the width crosses the phone breakpoint;
+    // measure once the layout has settled.
+    await expect.poll(overflow, { message: `malicious details at ${width}` }).toBeLessThanOrEqual(0);
+    await expect.poll(sheetOverflow, { message: `malicious details sheet at ${width}` }).toBeLessThanOrEqual(0);
+  }
+  await page.keyboard.press("Escape");
+  await topology.getByRole("button", { name: "alpha", exact: true }).click();
+  await expect(versionField.locator(".cd-info-note")).toHaveText("Declared as UNKNOWN");
+  await expect.poll(sheetOverflow, { message: "used version at 320" }).toBeLessThanOrEqual(0);
+});
+
+// How the file was read: the service's real preview of a CycloneDX 1.8 file,
+// of a file without dependency relations, and of a placeholder version.
+test("the import preview says when a file was read as an older CycloneDX version or has no dependency relations", async ({ page, service }) => {
+  await page.goto(service.url);
+  await createProject(page, "Read notices");
+  const spec = page.locator("#sbom-spec-notice");
+  const noDeps = page.locator("#sbom-dependency-notice");
+  const notices = page.locator("#sbom-preview-summary > .status-msg");
+  const library = (name, version = "1.0.0", purlVersion = version) => ({ type: "library", name, version, "bom-ref": name, purl: `pkg:npm/${name}@${purlVersion}` });
+
+  // A CycloneDX 1.8 file with a component that cannot be queried: the spec notice comes first.
+  const file = cyclonedx("cyclonedx-1.8.cdx.json", [library("fixture-library"), unqueriedLibrary("internal-billing")]);
+  const doc = JSON.parse(file.buffer.toString());
+  doc.specVersion = "1.8";
+  file.buffer = Buffer.from(JSON.stringify(doc));
+  await openPreview(page, file, 2);
+  await expect(spec).toHaveText("This file declares CycloneDX 1.8 and was read as CycloneDX 1.7; fields added after CycloneDX 1.7 were not read.");
+  await expect(spec).toHaveClass(/status-msg-info/);
+  expect(await notices.evaluateAll(list => list.map(el => el.id))).toEqual(["sbom-spec-notice", "sbom-query-notice"]);
+  await expect(noDeps).toHaveCount(0);
+  await switchLanguageBehindDialog(page, "zh");
+  await expect(spec).toHaveText("此檔案宣告為 CycloneDX 1.8，已依 CycloneDX 1.7 讀取；CycloneDX 1.7 之後新增的欄位未讀取。");
+  const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  for (const width of [1024, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect(await overflow(), `spec notice at ${width}`).toBeLessThanOrEqual(0);
+    expect(await spec.evaluate(el => el.scrollWidth - el.clientWidth), `spec notice text at ${width}`).toBeLessThanOrEqual(0);
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await switchLanguageBehindDialog(page, "en");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#sbom-modal")).toBeHidden();
+
+  // No dependency relations, and a placeholder version whose purl names the version used.
+  const flat = cyclonedx("flat.cdx.json", [library("fixture-library"), library("fixture-remediation", "UNKNOWN", "1.0.0")]);
+  const flatDoc = JSON.parse(flat.buffer.toString());
+  delete flatDoc.dependencies;
+  flat.buffer = Buffer.from(JSON.stringify(flatDoc));
+  await openPreview(page, flat, 2);
+  await expect(noDeps).toHaveText("This SBOM has no dependency relationships, so all components are listed as directly used.");
+  await expect(noDeps).toHaveClass(/status-msg-info/);
+  await expect(spec).toHaveCount(0);
+  await switchLanguageBehindDialog(page, "zh");
+  await expect(noDeps).toHaveText("此 SBOM 未提供相依關係，所有元件皆列為直接使用之元件。");
+  await switchLanguageBehindDialog(page, "en");
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect(await overflow(), `no-dependency notice at ${width}`).toBeLessThanOrEqual(0);
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  await page.locator("#sbom-preview-summary").getByRole("button", { name: /^fixture-remediation/ }).click();
+  const details = page.getByRole("dialog", { name: /^Component details for fixture-remediation/ });
+  await expect(details).toBeVisible();
+  await expect(page.locator("#component-modal-title")).toHaveText("Component details for fixture-remediation (Preview: flat.cdx.json · 1.0.0)");
+  const versionField = details.locator(".cd-info-item").filter({ has: page.locator(".cd-info-label", { hasText: /^Version$/ }) });
+  await expect(versionField.locator(".cd-info-value")).toHaveText("1.0.0");
+  await expect(versionField.locator(".cd-info-note")).toHaveText("Declared as UNKNOWN");
+  await switchLanguageBehindDialog(page, "zh");
+  await expect(versionField.locator(".cd-info-note")).toHaveText("宣告為 UNKNOWN");
+  await switchLanguageBehindDialog(page, "en");
+  await details.getByRole("button", { name: "Back to preview results" }).click();
+  await expect(details).toBeHidden();
+  // A component with a real version keeps it, without a note.
+  await page.locator("#sbom-preview-summary").getByRole("button", { name: /^fixture-library/ }).click();
+  const plain = page.getByRole("dialog", { name: /^Component details for fixture-library/ });
+  await expect(plain.locator(".cd-info-note")).toHaveCount(0);
 });

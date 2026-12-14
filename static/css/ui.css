@@ -85,13 +85,91 @@
   min-inline-size: 0;
 }
 
+/* A failure's sentence with the service's own detail under it (what the parser
+   found wrong in the file). */
+.failure-sentence,
+.failure-detail {
+  display: block;
+}
+
+.failure-detail {
+  margin-block-start: var(--space-4);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: var(--line-sm);
+  overflow-wrap: anywhere;
+}
+
 @media (forced-colors: active) {
   .status-msg-error::before,
   .status-msg-warning::before,
-  .topology-status::before {
+  .topology-status::before,
+  .query-mark::before,
+  .malicious-mark::before {
     background-color: CanvasText;
     forced-color-adjust: none;
   }
+}
+
+/* 「未查詢」: the service did not query the component for vulnerabilities.
+   Quiet and neutral: a dashed circle and the word, never colour alone. Used in
+   the preview's component rows and in the component details' count row. */
+.query-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-4);
+  color: var(--color-text-muted);
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  font-weight: 500;
+  line-height: var(--line-md);
+  white-space: nowrap;
+}
+
+html:lang(en) .query-mark {
+  font-family: var(--font-sans-latin);
+}
+
+.query-mark::before {
+  content: "";
+  flex: none;
+  inline-size: 14px;
+  block-size: 14px;
+  background-color: currentColor;
+  -webkit-mask: var(--icon-not-queried) center / contain no-repeat;
+  mask: var(--icon-not-queried) center / contain no-repeat;
+}
+
+/* 「惡意套件」: the advisory reports the package as malicious. A filled circle
+   with a cross and the word (never colour alone); the word keeps the main
+   text colour, red is only the circle's. Used in the remediation block and in
+   the finding rows of the component details. */
+.malicious-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-4);
+  color: var(--color-text-main);
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  font-weight: 500;
+  line-height: var(--line-md);
+  white-space: nowrap;
+}
+
+html:lang(en) .malicious-mark {
+  font-family: var(--font-sans-latin);
+}
+
+.malicious-mark::before {
+  content: "";
+  flex: none;
+  inline-size: 14px;
+  block-size: 14px;
+  background-color: var(--color-status-error);
+  -webkit-mask: var(--icon-malicious) center / contain no-repeat;
+  mask: var(--icon-malicious) center / contain no-repeat;
 }
 
 /* "Known vulnerability" / "Vulnerable dependency" lines in search results */

@@ -354,6 +354,20 @@ html:lang(en) .topology-status {
   mask: var(--icon-warning) center / contain no-repeat;
 }
 
+/* Two markers (「相依元件具有漏洞」 then 「未查詢」) stay together at the end of
+   the row and move under the name together when the row is too narrow. */
+.topology-row:has(> .topology-marks) {
+  flex-wrap: wrap;
+  row-gap: var(--space-4);
+}
+
+.topology-marks {
+  display: inline-flex;
+  flex: none;
+  gap: var(--space-16);
+  margin-inline-start: auto;
+}
+
 .topology-status-direct::before {
   background-color: var(--color-status-error);
 }

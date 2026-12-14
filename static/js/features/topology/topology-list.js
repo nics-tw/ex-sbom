@@ -135,13 +135,16 @@ import { levelShown, matchingComponents } from "./topology-filter.js";
       };
     }
 
-    // The rows of a level; the import preview uses them too.
+    // The rows of a level; the import preview uses them too. A component in
+    // level.components_unqueried (only the preview knows them) carries the mark
+    // 「未查詢」, after 「相依元件具有漏洞」 when it has both.
     export function buildRows(level, components, row) {
       const list = document.createElement("ul");
       list.setAttribute("role", "list");
       list.className = "topology-list";
       const vulnerable = new Set(level.components_with_vuln ?? []);
       const vulnerableDependencies = new Set(level.components_with_vuln_dep ?? []);
+      const unqueried = new Set(level.components_unqueried ?? []);
 
       for (const component of components) {
         const item = document.createElement("li");
@@ -157,6 +160,21 @@ import { levelShown, matchingComponents } from "./topology-filter.js";
           status.className = direct ? "topology-status topology-status-direct" : "topology-status topology-status-dependency";
           localizeText(status, direct ? "topologyVulnerableComponent" : "topologyVulnerableDependency");
           button.appendChild(status);
+        }
+        if (unqueried.has(component)) {
+          const mark = document.createElement("span");
+          mark.className = "query-mark";
+          localizeText(mark, "queryNotQueried");
+          // With a marker before it, both stay together (see .topology-marks).
+          const marker = button.querySelector(".topology-status");
+          if (marker) {
+            const marks = document.createElement("span");
+            marks.className = "topology-marks";
+            marks.append(marker, mark);
+            button.appendChild(marks);
+          } else {
+            button.appendChild(mark);
+          }
         }
         if (row.isSelected(level, component)) {
           button.setAttribute("aria-current", "true");

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import { localizeText } from "../../shared/dom.js";
+import { failureMessage, failureCode } from "../../shared/api.js";
 import { openDialog, closeDialog, isDialogBusy, setDialogBusy, setFieldError } from "../../shared/dialog.js";
 
     // ═══════════════════════════════════════════════════════════════════════════
@@ -13,18 +14,30 @@ import { openDialog, closeDialog, isDialogBusy, setDialogBusy, setFieldError } f
     // shows the outcome in the version history card.
     // ═══════════════════════════════════════════════════════════════════════════
 
-    // The message for a failed rename, from its HTTP status: 409 a name in use,
-    // 404 a version that no longer exists, anything else a generic retry.
+    // What a failed rename means: a name in use, a version (or its project) that
+    // no longer exists, or a generic retry — from the service's code when it
+    // sent a known one, else from the HTTP status (409, 404). The key decides the
+    // flow and is the fallback sentence when the code has no sentence of its own
+    // and the service gave no text (failureMessage).
     export function versionRenameErrorKey(error) {
+      const code = failureCode(error);
+      if (code === "VERSION_EXISTS") return "versionNameTaken";
+      if (code === "SBOM_NOT_FOUND" || code === "PROJECT_NOT_FOUND") return "versionNotFound";
+      if (code) return "versionRenameFailed";
       if (error?.status === 409) return "versionNameTaken";
       if (error?.status === 404) return "versionNotFound";
       return "versionRenameFailed";
     }
 
-    // The card's message for a failed delete.
+    // The card's fallback sentence for a failed delete (code first, then status).
     export function versionDeleteErrorKey(error) {
+      const code = failureCode(error);
+      if (code) return code === "SBOM_NOT_FOUND" || code === "PROJECT_NOT_FOUND" ? "versionDeleteNotFound" : "versionDeleteFailed";
       return error?.status === 404 ? "versionDeleteNotFound" : "versionDeleteFailed";
     }
+
+    // A delete of a version that is gone keeps the card's own sentence for it.
+    export const VERSION_DELETE_KEYS = { SBOM_NOT_FOUND: "versionDeleteNotFound" };
 
     export const VersionDialogs = {
       _rename: null,
@@ -128,13 +141,14 @@ import { openDialog, closeDialog, isDialogBusy, setDialogBusy, setFieldError } f
           if (this._rename !== mode) return;
           setDialogBusy(dialog, false);
           const key = versionRenameErrorKey(e);
+          const message = failureMessage(e, key);
           if (key === "versionNotFound") {
             mode.gone = true;
-            setFieldError(input, error, key, [], { invalid: false });
+            setFieldError(input, error, message, [], { invalid: false });
             submit.disabled = true;
             document.getElementById("version-rename-cancel").focus();
           } else {
-            setFieldError(input, error, key, key === "versionNameTaken" ? [name] : [], { invalid: key === "versionNameTaken" });
+            setFieldError(input, error, message, key === "versionNameTaken" ? [name] : [], { invalid: key === "versionNameTaken" });
             input.focus();
           }
           return;

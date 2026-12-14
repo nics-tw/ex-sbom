@@ -2,8 +2,8 @@
 
 import { State, updateState } from "../../shared/state.js";
 import { t } from "../../shared/i18n.js";
-import { localizeText } from "../../shared/dom.js";
-import { Api } from "../../shared/api.js";
+import { localizeText, showFailure, failureHtml } from "../../shared/dom.js";
+import { Api, failureMessage, responseError } from "../../shared/api.js";
 import { RequestSlot } from "../../shared/request-slot.js";
 import { ComponentDrawer } from "../component-dialog/component-dialog.js";
 import { TabBar, tabAfterClose } from "./tab-bar.js";
@@ -142,10 +142,10 @@ import { buildLevelPanel, buildRows } from "./topology-list.js";
           this.saveReport(report);
           status.className = "report-status status-msg status-msg-info";
           localizeText(status, "reportDownloadStarted", report.filename);
-        } catch {
+        } catch (e) {
           if (isCurrent()) {
             status.className = "report-status status-msg status-msg-error";
-            localizeText(status, "reportDownloadError");
+            showFailure(status, failureMessage(e, "reportDownloadError"));
           }
         } finally {
           button.removeAttribute("aria-disabled");
@@ -156,10 +156,11 @@ import { buildLevelPanel, buildRows } from "./topology-list.js";
 
       // Asks the server for a version's PDF report (the version tab and the
       // version history row make the same request) and returns { filename, pdf };
-      // throws when no PDF came back.
+      // throws when no PDF came back (with the service's text when it sent one).
       async fetchReport(projectID, version) {
         const response = await Api.getReport(projectID, version, State.language);
-        if (!response.ok || response.headers.get("Content-Type")?.split(";")[0] !== "application/pdf") {
+        if (!response.ok) throw await responseError(response);
+        if (response.headers.get("Content-Type")?.split(";")[0] !== "application/pdf") {
           throw new Error("PDF report unavailable");
         }
         const filename = this._reportFilename(response.headers.get("Content-Disposition"));
@@ -210,9 +211,9 @@ import { buildLevelPanel, buildRows } from "./topology-list.js";
         } catch (e) {
           if (e.name === "AbortError" || !isCurrent()) return;
           console.error("Topology error:", e);
-          // One line and 「重試」 (S3); the server's text is not shown (fixed sentence).
+          // One line and 「重試」 (S3): the service's text, or the fixed sentence.
           content.innerHTML = `<div class="status-msg status-msg-error topology-error">
-              <span role="alert" data-i18n="failedToLoadTopology">${t("failedToLoadTopology")}</span>
+              ${failureHtml(failureMessage(e, "failedToLoadTopology"), { attrs: ' role="alert"' })}
               <button type="button" class="control-secondary topology-retry" data-i18n="retry">${t("retry")}</button>
             </div>`;
           content.querySelector(".topology-retry").addEventListener("click", () => {

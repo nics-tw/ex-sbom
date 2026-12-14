@@ -144,6 +144,18 @@ test("search panel states: searching from the keystroke, results, failure with r
   assert.equal(retry.classList.contains("hidden"), false);
   assert.equal(getElementById("search-results").innerHTML, "");
 
+  // The service's own text replaces the fallback and survives a language change.
+  reply = () => { throw Object.assign(new Error("x"), { status: 400, serviceText: "query parameter 'q' is required" }); };
+  Search.retry();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(status.textContent, "query parameter 'q' is required");
+  assert.equal(status.dataset.i18n, undefined);
+  assert.equal(retry.classList.contains("hidden"), false);
+  State.language = "zh";
+  Search.translate();
+  assert.equal(status.textContent, "query parameter 'q' is required");
+  State.language = "en";
+
   reply = () => ({ data: { results: [], total: 0 } });
   Search.retry();
   await new Promise(resolve => setImmediate(resolve));

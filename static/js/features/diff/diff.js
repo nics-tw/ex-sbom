@@ -2,11 +2,11 @@
 
 import { State, updateState } from "../../shared/state.js";
 import { t } from "../../shared/i18n.js";
-import { localizeText, esc } from "../../shared/dom.js";
-import { Api } from "../../shared/api.js";
+import { localizeText, esc, showFailure, failureHtml } from "../../shared/dom.js";
+import { Api, failureMessage } from "../../shared/api.js";
 import { RequestSlot } from "../../shared/request-slot.js";
 import { ComponentModal } from "../component-dialog/component-dialog.js";
-import { DiffTable, compareLevels, compareCounts, compareVisibleLevels } from "./diff-table.js";
+import { DiffTable, compareLevels, compareCounts, compareVisibleLevels, compareWholeSummary, compareHasSideFlags } from "./diff-table.js";
 
     // ═══════════════════════════════════════════════════════════════════════════
     // DIFF — the compare view: two version selects, filter pills and one table
@@ -29,7 +29,8 @@ import { DiffTable, compareLevels, compareCounts, compareVisibleLevels } from ".
         if (this._displayed) this._render(this._displayed);
       },
 
-      // The whole result: pills and summary in the card, the table below it.
+      // The whole result: whole-SBOM summary, pills and summary line in the
+      // card, the table below it.
       _render(comparison) {
         this._displayed = comparison;
         updateState({ comparedPair: { a: comparison.a, b: comparison.b } });
@@ -44,7 +45,7 @@ import { DiffTable, compareLevels, compareCounts, compareVisibleLevels } from ".
           status.textContent = t("diffNoChanges");
           return;
         }
-        result.innerHTML = DiffTable.toolbar(counts, this._filter);
+        result.innerHTML = DiffTable.toolbar(counts, this._filter, compareWholeSummary(comparison.data));
         this._renderTable();
       },
 
@@ -56,7 +57,7 @@ import { DiffTable, compareLevels, compareCounts, compareVisibleLevels } from ".
         const scrollLeft = table.querySelector?.(".diff-scroll")?.scrollLeft ?? 0;
         const visible = compareVisibleLevels(compareLevels(comparison.data), this._filter);
         if (visible.length) {
-          table.innerHTML = DiffTable.table(visible, comparison.a, comparison.b);
+          table.innerHTML = DiffTable.table(visible, comparison.a, comparison.b, { sideFlags: compareHasSideFlags(comparison.data) });
           const region = table.querySelector?.(".diff-scroll");
           if (region) region.scrollLeft = scrollLeft;
         } else {
@@ -87,23 +88,25 @@ import { DiffTable, compareLevels, compareCounts, compareVisibleLevels } from ".
         this._comparison.cancel();
       },
 
-      // A message in the card's message row (and in the status region). An
-      // error can carry 「重試」, which loads the version list again.
+      // A message in the card's message row (and in the status region): an i18n
+      // key, or a failed request's { text, key } (failureMessage). An error can
+      // carry 「重試」, which loads the version list again.
       _showMessage(key, { kind = "error", retry = false } = {}) {
         updateState({ comparedPair: null });
         this._displayed = null;
         this._clearTable();
         const result = document.getElementById("diff-result");
-        localizeText(document.getElementById("diff-status"), key);
+        const failure = typeof key === "object" ? key : { text: "", key };
+        showFailure(document.getElementById("diff-status"), failure);
         if (!retry) {
-          result.innerHTML = `<p class="status-msg status-msg-${kind}" data-i18n="${key}" aria-hidden="true">${t(key)}</p>`;
+          result.innerHTML = failureHtml(failure, { tag: "p", attrs: ` class="status-msg status-msg-${kind}" aria-hidden="true"` });
           return;
         }
         const message = document.createElement("div");
         message.className = `status-msg status-msg-${kind}`;
         const text = document.createElement("span");
         text.setAttribute("aria-hidden", "true");
-        localizeText(text, key);
+        showFailure(text, failure);
         const button = document.createElement("button");
         button.type = "button";
         button.className = "control-secondary diff-retry";
@@ -186,7 +189,7 @@ import { DiffTable, compareLevels, compareCounts, compareVisibleLevels } from ".
           if (e.name === "AbortError" || !isCurrent()) return;
           delete status.dataset.i18n;
           status.textContent = "";
-          resultEl.innerHTML = `<p role="alert" class="status-msg status-msg-error" data-i18n="diffFailed">${t("diffFailed")}</p>`;
+          resultEl.innerHTML = failureHtml(failureMessage(e, "diffFailed"), { tag: "p", attrs: ' role="alert" class="status-msg status-msg-error"' });
         } finally {
           this._comparison.finish(req);
         }
@@ -274,9 +277,9 @@ import { DiffTable, compareLevels, compareCounts, compareVisibleLevels } from ".
           this._updateControls();
           if (versions.length < 2) this._showMessage("diffNeedTwo", { kind: "info" });
           if (focusAfter && !selects[0].disabled) selects[0].focus();
-        } catch {
+        } catch (e) {
           if (!isCurrent()) return;
-          this._showStatusError("diffVersionsFailed");
+          this._showMessage(failureMessage(e, "diffVersionsFailed"), { retry: true });
           if (focusAfter) document.querySelector?.("#diff-result .diff-retry")?.focus();
         } finally {
           this._versions.finish(request);

@@ -84,6 +84,8 @@ function makeApp(language = "en") {
 }
 
 const apiError = status => Object.assign(new Error("backend text"), { status });
+// A failed response whose body carries the service's own text (as Api._json throws it).
+const serviceError = (status, text) => Object.assign(new Error(text), { status, serviceText: text });
 const version = name => ({ version: name, created_at: "2026-12-04T10:48:15Z" });
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
@@ -283,6 +285,39 @@ test("delete: a failure closes the dialog and the card offers 重新載入", asy
   await app.getElementById("version-delete-submit").fire("click");
   assert.match(notice.innerHTML, /無法刪除版本，請再試一次。/);
   assert.doesNotMatch(notice.innerHTML, /backend text/);
+});
+
+test("the service's own text shows in the rename dialog and the card, escaped and kept across a language change", async () => {
+  const app = makeApp("zh");
+  const list = await loadHistory(app, ["v1.2.0", "v1.1.0"]);
+  app.Api.renameSBOM = async () => { throw serviceError(409, "版本「v1.1.0」已存在"); };
+  choose(app, 0, "rename");
+  app.getElementById("version-rename-input").value = "v1.1.0";
+  await app.getElementById("version-rename-form").fire("submit");
+  await flush();
+  const error = app.getElementById("version-rename-error");
+  assert.equal(error.textContent, "版本「v1.1.0」已存在");
+  assert.equal(error.dataset.i18n, undefined);
+  assert.equal(app.getElementById("version-rename-input").attributes["aria-invalid"], "true");
+  assert.equal(app.focus.id, "version-rename-input");
+  app.getElementById("version-rename-dialog").fire("click", { target: { closest: () => ({}) } });
+
+  app.Api.deleteSBOM = async () => { throw serviceError(404, "SBOM <b>not</b> found"); };
+  choose(app, 0, "delete");
+  await app.getElementById("version-delete-submit").fire("click");
+  const notice = app.getElementById("version-history-notice");
+  assert.match(notice.innerHTML, /role="alert"><span>SBOM &lt;b&gt;not&lt;\/b&gt; found<\/span>/);
+  assert.ok(notice.querySelector(".history-reload"));
+  app.i18n.change("en");
+  app.VersionHistory.translate();
+  assert.match(notice.innerHTML, /SBOM &lt;b&gt;not&lt;\/b&gt; found/);
+  assert.match(notice.innerHTML, /data-i18n="reload">Reload</);
+  assert.match(list.innerHTML, /v1\.2\.0/);
+
+  app.Sbom.fetchReport = async () => { throw serviceError(500, "failed to create PDF"); };
+  choose(app, 0, "download");
+  await flush();
+  assert.match(notice.innerHTML, /status-msg-error[^>]*><span>failed to create PDF<\/span>/);
 });
 
 test("a row downloads its PDF report through the same request and tells the result in the card", async () => {

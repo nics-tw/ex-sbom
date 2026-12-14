@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 
-/* Compare view: control card (selects, swap, compare, pills, summary, messages)
-   and one comparison table with level rows. */
+/* Compare view: control card (selects, swap, compare, whole-SBOM summary,
+   pills, summary, messages) and one comparison table with level rows. */
 
 /* ── Control card ───────────────────────────────────────────────────────── */
 
@@ -13,6 +13,7 @@
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-8);
   background-color: var(--color-surface);
+  container-type: inline-size;
 }
 
 .diff-controls {
@@ -52,6 +53,59 @@
 
 .diff-retry {
   margin-inline-start: var(--space-8);
+}
+
+/* Whole-SBOM summary: totals of both versions (A → B) above the pills; one
+   line that wraps when narrow, stacked with two columns on a phone. */
+.diff-whole {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-16);
+  margin-block-end: var(--space-12);
+}
+
+.diff-whole-total {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-8);
+  margin: 0;
+  color: var(--color-text-main);
+  font-size: var(--text-md);
+  font-weight: 500;
+  line-height: var(--line-md);
+}
+
+.diff-whole-label {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  line-height: var(--line-sm);
+}
+
+.diff-whole-levels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-16);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.diff-whole-level {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-block-size: 24px;
+  white-space: nowrap;
+}
+
+.diff-whole-count {
+  color: var(--color-text-main);
+  font-family: var(--font-mono);
+  font-size: var(--text-md);
+  font-weight: 500;
+  line-height: var(--line-md);
 }
 
 .diff-toolbar {
@@ -123,6 +177,15 @@
   font-size: var(--text-md);
   font-weight: 500;
   line-height: var(--line-md);
+}
+
+/* Narrower card (the 1024 frame, 862px inside): the summary line goes under
+   the pills. */
+@container (max-width: 1000px) {
+  .diff-toolbar {
+    flex-direction: column;
+    align-items: flex-start;
+  }
 }
 
 /* ── Comparison table ───────────────────────────────────────────────────── */
@@ -304,6 +367,24 @@
   mask-image: var(--icon-link);
 }
 
+/* Muted 12/16 lines in a cell: why a row with the same version changed (under
+   the name) and the declared version (under the version actually used). */
+.diff-reasons,
+.diff-declared {
+  display: block;
+  margin-block-start: var(--space-4);
+  color: var(--color-text-muted);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  line-height: var(--line-sm);
+  white-space: normal;
+}
+
+html:lang(en) :is(.diff-reasons, .diff-declared) {
+  font-family: var(--font-sans-latin);
+}
+
 .diff-versions {
   font-family: var(--font-mono);
 }
@@ -378,7 +459,10 @@ html:lang(en) .diff-cvss .severity-marker {
   font-family: var(--font-mono);
 }
 
+/* Missing values, removed rows and a changed row's value when only side A
+   has findings. */
 .diff-value-missing,
+.diff-value-old,
 .diff-row-removed :is(.diff-number, .diff-probability) {
   color: var(--color-text-muted);
 }
@@ -402,6 +486,16 @@ html:lang(en) .diff-value-words {
 
   .diff-swap {
     justify-self: start;
+  }
+
+  .diff-whole {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .diff-whole-levels {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 128px));
   }
 
   .diff-swap,

@@ -3,19 +3,32 @@
 import { State } from "../../shared/state.js";
 import { t } from "../../shared/i18n.js";
 import { _getVulnDepPaths } from "../../shared/format.js";
-import { Api } from "../../shared/api.js";
+import { Api, failureMessage } from "../../shared/api.js";
 import { RequestSlot } from "../../shared/request-slot.js";
-import { detailsHtml, detailsErrorHtml, pathsHtml, bindDetails, captureDetailsState, restoreDetailsState, openSingleFinding } from "./component-details.js";
+import { detailsHtml, detailsErrorHtml, pathsHtml, bindDetails, captureDetailsState, restoreDetailsState, openSingleFinding, shownVersion } from "./component-details.js";
 
     // Both requests of the details; a failed path request is told apart from
-    // "no paths" (the paths section then offers 「重試」).
+    // "no paths" (the paths section then offers 「重試」). failure / pathsFailed:
+    // the message of a failed request ({ text, key }, failureMessage) or none.
     async function fetchDetails(projectID, sbomName, component, signal) {
       const [compRes, pathsRes] = await Promise.all([
-        Api.getComponent(projectID, sbomName, component, signal).catch(() => null),
-        Api.getVulnDep(projectID, sbomName, component, signal).then(res => ({ res }), () => null),
+        Api.getComponent(projectID, sbomName, component, signal).then(res => ({ res }), error => ({ error })),
+        Api.getVulnDep(projectID, sbomName, component, signal).then(res => ({ res }), error => ({ error })),
       ]);
-      return { data: compRes?.data || null, paths: pathsRes?.res?.data || [], pathsFailed: !pathsRes };
+      const data = compRes.res?.data || null;
+      return {
+        data,
+        failure: data ? null : failureMessage(compRes.error, "componentLoadError"),
+        paths: pathsRes.res?.data || [],
+        pathsFailed: pathsRes.error ? failureMessage(pathsRes.error, "pathsLoadError") : false,
+      };
     }
+
+    // The error thrown when the details cannot be shown, carrying their message.
+    function detailsError(failure) {
+      return Object.assign(new Error("component details unavailable"), { failure });
+    }
+    const failureOf = error => error?.failure ?? { text: "", key: "componentLoadError" };
 
     // 「重試」 in the paths section: only the paths are requested again; the
     // section shows "loading", then the paths or the failure; focus stays in
@@ -32,10 +45,10 @@ import { detailsHtml, detailsErrorHtml, pathsHtml, bindDetails, captureDetailsSt
       const projectID = State.projectID;
       show(pathsHtml([], prefix, { loading: true }));
       document.getElementById(`${prefix}paths-heading`)?.focus({ preventScroll: true });
-      const res = await Api.getVulnDep(projectID, view.sbomName, view.component).then(r => ({ r }), () => null);
+      const res = await Api.getVulnDep(projectID, view.sbomName, view.component).then(r => ({ r }), error => ({ error }));
       if (!isCurrent() || State.projectID !== projectID) return;
-      view.paths = res?.r?.data || [];
-      view.pathsFailed = !res;
+      view.paths = res.r?.data || [];
+      view.pathsFailed = res.error ? failureMessage(res.error, "pathsLoadError") : false;
       // No path after all: the section goes, as when there was never one.
       show(pathsHtml(view.paths, prefix, { failed: view.pathsFailed }));
       (document.getElementById(`${prefix}paths-heading`) || body).focus({ preventScroll: true });
@@ -156,15 +169,16 @@ import { detailsHtml, detailsErrorHtml, pathsHtml, bindDetails, captureDetailsSt
         try {
           const result = await fetchDetails(req.projectID, sbomName, component, req.controller.signal);
           if (!isCurrent()) return;
-          if (!result.data) throw new Error(t("componentLoadError"));
+          if (!result.data) throw detailsError(result.failure);
           Object.assign(view, result);
-          renderTitle(document.getElementById("component-modal-title"), drawerTitleParts(component, sbomName, view.data.version || ""));
+          renderTitle(document.getElementById("component-modal-title"), drawerTitleParts(component, sbomName, shownVersion(view.data)));
           this._renderDetails(view.data, view.paths, { pathsFailed: view.pathsFailed });
           status.textContent = t("componentLoaded");
-        } catch {
+        } catch (e) {
           if (!isCurrent()) return;
-          status.textContent = t("componentLoadError");
-          document.getElementById("component-modal-content").innerHTML = detailsErrorHtml();
+          const failure = failureOf(e);
+          status.textContent = failure.text || t(failure.key);
+          document.getElementById("component-modal-content").innerHTML = detailsErrorHtml(failure);
         } finally {
           this._details.finish(req);
         }
@@ -179,7 +193,7 @@ import { detailsHtml, detailsErrorHtml, pathsHtml, bindDetails, captureDetailsSt
         // Local render must not be overwritten by a late in-flight response
         this._details.cancel();
         this._view = null;
-        this._open(previewTitleParts(compInfo.name || compKey, fileName, compInfo.version), trigger, { footer: Boolean(onClose) });
+        this._open(previewTitleParts(compInfo.name || compKey, fileName, shownVersion(compInfo)), trigger, { footer: Boolean(onClose) });
         this._onClose = onClose || null;
 
         // Compute vuln dep paths from local dependency map
@@ -188,14 +202,7 @@ import { detailsHtml, detailsErrorHtml, pathsHtml, bindDetails, captureDetailsSt
           .map(([k]) => k);
         const paths = _getVulnDepPaths(compKey, vulnComps, bomResult.Dependency || {});
 
-        this._renderDetails({
-          name: compInfo.name || compKey,
-          version: compInfo.version,
-          vulns: compInfo.vulns || [],
-          licences: compInfo.licences,
-          remediation: compInfo.remediation,
-          lev_archive_status: bomResult.report_source?.lev_archive_status,
-        }, paths);
+        this._renderDetails(previewComponent(compKey, compInfo, bomResult), paths);
       },
 
       _renderDetails(comp, vulnDepPaths = [], options = {}) {
@@ -204,6 +211,22 @@ import { detailsHtml, detailsErrorHtml, pathsHtml, bindDetails, captureDetailsSt
         openSingleFinding(body);
       },
     };
+
+    // The details data of a preview component, in the shape the details API
+    // returns: the fields the details show, passed through from the preview.
+    export function previewComponent(compKey, compInfo = {}, bomResult = {}) {
+      return {
+        name: compInfo.name || compKey,
+        version: compInfo.version,
+        effective_version: compInfo.effective_version,
+        vulns: compInfo.vulns || [],
+        licences: compInfo.licences,
+        remediation: compInfo.remediation,
+        lev_archive_status: bomResult?.report_source?.lev_archive_status,
+        query_status: compInfo.query_status,
+        query_reason: compInfo.query_reason,
+      };
+    }
 
     // ═══════════════════════════════════════════════════════════════════════════
     // COMPONENT DRAWER — the same details beside the topology list of a version
@@ -355,25 +378,26 @@ import { detailsHtml, detailsErrorHtml, pathsHtml, bindDetails, captureDetailsSt
         try {
           const result = await fetchDetails(req.projectID, sbomName, component, req.controller.signal);
           if (!isCurrent()) return;
-          if (!result.data) throw new Error(t("componentLoadError"));
+          if (!result.data) throw detailsError(result.failure);
           Object.assign(view, result);
-          view.version = result.data.version || "";
+          view.version = shownVersion(result.data);
           this._renderTitle();
           body.innerHTML = detailsHtml(view.data, view.paths, "drawer-", { pathsFailed: view.pathsFailed });
           openSingleFinding(body);
           status.textContent = t("componentLoaded");
-        } catch {
+        } catch (e) {
           if (!isCurrent()) return;
-          view.failed = true;
-          status.textContent = t("componentLoadError");
-          body.innerHTML = this._errorHtml();
+          // The message is kept for a language change (the service's text stays).
+          view.failed = failureOf(e);
+          status.textContent = view.failed.text || t(view.failed.key);
+          body.innerHTML = this._errorHtml(view.failed);
         } finally {
           this._details.finish(req);
         }
       },
 
-      _errorHtml() {
-        return detailsErrorHtml();
+      _errorHtml(failure) {
+        return detailsErrorHtml(failure);
       },
 
       _renderTitle() {
@@ -399,7 +423,7 @@ import { detailsHtml, detailsErrorHtml, pathsHtml, bindDetails, captureDetailsSt
         this._renderTitle();
         const body = document.getElementById("component-drawer-content");
         if (view.failed) {
-          body.innerHTML = this._errorHtml();
+          body.innerHTML = this._errorHtml(view.failed);
           return;
         }
         if (!view.data) return;

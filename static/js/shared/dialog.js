@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-import { localizeText } from "./dom.js";
+import { localizeText, showFailure } from "./dom.js";
 
     // ═══════════════════════════════════════════════════════════════════════════
     // DIALOG — small helpers for native <dialog> elements opened with showModal()
@@ -74,7 +74,8 @@ import { localizeText } from "./dom.js";
       dialog.setAttribute?.("aria-busy", String(busy));
     }
 
-    // Shows (key) or clears (null) the message of a field. `invalid` marks the
+    // Shows (an i18n key, or a failed request's { text, key } from
+    // failureMessage) or clears (null) the message of a field. `invalid` marks the
     // field itself as wrong; a message about the whole action leaves it unmarked.
     export function setFieldError(field, message, key = null, args = [], { invalid = true } = {}) {
       if (!key) {
@@ -86,7 +87,8 @@ import { localizeText } from "./dom.js";
         describeBy(field, message.id, false);
         return;
       }
-      localizeText(message, key, ...args);
+      if (typeof key === "object") showFailure(message, key, ...args);
+      else localizeText(message, key, ...args);
       message.hidden = false;
       if (field) {
         if (invalid) field.setAttribute("aria-invalid", "true");

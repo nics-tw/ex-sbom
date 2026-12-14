@@ -179,6 +179,25 @@ html:lang(en) .sbom-filename.sbom-filename-empty {
   display: none;
 }
 
+/* Notices under the counts card (query, older CycloneDX version, no
+   dependency relations; up to three): the list keeps its four rows. */
+.sbom-preview:has(> :is(.sbom-query-notice, .sbom-source-notice)) {
+  block-size: calc(78px + var(--space-12) + 44px + var(--space-12) + 36px + 4 * 42px + 2px);
+}
+
+.sbom-preview:has(> :is(.sbom-query-notice, .sbom-source-notice) ~ :is(.sbom-query-notice, .sbom-source-notice)) {
+  block-size: calc(78px + 2 * (var(--space-12) + 44px) + var(--space-12) + 36px + 4 * 42px + 2px);
+}
+
+.sbom-preview:has(> :is(.sbom-query-notice, .sbom-source-notice) ~ :is(.sbom-query-notice, .sbom-source-notice) ~ :is(.sbom-query-notice, .sbom-source-notice)) {
+  block-size: calc(78px + 3 * (var(--space-12) + 44px) + var(--space-12) + 36px + 4 * 42px + 2px);
+}
+
+.sbom-query-notice,
+.sbom-source-notice {
+  flex: none;
+}
+
 /* Counts card: components and findings, then one marker per severity level. */
 .sbom-summary {
   display: flex;

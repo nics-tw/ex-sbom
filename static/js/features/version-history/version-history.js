@@ -2,13 +2,13 @@
 
 import { State } from "../../shared/state.js";
 import { t } from "../../shared/i18n.js";
-import { esc, localizeText } from "../../shared/dom.js";
-import { Api } from "../../shared/api.js";
+import { esc, localizeText, failureHtml } from "../../shared/dom.js";
+import { Api, failureMessage } from "../../shared/api.js";
 import { RequestSlot } from "../../shared/request-slot.js";
 import { Project } from "../project/project.js";
 import { Sbom } from "../topology/topology.js";
 import { MainTab } from "../shell/shell.js";
-import { VersionDialogs, versionDeleteErrorKey } from "./version-dialogs.js";
+import { VersionDialogs, versionDeleteErrorKey, VERSION_DELETE_KEYS } from "./version-dialogs.js";
 import { versionRowMenuButtonHtml, bindVersionRowMenus } from "./version-row-menu.js";
 
     // ═══════════════════════════════════════════════════════════════════════════
@@ -22,12 +22,12 @@ import { versionRowMenuButtonHtml, bindVersionRowMenus } from "./version-row-men
     }
 
     // Markup of the card's message line (row report download, failed delete).
-    // notice: { kind: "loading" | "info" | "error", key, args, reload } or null.
+    // notice: { kind: "loading" | "info" | "error", key, text, args, reload } or
+    // null; text: the service's own words for a failure (shown instead of the
+    // key's sentence, and kept as they are on a language change).
     export function historyNoticeHtml(notice) {
       if (!notice) return "";
-      const args = notice.args ?? [];
-      const argsAttr = args.length ? ` data-i18n-args="${esc(JSON.stringify(args))}"` : "";
-      const text = `<span data-i18n="${notice.key}"${argsAttr}>${esc(t(notice.key, ...args))}</span>`;
+      const text = failureHtml(notice, { args: notice.args ?? [] });
       if (!notice.reload) return `<p class="status-msg status-msg-${notice.kind}">${text}</p>`;
       return `<div class="status-msg status-msg-error history-error">
           <span role="alert">${text}</span>
@@ -110,18 +110,18 @@ import { versionRowMenuButtonHtml, bindVersionRowMenus } from "./version-row-men
           this._versions = json.data ?? [];
           this._page = 0;
           this._render(container);
-        } catch {
-          if (this._listing.owns(request) && State.projectID === projectID) this._renderLoadError(container);
+        } catch (e) {
+          if (this._listing.owns(request) && State.projectID === projectID) this._renderLoadError(container, failureMessage(e, "historyLoadError"));
         } finally {
           this._listing.finish(request);
         }
       },
 
       // A failed list keeps 「新增版本」 usable; 「重試」 loads the list again.
-      _renderLoadError(container) {
+      _renderLoadError(container, failure) {
         this._setHeader(null, true);
         container.innerHTML = `<div class="status-msg status-msg-error history-error">
-          <span role="alert" data-i18n="historyLoadError">${t("historyLoadError")}</span>
+          ${failureHtml(failure, { attrs: ' role="alert"' })}
           <button type="button" class="control-secondary history-retry" data-i18n="retry">${t("retry")}</button>
         </div>`;
         container.querySelector(".history-retry")?.addEventListener("click", () => {
@@ -250,7 +250,7 @@ import { versionRowMenuButtonHtml, bindVersionRowMenus } from "./version-row-men
             firstAction().focus();
             return;
           }
-          this._setNotice({ kind: "error", key: versionDeleteErrorKey(error), reload: true });
+          this._setNotice({ kind: "error", ...failureMessage(error, versionDeleteErrorKey(error), VERSION_DELETE_KEYS), reload: true });
           document.getElementById("version-history-notice")?.querySelector(".history-reload")?.focus();
         };
 
@@ -263,8 +263,8 @@ import { versionRowMenuButtonHtml, bindVersionRowMenus } from "./version-row-men
             if (!ownsSelection()) return;
             Sbom.saveReport(report);
             this._setNotice({ kind: "info", key: "reportDownloadStarted", args: [report.filename] });
-          } catch {
-            if (ownsSelection()) this._setNotice({ kind: "error", key: "reportDownloadError" });
+          } catch (e) {
+            if (ownsSelection()) this._setNotice({ kind: "error", ...failureMessage(e, "reportDownloadError") });
           } finally {
             this._downloading = false;
           }

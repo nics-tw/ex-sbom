@@ -77,6 +77,8 @@
   /* Icon shapes used as CSS masks (colour comes from the element). */
   --icon-warning: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 1.75 12.75 12H1.25z'/%3E%3Cpath d='M7 5.5v3M7 10.25v.01'/%3E%3C/svg%3E");
   --icon-link: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round'%3E%3Cpath d='M5.5 4.5H4a2.5 2.5 0 0 0 0 5h1.5M8.5 4.5H10a2.5 2.5 0 0 1 0 5H8.5M4.75 7h4.5'/%3E%3C/svg%3E");
+  --icon-not-queried: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='black' stroke-width='1.5' stroke-dasharray='2 2'%3E%3Ccircle cx='7' cy='7' r='5'/%3E%3C/svg%3E");
+  --icon-malicious: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cmask id='m'%3E%3Crect width='14' height='14' fill='white'/%3E%3Cpath d='M4.75 4.75l4.5 4.5m0-4.5l-4.5 4.5' stroke='black' stroke-width='1.75' stroke-linecap='round'/%3E%3C/mask%3E%3Ccircle cx='7' cy='7' r='6' mask='url(%23m)'/%3E%3C/svg%3E");
 
   --sidebar-width: 240px;
   --topbar-height: 64px;

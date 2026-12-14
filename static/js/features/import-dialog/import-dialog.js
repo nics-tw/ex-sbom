@@ -2,10 +2,11 @@
 
 import { State } from "../../shared/state.js";
 import { t } from "../../shared/i18n.js";
-import { localizeText, esc } from "../../shared/dom.js";
+import { localizeText, esc, showFailure } from "../../shared/dom.js";
 import { _severityFromCvss, formatCvss } from "../../shared/format.js";
-import { Api } from "../../shared/api.js";
+import { Api, failureMessage, failureCode, requestError } from "../../shared/api.js";
 import { RequestSlot } from "../../shared/request-slot.js";
+import { isUnqueried } from "../../shared/query-status.js";
 import { Sbom } from "../topology/topology.js";
 import { ComponentModal } from "../component-dialog/component-dialog.js";
 import { VersionHistory } from "../version-history/version-history.js";
@@ -26,9 +27,9 @@ import { VersionHistory } from "../version-history/version-history.js";
       };
     }
 
-    // The preview response has no per-severity numbers: each finding listed in
-    // the preview data is counted by its CVSS, with the rule of the component
-    // details (missing → Unknown, 0.0 → None).
+    // Without the service's summary.severity_counts (older service) each
+    // finding listed in the preview data is counted by its CVSS, with the rule
+    // of the component details (missing → Unknown, 0.0 → None).
     export const PREVIEW_SEVERITIES = ["Critical", "High", "Medium", "Low", "None", "Unknown"];
     export function previewSeverityCounts(componentInfo) {
       const counts = Object.fromEntries(PREVIEW_SEVERITIES.map(level => [level, 0]));
@@ -40,15 +41,72 @@ import { VersionHistory } from "../version-history/version-history.js";
       return counts;
     }
 
-    // A failed preview, by HTTP status only (the service's texts are English and
-    // not parsed): 400 = the file cannot be read as a supported SBOM (XML, other
-    // file types, unknown or broken SBOM), 413 = too large, 502 = the vulnerability
-    // scan could not run (no queryable components, or the scanner failed).
+    // The six counts of the summary card: the service's summary.severity_counts
+    // when it sent them, else counted in the browser (previewSeverityCounts).
+    export function previewSeverityTotals(summary, componentInfo) {
+      const sent = summary?.severity_counts;
+      if (!sent || typeof sent !== "object") return previewSeverityCounts(componentInfo);
+      return Object.fromEntries(PREVIEW_SEVERITIES.map(level => {
+        const value = Number(sent[level.toLowerCase()]);
+        return [level, Number.isFinite(value) && value > 0 ? value : 0];
+      }));
+    }
+
+    // What the preview tells about querying: status "not_run" (nothing was
+    // queried; the service's "failed" is treated alike), "partial" or
+    // "completed" (also when the service does not say), and the names of the
+    // components that were not queried.
+    export function previewQueryState(bomResult) {
+      const info = bomResult?.ComponentInfo && typeof bomResult.ComponentInfo === "object" ? bomResult.ComponentInfo : {};
+      const reported = bomResult?.report_source?.query_status;
+      const status = reported === "not_run" || reported === "failed" ? "not_run" : reported === "partial" ? "partial" : "completed";
+      return { status, unqueried: Object.keys(info).filter(name => isUnqueried(info[name])) };
+    }
+
+    // The notices about how the file was read, from bom_result.report_source:
+    // a CycloneDX file newer than the service reads was read as an older
+    // version (spec_downgraded), and the file has no dependency relations
+    // (has_dependency_info === false; a missing value says nothing).
+    export function previewSourceNotices(bomResult) {
+      const source = bomResult?.report_source;
+      const notices = [];
+      if (source?.spec_downgraded) {
+        notices.push({ id: "sbom-spec-notice", key: "specDowngraded", args: [source.specification || "", source.effective_specification || ""] });
+      }
+      if (source?.has_dependency_info === false) notices.push({ id: "sbom-dependency-notice", key: "noDependencyInfo", args: [] });
+      return notices;
+    }
+
+    // The partial notice (English has a singular form; Chinese has one text).
+    export function partialNoticeKey(count) {
+      return count === 1 ? "uploadQueryPartialOne" : "uploadQueryPartial";
+    }
+
+    // The fallback sentence of a failed preview when the service sent neither a
+    // known code (its sentence is shown, see FAILURE_CODES in shared/api.js) nor
+    // a text of its own, by HTTP status: 400 =
+    // the file cannot be read as a supported SBOM (XML, other file types, unknown
+    // or broken SBOM), 413 = too large, 502 = the vulnerability scan could not run
+    // (no queryable components, or the scanner failed).
     export function previewErrorKey(status) {
       if (status === 400) return "uploadUnreadable";
       if (status === 413) return "uploadTooLarge";
       if (status === 502) return "uploadScanFailed";
       return "uploadPreviewError";
+    }
+
+    // What a failed save does: { key, field, lockCommit }. The service's code
+    // decides when it sent a known one: a name in use marks the name field; a
+    // preview token or checksum the service rejects locks saving until the file
+    // is previewed again; any other code is a message. Without a known code the
+    // status decides as before: 400 locks saving, anything else is a message.
+    // key is the fallback sentence when the code has none and there is no text.
+    export function commitFailureFlow(error) {
+      const code = failureCode(error);
+      if (code === "VERSION_EXISTS") return { key: "uploadSaveError", field: true, lockCommit: false };
+      if (code === "INVALID_PREVIEW_TOKEN" || code === "CHECKSUM_MISMATCH") return { key: "uploadPreviewExpired", field: false, lockCommit: true };
+      if (!code && error?.status === 400) return { key: "uploadPreviewExpired", field: false, lockCommit: true };
+      return { key: "uploadSaveError", field: false, lockCommit: false };
     }
 
     // ═══════════════════════════════════════════════════════════════════════════
@@ -142,19 +200,18 @@ import { VersionHistory } from "../version-history/version-history.js";
         this._message("sbom-modal-step1-error", null);
       },
 
-      // Shows a message (an i18n key, or the service's own sentence with raw) or
-      // clears it. Keys are kept on the element so a language change re-translates.
-      _message(id, key, { raw = false, args = [] } = {}) {
+      // Shows a message (an i18n key, or a failed request's { text, key } from
+      // failureMessage) or clears it. Keys are kept on the element so a language
+      // change re-translates; the service's own text stays as it is.
+      _message(id, key, { args = [] } = {}) {
         const el = document.getElementById(id);
         if (!el) return;
         if (!key) {
           delete el.dataset.i18n;
           delete el.dataset.i18nArgs;
           el.textContent = "";
-        } else if (raw) {
-          delete el.dataset.i18n;
-          delete el.dataset.i18nArgs;
-          el.textContent = key;
+        } else if (typeof key === "object") {
+          showFailure(el, key);
         } else {
           localizeText(el, key, ...args);
         }
@@ -162,11 +219,11 @@ import { VersionHistory } from "../version-history/version-history.js";
 
       // Version name messages: a field error (red field, replaces the hint) or a
       // message box under the hint. lockCommit: the preview must be redone first.
-      _step2Error(key, { field = false, raw = false, lockCommit = false } = {}) {
+      _step2Error(key, { field = false, lockCommit = false } = {}) {
         const errEl = document.getElementById("sbom-modal-step2-error");
         errEl.classList.toggle("sbom-field-error", field && Boolean(key));
         document.getElementById("sbom-version-input").setAttribute("aria-invalid", field && key ? "true" : "false");
-        this._message("sbom-modal-step2-error", key, { raw });
+        this._message("sbom-modal-step2-error", key);
         if (lockCommit) document.getElementById("sbom-modal-commit-btn").disabled = true;
       },
 
@@ -195,10 +252,11 @@ import { VersionHistory } from "../version-history/version-history.js";
         try {
           const resp = await Api.previewSBOM(req.projectID, req.file, req.controller.signal);
           if (!isCurrent()) return;
-          const json = await resp.json();
+          // A failed response may have no JSON body: its fallback sentence then shows.
+          const json = resp.ok ? await resp.json() : await resp.json().catch(() => null);
           if (!isCurrent()) return;
           if (!resp.ok) {
-            this._message(errorId, previewErrorKey(resp.status));
+            this._message(errorId, failureMessage(requestError(resp.status, json), previewErrorKey(resp.status)));
             return;
           }
 
@@ -211,8 +269,9 @@ import { VersionHistory } from "../version-history/version-history.js";
           this._projectID = req.projectID;
 
           const summary = document.getElementById("sbom-preview-summary");
-          summary.innerHTML = this._summaryHtml(data.summary, data.bom_result?.ComponentInfo);
-          this._renderPreviewTopology(summary, data.bom_result, data.go_advisories, data.remediation_by_component);
+          const query = previewQueryState(data.bom_result);
+          summary.innerHTML = this._summaryHtml(data.summary, data.bom_result?.ComponentInfo, query, previewSourceNotices(data.bom_result));
+          this._renderPreviewTopology(summary, data.bom_result, data.go_advisories, data.remediation_by_component, query);
 
           // The whole name of the chosen file (the service cuts the last extension).
           const displayName = req.file.name || data.filename || "";
@@ -289,27 +348,20 @@ import { VersionHistory } from "../version-history/version-history.js";
 
         try {
           const resp = await Api.commitSBOM(projectID, version, this._bomResult, this._sha256, this._bomTimestamp, this._previewToken);
-          const json = await resp.json();
+          const json = resp.ok ? await resp.json() : await resp.json().catch(() => null);
           if (!isCurrent()) {
             // The write may already have completed. Refresh only its project.
             if (resp.ok && State.projectID === projectID) VersionHistory.refreshIfVisible();
             return;
           }
-          // 409 is a duplicate file OR a duplicate name, told apart only by the
-          // service's sentence: that sentence is shown as it is. 400 means the
-          // preview no longer matches (token or checksum): preview again.
-          if (resp.status === 409) {
-            if (json?.error) this._step2Error(json.error, { raw: true });
-            else this._step2Error("uploadSaveError");
-            return;
-          }
-          if (resp.status === 400) {
-            lockCommit = true;
-            this._step2Error("uploadPreviewExpired");
-            return;
-          }
+          // The message follows the service's code (a name in use and the same
+          // file are both 409); what happens next is decided by commitFailureFlow.
           if (!resp.ok) {
-            this._step2Error("uploadSaveError");
+            const error = requestError(resp.status, json);
+            const flow = commitFailureFlow(error);
+            lockCommit = flow.lockCommit;
+            this._step2Error(failureMessage(error, flow.key), { field: flow.field });
+            if (flow.field) document.getElementById("sbom-version-input").focus();
             return;
           }
 
@@ -333,24 +385,42 @@ import { VersionHistory } from "../version-history/version-history.js";
       },
 
       // Counts card: components and findings, then the six severity levels.
-      _summaryHtml(summary = {}, componentInfo = {}) {
-        const counts = previewSeverityCounts(componentInfo);
-        const total = (key, value) =>
-          `<span data-i18n="${key}" data-i18n-args="${esc(JSON.stringify([value]))}">${esc(t(key, value))}</span>`;
+      // Nothing queried: 「弱點數量：未查詢」, no levels, and a warning under the
+      // card; some components not queried: a notice with their number.
+      // sourceNotices (previewSourceNotices): neutral notices under the card in
+      // this order: the older CycloneDX version first, then the query notice,
+      // then the missing dependency relations, right above the list they explain.
+      _summaryHtml(summary = {}, componentInfo = {}, query = { status: "completed", unqueried: [] }, sourceNotices = []) {
+        const counts = previewSeverityTotals(summary, componentInfo);
+        const text = (key, args = []) =>
+          `<span data-i18n="${key}"${args.length ? ` data-i18n-args="${esc(JSON.stringify(args))}"` : ""}>${esc(t(key, ...args))}</span>`;
+        const notRun = query.status === "not_run";
         const levels = PREVIEW_SEVERITIES.map(level => `
             <li class="severity-marker severity-${level.toLowerCase()} sbom-severity">
               <span data-i18n="severity${level}">${esc(t("severity" + level))}</span> <span>${counts[level]}</span>
             </li>`).join("");
+        const unqueried = query.unqueried.length;
+        let notice = "";
+        if (notRun) {
+          notice = `<p id="sbom-query-notice" class="status-msg status-msg-warning sbom-query-notice">${text("uploadQueryNotRun")}</p>`;
+        } else if (query.status === "partial" && unqueried > 0) {
+          notice = `<p id="sbom-query-notice" class="status-msg status-msg-info sbom-query-notice">${text(partialNoticeKey(unqueried), [unqueried])}</p>`;
+        }
+        const sourceNotice = id => sourceNotices.filter(item => item.id === id)
+          .map(item => `<p id="${item.id}" class="status-msg status-msg-info sbom-source-notice">${text(item.key, item.args)}</p>`).join("");
+        notice = sourceNotice("sbom-spec-notice") + notice + sourceNotice("sbom-dependency-notice");
         return `
           <div class="sbom-summary">
-            <p class="sbom-summary-counts">${total("uploadComponentTotal", summary.component_count ?? 0)}
-              ${total("uploadVulnTotal", summary.vuln_count ?? 0)}</p>
-            <span id="sbom-severity-label" class="site-visually-hidden" data-i18n="uploadSeverityCounts">${esc(t("uploadSeverityCounts"))}</span>
-            <ul class="sbom-severity-list" role="list" aria-labelledby="sbom-severity-label">${levels}</ul>
-          </div>`;
+            <p class="sbom-summary-counts">${text("uploadComponentTotal", [summary.component_count ?? 0])}
+              ${notRun ? text("uploadVulnNotQueried") : text("uploadVulnTotal", [summary.vuln_count ?? 0])}</p>
+            ${notRun ? "" : `<span id="sbom-severity-label" class="site-visually-hidden" data-i18n="uploadSeverityCounts">${esc(t("uploadSeverityCounts"))}</span>
+            <ul class="sbom-severity-list" role="list" aria-labelledby="sbom-severity-label">${levels}</ul>`}
+          </div>${notice}`;
       },
 
-      _renderPreviewTopology(container, bomResult, goAdvisories = {}, remediationByComponent = {}) {
+      _renderPreviewTopology(container, bomResult, goAdvisories = {}, remediationByComponent = {}, query = previewQueryState(bomResult)) {
+        const notRun = query.status === "not_run";
+        const unqueried = new Set(query.unqueried);
         const depLevel = bomResult?.DependencyLevel || {};
         const compInfo = bomResult?.ComponentInfo || {};
         const levels = Object.entries(depLevel).map(([lvlStr, components]) => {
@@ -362,7 +432,9 @@ import { VersionHistory } from "../version-history/version-history.js";
             if ((info.vuln_number || 0) > 0) withVuln.push(comp);
             if (info.contains_vuln_dep && !(info.vuln_number > 0)) withVulnDep.push(comp);
           });
-          return { level: parseInt(lvlStr), components, components_with_vuln: withVuln, components_with_vuln_dep: withVulnDep, total_vulns: totalVulns };
+          // Nothing queried: every listed component carries the mark.
+          const notQueried = notRun ? components : components.filter(comp => unqueried.has(comp));
+          return { level: parseInt(lvlStr), components, components_with_vuln: withVuln, components_with_vuln_dep: withVulnDep, components_unqueried: notQueried, total_vulns: totalVulns, not_run: notRun };
         }).sort((a, b) => a.level - b.level);
 
         const wrap = document.createElement("div");
@@ -391,7 +463,9 @@ import { VersionHistory } from "../version-history/version-history.js";
         }
         const badge = document.createElement("div");
         badge.className = "topology-group-count";
-        if (level.total_vulns > 0) {
+        if (level.not_run) {
+          localizeText(badge, "queryNotQueried");
+        } else if (level.total_vulns > 0) {
           localizeText(badge, "vulnerabilities", level.total_vulns);
         } else {
           localizeText(badge, "noVulnerabilities");

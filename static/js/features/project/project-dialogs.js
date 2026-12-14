@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import { localizeText } from "../../shared/dom.js";
+import { failureMessage, failureCode } from "../../shared/api.js";
 import { openDialog, closeDialog, isDialogBusy, setDialogBusy, setFieldError } from "../../shared/dialog.js";
 
     // ═══════════════════════════════════════════════════════════════════════════
@@ -12,9 +13,16 @@ import { openDialog, closeDialog, isDialogBusy, setDialogBusy, setFieldError } f
     // → the dialog closes and focus goes to successFocus; cancel → returnFocus.
     // ═══════════════════════════════════════════════════════════════════════════
 
-    // The message for a failed request, from its HTTP status: 409 a duplicate
-    // name, 404 a project that no longer exists, anything else a generic retry.
+    // What a failed request means: a duplicate name, a project that no longer
+    // exists, or a generic retry — from the service's code when it sent a known
+    // one, else from the HTTP status (409, 404). The key decides the flow and is
+    // the fallback sentence when the code has no sentence of its own and the
+    // service gave no text (failureMessage).
     export function projectErrorKey(action, error) {
+      const code = failureCode(error);
+      if (code === "PROJECT_NAME_EXISTS" && action !== "delete") return "projectNameTaken";
+      if (code === "PROJECT_NOT_FOUND") return "projectNotFound";
+      if (code) return { create: "projectCreateFailed", rename: "projectRenameFailed", delete: "projectDeleteFailed" }[action];
       if (error?.status === 409 && action !== "delete") return "projectNameTaken";
       if (error?.status === 404) return "projectNotFound";
       return { create: "projectCreateFailed", rename: "projectRenameFailed", delete: "projectDeleteFailed" }[action];
@@ -115,13 +123,14 @@ import { openDialog, closeDialog, isDialogBusy, setDialogBusy, setFieldError } f
           if (this._name !== mode) return;
           setDialogBusy(dialog, false);
           const key = projectErrorKey(mode.action, e);
+          const message = failureMessage(e, key);
           if (key === "projectNotFound") {
             mode.gone = true;
-            setFieldError(input, error, key, [], { invalid: false });
+            setFieldError(input, error, message, [], { invalid: false });
             submit.disabled = true;
             document.getElementById("project-name-cancel").focus();
           } else {
-            setFieldError(input, error, key, key === "projectNameTaken" ? [name] : [], { invalid: key === "projectNameTaken" });
+            setFieldError(input, error, message, key === "projectNameTaken" ? [name] : [], { invalid: key === "projectNameTaken" });
             input.focus();
           }
           return;
@@ -149,7 +158,7 @@ import { openDialog, closeDialog, isDialogBusy, setDialogBusy, setFieldError } f
             mode.gone = true;
             submit.disabled = true;
           }
-          setFieldError(null, error, key);
+          setFieldError(null, error, failureMessage(e, key));
           document.getElementById("project-delete-cancel").focus();
           return;
         }

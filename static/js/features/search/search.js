@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 
 import { State } from "../../shared/state.js";
-import { localizeText } from "../../shared/dom.js";
-import { Api } from "../../shared/api.js";
+import { localizeText, showFailure } from "../../shared/dom.js";
+import { Api, failureMessage } from "../../shared/api.js";
 import { RequestSlot } from "../../shared/request-slot.js";
 import { searchCounts, sortSearchResults, filterSearchResults, searchFilterHtml, searchResultsHtml } from "./search-results.js";
 
@@ -22,6 +22,8 @@ import { searchCounts, sortSearchResults, filterSearchResults, searchFilterHtml,
       _timer: null,
       // "idle" | "searching" | "results" | "empty" | "failed"
       _state: "idle",
+      // The message of the "failed" state ({ text, key }, failureMessage).
+      _failure: null,
       // The loaded hits, already sorted, and the total the service reported.
       _rows: [],
       _total: 0,
@@ -58,6 +60,7 @@ import { searchCounts, sortSearchResults, filterSearchResults, searchFilterHtml,
         const status = document.getElementById("search-status");
         if (status) {
           if (state === "results") localizeText(status, "searchFound", this._total);
+          else if (state === "failed") showFailure(status, this._failure ?? { text: "", key: SEARCH_STATE_TEXT.failed });
           else if (SEARCH_STATE_TEXT[state]) localizeText(status, SEARCH_STATE_TEXT[state]);
           else {
             delete status.dataset.i18n;
@@ -162,6 +165,7 @@ import { searchCounts, sortSearchResults, filterSearchResults, searchFilterHtml,
           console.error("Search error:", e);
           this._rows = [];
           this._total = 0;
+          this._failure = failureMessage(e, SEARCH_STATE_TEXT.failed);
           this._show("failed");
         } finally {
           this._results.finish(req);

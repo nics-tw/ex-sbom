@@ -58,6 +58,8 @@ function makeApp(language = "en") {
 }
 
 const apiError = status => Object.assign(new Error("backend text"), { status });
+// A failed response whose body carries the service's own text (as Api._json throws it).
+const serviceError = (status, text) => Object.assign(new Error(text), { status, serviceText: text });
 const flush = () => new Promise(resolve => setImmediate(resolve));
 function deferred() {
   let resolve, reject;
@@ -176,6 +178,43 @@ test("a duplicate name shows the designed message with the name and returns focu
   assert.equal(getElementById("project-name-input").attributes["aria-invalid"], "true");
   assert.equal(focus.id, "project-name-input");
   assert.equal(getElementById("project-name-dialog").open, true);
+});
+
+test("the service's own text replaces the fallback in the dialogs; focus and marking follow the status as before", async () => {
+  const { ProjectDialogs, getElementById, focus, i18n } = makeApp("zh");
+  ProjectDialogs.bind();
+  const error = getElementById("project-name-error");
+  const input = getElementById("project-name-input");
+  ProjectDialogs.openName({ action: "create", submit: async () => { throw serviceError(409, "Project name already exists"); } });
+  input.value = "核心簽章服務";
+  getElementById("project-name-form").fire("submit");
+  await flush();
+  assert.equal(error.textContent, "Project name already exists");
+  assert.equal(error.dataset.i18n, undefined);
+  assert.equal(input.attributes["aria-invalid"], "true");
+  assert.equal(input.attributes["aria-describedby"], "project-name-error");
+  assert.equal(focus.id, "project-name-input");
+  i18n.change("en");
+  assert.equal(error.textContent, "Project name already exists");
+
+  let gone = 0;
+  ProjectDialogs.openName({ action: "rename", current: "A", submit: async () => { throw serviceError(404, "Project not found"); }, onGone: () => { gone++; } });
+  input.value = "B";
+  getElementById("project-name-form").fire("submit");
+  await flush();
+  assert.equal(error.textContent, "Project not found");
+  assert.equal(input.attributes["aria-invalid"], undefined);
+  assert.equal(getElementById("project-name-submit").disabled, true);
+  assert.equal(focus.id, "project-name-cancel");
+  getElementById("project-name-dialog").fire("click", { target: { closest: () => ({}) } });
+  assert.equal(gone, 1);
+
+  ProjectDialogs.openDelete({ name: "A", submit: async () => { throw serviceError(500, "<b>disk</b> full"); } });
+  getElementById("project-delete-submit").fire("click");
+  await flush();
+  assert.equal(getElementById("project-delete-error").textContent, "<b>disk</b> full");
+  assert.equal(getElementById("project-delete-submit").disabled, false);
+  assert.equal(focus.id, "project-delete-cancel");
 });
 
 test("rename of a project that no longer exists disables the button, focuses 取消 and reloads after closing", async () => {

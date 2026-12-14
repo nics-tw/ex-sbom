@@ -11,6 +11,19 @@ import { formatCvss, formatPercent, _severityFromCvss, _severityClass } from "..
     const COMPARE_SIGNS = { added: "+", removed: "−", changed: "~" };
     const COMPARE_LABELS = { added: "diffAdded", removed: "diffRemoved", changed: "diffChanged" };
     const compareCollator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+    const SEVERITY_LEVELS = ["Critical", "High", "Medium", "Low", "None", "Unknown"];
+    const SIDE_FLAGS = ["has_vuln_a", "has_vuln_b", "has_vuln_dep_a", "has_vuln_dep_b"];
+    // Words of the change reasons; "version" has none (the version column shows it).
+    const REASON_KEYS = {
+      vuln_count: "diffReasonVulnCount",
+      level: "diffReasonLevel",
+      vuln_dep: "diffReasonVulnDep",
+      installed_version: "diffReasonInstalledVersion",
+      vuln_risk: "diffReasonVulnRisk",
+    };
+
+    // The side a row describes: the new one, except for removed rows.
+    const currentSide = type => (type === "removed" ? "a" : "b");
 
     // Rows arrive in no fixed order (the service builds them from maps). Sort by
     // name, then by the exact text and the versions, so equal names stay stable.
@@ -53,30 +66,116 @@ import { formatCvss, formatPercent, _severityFromCvss, _severityClass } from "..
         .filter(level => level.rows.length);
     }
 
-    // The text of one side of a score column; null when the side does not exist.
-    // A side without findings has no score ("—"); with findings but no value the
-    // service sent no aggregate: CVSS "no data", EPSS/LEV "no complete data".
-    export function compareScore(kind, item, side) {
-      const vulns = item[`vulns_${side}`] ?? 0;
-      if (vulns <= 0) return { text: "—", missing: true };
-      const raw = item[`max_${kind}_${side}`];
-      const value = kind === "cvss" ? formatCvss(raw) : formatPercent(raw);
-      if (value == null) return { text: t(kind === "cvss" ? "noData" : "diffIncomplete"), missing: true, words: true };
-      return { text: value, missing: false };
+    // The whole-SBOM figures of a comparison (all levels):
+    // { total: [a, b], severities: [[level, a, b], …] | null }; null when the
+    // service sent no totals (older data), and the view shows no summary.
+    export function compareWholeSummary(data) {
+      if (typeof data?.total_vulns_a !== "number" || typeof data?.total_vulns_b !== "number") return null;
+      const sides = [data.severity_counts_a, data.severity_counts_b];
+      const count = (counts, level) => {
+        const value = Number(counts[level.toLowerCase()]);
+        return Number.isFinite(value) && value > 0 ? value : 0;
+      };
+      return {
+        total: [data.total_vulns_a, data.total_vulns_b],
+        severities: sides.every(counts => counts && typeof counts === "object")
+          ? SEVERITY_LEVELS.map(level => [level, count(sides[0], level), count(sides[1], level)])
+          : null,
+      };
     }
 
-    // The side a row describes: the new one, except for removed rows.
-    const currentSide = type => (type === "removed" ? "a" : "b");
+    // Whether a response comes from a service that describes each side
+    // (has_vuln_a/_b, has_vuln_dep_a/_b). Those flags are left out when false,
+    // so a single row cannot tell: the same service always sends the whole-SBOM
+    // severity counts, and any row that carries one of the flags also counts.
+    export function compareHasSideFlags(data) {
+      if (data?.severity_counts_a || data?.severity_counts_b) return true;
+      return Object.values(data?.by_level ?? {}).some(level =>
+        COMPARE_TYPES.some(type => (level?.[type] ?? []).some(item =>
+          SIDE_FLAGS.some(flag => Object.hasOwn(item ?? {}, flag)))));
+    }
+
+    // The markers under a component's name ("direct", "dependency"). With the
+    // per-side flags they describe side B only, so a removed row has none.
+    // Without them (older data) as before: a known vulnerability from the shown
+    // side's findings, a vulnerable dependency from the shared flag.
+    export function compareMarkers(type, item, sideFlags) {
+      const markers = [];
+      if (sideFlags) {
+        if (type === "removed") return markers;
+        if (item.has_vuln_b) markers.push("direct");
+        if (item.has_vuln_dep_b) markers.push("dependency");
+        return markers;
+      }
+      if ((item[`vulns_${currentSide(type)}`] ?? 0) > 0) markers.push("direct");
+      if (item.has_vuln_dep) markers.push("dependency");
+      return markers;
+    }
+
+    // Why a changed row whose version did not change is listed, in the
+    // service's order; null when the reasons include the version or are absent.
+    export function compareReasons(type, item) {
+      const reasons = Array.isArray(item.change_reasons) ? item.change_reasons : [];
+      if (type !== "changed" || !reasons.length || reasons.includes("version")) return null;
+      const words = reasons.filter(reason => Object.hasOwn(REASON_KEYS, reason)).map(reason => t(REASON_KEYS[reason]));
+      return words.length ? t("diffChangeReasons", words.join(t("diffReasonSeparator"))) : null;
+    }
+
+    // The version a side shows: the one actually used when the declared one is a
+    // placeholder (effective_version_*), else the declared one.
+    const usedVersion = (item, side) => item[`effective_version_${side}`] || item[`version_${side}`];
+    const placeholder = (item, side) => {
+      const used = item[`effective_version_${side}`];
+      return Boolean(used) && used !== item[`version_${side}`];
+    };
+
+    // The notes under the versions for sides that show the version actually
+    // used: "declared as …"; on a changed row the side is named, unless both
+    // sides declared the same placeholder.
+    export function compareDeclaredNotes(type, item) {
+      const sides = type === "added" ? ["b"] : type === "removed" ? ["a"] : ["a", "b"];
+      const declared = sides.filter(side => placeholder(item, side));
+      if (!declared.length) return [];
+      const version = side => item[`version_${side}`] ?? "";
+      if (sides.length === 1 || (declared.length === 2 && version("a") === version("b"))) return [t("declaredVersion", version(declared[0]))];
+      return declared.map(side => t("declaredVersionSide", side.toUpperCase(), version(side)));
+    }
+
+    // The text of one side of a score column. A side without findings has no
+    // score ("—", empty); with findings but no value: CVSS "no data"; EPSS/LEV
+    // "undetermined" when the service withheld a maximum that only has a lower
+    // bound (max_*_partial_*), else "no data".
+    export function compareScore(kind, item, side) {
+      const vulns = item[`vulns_${side}`] ?? 0;
+      if (vulns <= 0) return { text: "—", missing: true, empty: true };
+      const raw = item[`max_${kind}_${side}`];
+      const value = kind === "cvss" ? formatCvss(raw) : formatPercent(raw);
+      if (value != null) return { text: value, missing: false };
+      const partial = kind !== "cvss" && item[`max_${kind}_partial_${side}`] === true;
+      return { text: t(partial ? "diffUndetermined" : "noData"), missing: true, words: true };
+    }
+
+    // What a score cell shows: { values: [one] | [a, b], old }. Added and
+    // removed rows show their one side; a changed row shows "a → b", a value
+    // once when both sides read the same, and only the other side's value when
+    // one side has no findings (old: only side A is left, shown muted).
+    export function compareScoreCell(kind, type, item) {
+      if (type === "added") return { values: [compareScore(kind, item, "b")], old: false };
+      if (type === "removed") return { values: [compareScore(kind, item, "a")], old: false };
+      const a = compareScore(kind, item, "a");
+      const b = compareScore(kind, item, "b");
+      if (!a.empty && b.empty) return { values: [a], old: true };
+      if (a.empty || a.text === b.text) return { values: [b], old: false };
+      return { values: [a, b], old: false };
+    }
 
     function scoreHtml({ text, missing, words }) {
       const cls = [missing ? "diff-value-missing" : "", words ? "diff-value-words" : ""].filter(Boolean).join(" ");
       return cls ? `<span class="${cls}">${esc(text)}</span>` : esc(text);
     }
 
-    // One value, or "a → b" on a changed row whose sides differ.
-    function sidesHtml(type, a, b) {
-      if (type !== "changed" || a.text === b.text) return `<span class="diff-sides">${scoreHtml(type === "removed" ? a : b)}</span>`;
-      return `<span class="diff-sides">${scoreHtml(a)} → ${scoreHtml(b)}</span>`;
+    function sidesHtml({ values, old }) {
+      return `<span class="diff-sides${old ? " diff-value-old" : ""}">${values.map(scoreHtml).join(" → ")}</span>`;
     }
 
     function countHtml(type, item) {
@@ -87,12 +186,16 @@ import { formatCvss, formatPercent, _severityFromCvss, _severityClass } from "..
       return `<span class="diff-sides">${one(a)} → ${one(b)}</span>`;
     }
 
-    function markersHtml(type, item) {
-      const side = currentSide(type);
-      const markers = [];
-      if ((item[`vulns_${side}`] ?? 0) > 0) markers.push(["direct", "topologyVulnerableComponent"]);
-      if (item.has_vuln_dep) markers.push(["dependency", "topologyVulnerableDependency"]);
-      return markers.map(([kind, key]) => `<span class="diff-marker diff-marker-${kind}">${t(key)}</span>`).join("");
+    const MARKER_KEYS = { direct: "topologyVulnerableComponent", dependency: "topologyVulnerableDependency" };
+
+    function markersHtml(type, item, sideFlags) {
+      return compareMarkers(type, item, sideFlags)
+        .map(kind => `<span class="diff-marker diff-marker-${kind}">${t(MARKER_KEYS[kind])}</span>`).join("");
+    }
+
+    function reasonsHtml(type, item) {
+      const reasons = compareReasons(type, item);
+      return reasons ? `<span class="diff-reasons">${esc(reasons)}</span>` : "";
     }
 
     function versionButton(version, sbom, key, name) {
@@ -103,29 +206,29 @@ import { formatCvss, formatPercent, _severityFromCvss, _severityClass } from "..
     }
 
     function versionsHtml(type, item, sbomA, sbomB) {
-      const a = () => versionButton(item.version_a, sbomA, item.name, item.name);
-      const b = () => versionButton(item.version_b, sbomB, item.key_b ?? item.name, item.name);
-      if (type === "added") return b();
-      if (type === "removed") return a();
-      return `${a()}<span class="diff-arrow" aria-hidden="true">→</span>${b()}`;
+      const a = () => versionButton(usedVersion(item, "a"), sbomA, item.name, item.name);
+      const b = () => versionButton(usedVersion(item, "b"), sbomB, item.key_b ?? item.name, item.name);
+      const notes = compareDeclaredNotes(type, item).map(note => `<span class="diff-declared">${esc(note)}</span>`).join("");
+      if (type === "added") return b() + notes;
+      if (type === "removed") return a() + notes;
+      return `${a()}<span class="diff-arrow" aria-hidden="true">→</span>${b()}${notes}`;
     }
 
     function cvssHtml(type, item) {
-      const a = compareScore("cvss", item, "a");
       const b = compareScore("cvss", item, "b");
       let marker = "";
       if (type !== "removed" && !b.missing) {
         const severity = _severityFromCvss(b.text);
         marker = `<span class="${_severityClass(severity)}">${t("severity" + severity)}</span>`;
       }
-      return `<span class="diff-cvss">${sidesHtml(type, a, b)}${marker}</span>`;
+      return `<span class="diff-cvss">${sidesHtml(compareScoreCell("cvss", type, item))}${marker}</span>`;
     }
 
-    function rowHtml({ type, item }, sbomA, sbomB) {
-      const score = kind => sidesHtml(type, compareScore(kind, item, "a"), compareScore(kind, item, "b"));
+    function rowHtml({ type, item }, sbomA, sbomB, sideFlags) {
+      const score = kind => sidesHtml(compareScoreCell(kind, type, item));
       return `<tr class="diff-row diff-row-${type}">
           <td class="diff-change"><span aria-hidden="true">${COMPARE_SIGNS[type]}</span> ${t(COMPARE_LABELS[type])}</td>
-          <td class="diff-component"><span class="diff-name">${esc(item.name)}</span>${markersHtml(type, item)}</td>
+          <td class="diff-component"><span class="diff-name">${esc(item.name)}</span>${markersHtml(type, item, sideFlags)}${reasonsHtml(type, item)}</td>
           <td class="diff-versions">${versionsHtml(type, item, sbomA, sbomB)}</td>
           <td class="diff-number">${countHtml(type, item)}</td>
           <td class="diff-number">${cvssHtml(type, item)}</td>
@@ -136,15 +239,28 @@ import { formatCvss, formatPercent, _severityFromCvss, _severityClass } from "..
 
     const CHECK_ICON = `<svg aria-hidden="true" focusable="false" class="diff-pill-check" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5 5.75 10.25 11 4.5" /></svg>`;
 
+    // The whole-SBOM summary of the conditions card (compareWholeSummary).
+    function wholeHtml(whole) {
+      if (!whole) return "";
+      const levels = whole.severities ? `
+            <ul class="diff-whole-levels" role="list">${whole.severities.map(([level, a, b]) => `
+              <li class="diff-whole-level"><span class="${_severityClass(level)}">${t("severity" + level)}</span> <span class="diff-whole-count">${esc(t("diffSeverityChange", a, b))}</span></li>`).join("")}
+            </ul>` : "";
+      return `<div class="diff-whole">
+            <p class="diff-whole-total"><span class="diff-whole-label">${t("diffWholeSbom")}</span> <span>${esc(t("diffTotalVulns", ...whole.total))}</span></p>${levels}
+          </div>`;
+    }
+
     export const DiffTable = {
-      // Filter pills and the summary line, for the whole comparison.
-      toolbar(counts, filter) {
+      // The whole-SBOM summary (when the service sent it), the filter pills and
+      // the summary line, for the whole comparison.
+      toolbar(counts, filter, whole = null) {
         const pill = (value, key) => `
             <label class="diff-pill">
               <input type="radio" name="diff-filter" value="${value}" class="site-visually-hidden"${filter === value ? " checked" : ""} />
               ${CHECK_ICON}${value === "all" ? "" : `<span aria-hidden="true">${COMPARE_SIGNS[value]}</span>`}<span>${t(key, counts[value])}</span>
             </label>`;
-        return `<div class="diff-toolbar">
+        return `${wholeHtml(whole)}<div class="diff-toolbar">
             <fieldset class="diff-filter">
               <legend class="site-visually-hidden">${t("diffFilterLegend")}</legend>
               ${pill("all", "diffFilterAll")}${pill("added", "diffFilterAdded")}${pill("removed", "diffFilterRemoved")}${pill("changed", "diffFilterChanged")}
@@ -154,7 +270,8 @@ import { formatCvss, formatPercent, _severityFromCvss, _severityClass } from "..
       },
 
       // The table of the visible levels; empty string when no row matches.
-      table(levels, sbomA, sbomB) {
+      // sideFlags: the response describes each side (compareHasSideFlags).
+      table(levels, sbomA, sbomB, { sideFlags = false } = {}) {
         if (!levels.length) return "";
         const heads = ["diffColChange", "diffComponent", "diffColVersion", "diffColVulns", "diffColCvss", "diffColEpss", "diffColLev"];
         const body = levels.map(level => `
@@ -167,7 +284,7 @@ import { formatCvss, formatPercent, _severityFromCvss, _severityClass } from "..
                   </span>
                 </th>
               </tr>
-              ${level.rows.map(row => rowHtml(row, sbomA, sbomB)).join("")}
+              ${level.rows.map(row => rowHtml(row, sbomA, sbomB, sideFlags)).join("")}
             </tbody>`).join("");
         return `<div class="diff-scroll" role="region" aria-labelledby="diff-caption" tabindex="0">
             <table class="diff-table">

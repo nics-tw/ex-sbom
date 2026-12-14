@@ -210,6 +210,14 @@ test("paths: three shown, the rest behind 「顯示所有 N 條路徑」; a fail
   assert.match(failed, /相依性漏洞路徑[\s\S]*無法載入相依性漏洞路徑，請再試一次。[\s\S]*data-action="retry-paths">重試</);
   assert.match(failed, /元件名稱/);
   assert.match(detailsErrorHtml(), /無法載入元件詳細資訊，請再試一次。[\s\S]*data-action="retry-details">重試</);
+
+  // The service's own text replaces the sentence, escaped; 「重試」 stays.
+  const service = detailsHtml({ name: "lodash", vulns: [] }, [], "", { pathsFailed: { text: "SBOM <b>not</b> found", key: "pathsLoadError" } });
+  assert.match(service, /role="alert">SBOM &lt;b&gt;not&lt;\/b&gt; found<[\s\S]*data-action="retry-paths">重試</);
+  assert.doesNotMatch(service, /<b>|無法載入相依性漏洞路徑/);
+  const whole = detailsErrorHtml({ text: "component not found", key: "componentLoadError" });
+  assert.match(whole, />component not found<[\s\S]*data-action="retry-details">重試</);
+  assert.match(detailsErrorHtml({ text: "", key: "componentLoadError" }), /data-i18n="componentLoadError">無法載入元件詳細資訊，請再試一次。</);
 });
 
 test("remediation: designed lines, no 'undefined' for missing fields, a score's CVE only when it is another finding", () => {

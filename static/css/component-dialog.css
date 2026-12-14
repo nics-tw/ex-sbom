@@ -202,6 +202,24 @@ body .component-dialog-body:focus-visible {
   background-color: var(--color-surface-muted);
 }
 
+/* The 「惡意套件」 row under the priority label: the mark and the advisory. */
+.cd-malicious {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-8);
+}
+
+.cd-malicious-id {
+  min-inline-size: 0;
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-md);
+  font-weight: 500;
+  line-height: var(--line-md);
+  overflow-wrap: anywhere;
+}
+
 .cd-subheading {
   color: var(--color-text-main);
   font-size: var(--text-md);
@@ -268,6 +286,14 @@ body .component-dialog-body:focus-visible {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
   line-clamp: 3;
+}
+
+/* 「宣告為 …」: the declared placeholder under the version actually used. */
+.cd-info-note {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: var(--line-sm);
+  overflow-wrap: anywhere;
 }
 
 .cd-info-value.cd-missing {
@@ -373,6 +399,10 @@ body .component-dialog-body:focus-visible {
   flex: none;
 }
 
+.cd-count-row > .query-mark {
+  align-self: center;
+}
+
 .cd-lev-note {
   margin-block-start: calc(-1 * var(--space-8));
   color: var(--color-text-muted);
@@ -444,6 +474,15 @@ body .component-dialog-body:focus-visible {
   justify-content: space-between;
   gap: var(--space-12);
   min-block-size: 24px;
+}
+
+/* A finding's id with the 「惡意套件」 mark on its right. */
+.cd-vuln-ident {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-8);
+  min-inline-size: 0;
 }
 
 .cd-vuln-id {
