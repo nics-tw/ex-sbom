@@ -105,12 +105,18 @@ func TestArchiveIndexBuildRejectsChangedSources(t *testing.T) {
 	require.NoError(t, os.Chtimes(path, prior.info.ModTime(), prior.info.ModTime()))
 	require.ErrorContains(t, verifyArchiveSource(ctx, path, prior, maxArchiveBytes), "changed")
 
-	// Identical stat metadata (same inode, size, mtime, ctime) with differing content digest must fail.
-	mutated := prior
+	// Identical stat metadata (same inode, size, mtime, ctime) with differing content digest must fail
+	// across sameArchiveSources, verifyArchiveSource, and stageArchiveFile.
+	stable, err := captureArchiveSource(ctx, path, maxArchiveBytes)
+	require.NoError(t, err)
+	mutated := stable
 	mutated.sha256 = strings.Repeat("0", 64)
-	require.NotEqual(t, prior.sha256, mutated.sha256)
-	require.True(t, sameArchiveSources(prior, prior))
-	require.False(t, sameArchiveSources(prior, mutated))
+	require.NotEqual(t, stable.sha256, mutated.sha256)
+	require.True(t, sameArchiveSources(stable, stable))
+	require.False(t, sameArchiveSources(stable, mutated))
+	require.ErrorContains(t, verifyArchiveSource(ctx, path, mutated, maxArchiveBytes), "changed")
+	_, err = stageArchiveFile(ctx, path, filepath.Join(t.TempDir(), archiveDayName(FirstArchiveDay)), mutated, maxArchiveBytes, nil)
+	require.ErrorContains(t, err, "changed")
 
 	// Missing source appears.
 	missingPath := filepath.Join(dir, archiveDayName("2021-04-15"))
