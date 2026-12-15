@@ -113,6 +113,12 @@ import { Search } from "../search/search.js";
     // ═══════════════════════════════════════════════════════════════════════════
     // SBOM MODAL — two-step: pick file → preview → create version
     // ═══════════════════════════════════════════════════════════════════════════
+    // Focus fell back to the page (its control was disabled or removed).
+    function focusLost() {
+      const active = document.activeElement;
+      return !active || active === document.body;
+    }
+
     export const SbomModal = {
       _bomResult: null,
       _sha256: null,
@@ -321,6 +327,9 @@ import { Search } from "../search/search.js";
             previewBtn.textContent = t("uploadPreview");
             previewBtn.classList.remove("control-busy");
             pickBtn.disabled = false;
+            // The pressed button was disabled meanwhile and lost focus; after a
+            // failure it gets it back (a success moved focus to the next step).
+            if (focusLost()) previewBtn.focus?.();
           }
           this._preview.finish(req);
         }
@@ -398,6 +407,10 @@ import { Search } from "../search/search.js";
             commitBtn.classList.remove("control-busy");
             backBtn.disabled = false;
             this._lockClose(false);
+            // The pressed button was disabled while saving (some browsers then
+            // drop focus, others leave it on the button). After a failure focus
+            // goes to the name field, as in the other dialogs.
+            if (focusLost() || document.activeElement === commitBtn) document.getElementById("sbom-version-input").focus?.();
           }
         }
       },

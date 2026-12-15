@@ -50,8 +50,11 @@ import { detailsHtml, detailsErrorHtml, pathsHtml, bindDetails, captureDetailsSt
       view.paths = res.r?.data || [];
       view.pathsFailed = res.error ? failureMessage(res.error, "pathsLoadError") : false;
       // No path after all: the section goes, as when there was never one.
+      // Focus follows the new section only while it is still in these details
+      // (it was on the heading that got replaced); typing elsewhere is left alone.
+      const elsewhere = document.activeElement && document.activeElement !== document.body && !body.contains(document.activeElement);
       show(pathsHtml(view.paths, prefix, { failed: view.pathsFailed }));
-      (document.getElementById(`${prefix}paths-heading`) || body).focus({ preventScroll: true });
+      if (!elsewhere) (document.getElementById(`${prefix}paths-heading`) || body).focus({ preventScroll: true });
     }
 
     // ═══════════════════════════════════════════════════════════════════════════

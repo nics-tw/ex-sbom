@@ -178,6 +178,18 @@ test("the address follows the view: one entry per switch, none when it already f
   assert.equal(Tutorial.requested(), true);
 });
 
+test("a project that finishes loading keeps the view chosen meanwhile; a switch shows the analysis", () => {
+  const { MainTab, State } = makeApp();
+  MainTab.show("diff");
+  MainTab.showProject({ keepView: true });
+  assert.equal(State.view, "diff");
+  MainTab.showProject();
+  assert.equal(State.view, "analysis");
+  MainTab.show("analysis");
+  MainTab.showProject({ keepView: true });
+  assert.equal(State.view, "analysis");
+});
+
 test("an entry outside the tutorial records its view; the tutorial's entries record none", () => {
   const { entryState, entryView, MainTab, Tutorial, history, pushed } = makeApp();
   assert.deepEqual({ ...entryState("diff") }, { view: "diff" });

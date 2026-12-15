@@ -250,6 +250,11 @@ import { formatCvss, formatPercent, _severityFromCvss, _severityClass } from "..
     }
 
     export const DiffTable = {
+      // The whole-SBOM summary alone, for a comparison without changed rows.
+      whole(whole) {
+        return wholeHtml(whole);
+      },
+
       // The whole-SBOM summary (when the service sent it), the filter pills and
       // the summary line, for the whole comparison.
       toolbar(counts, filter, whole = null) {

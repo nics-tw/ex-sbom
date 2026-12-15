@@ -90,6 +90,27 @@ test("presentation by width and by the button's choice; the button names what it
   assert.equal(sidebarToggleLabel("drawer", true), "navClose");
 });
 
+test("a tooltip that is showing follows its control's new name", () => {
+  const { Sidebar, getElementById } = makeApp({ width: 1024 });
+  for (const id of ["app-sidebar", "rail-tooltip", "project-menu-btn"]) {
+    getElementById(id).getBoundingClientRect = () => ({ top: 0, right: 80, height: 40 });
+  }
+  const item = getElementById("project-menu-btn");
+  const tip = getElementById("rail-tooltip");
+  item.setAttribute("aria-label", "Project: default");
+  Sidebar.showTooltip(item);
+  assert.equal(tip.hidden, false);
+  assert.equal(tip.textContent, "Project: default");
+  // Another project chosen with the keyboard: focus never left the item.
+  item.setAttribute("aria-label", "Project: Shop");
+  Sidebar.onStateChange();
+  assert.equal(tip.textContent, "Project: Shop");
+  Sidebar.hideTooltip();
+  item.setAttribute("aria-label", "Project: Other");
+  Sidebar.onStateChange();
+  assert.equal(tip.textContent, "Project: Shop");
+});
+
 test("menus open beside the rail item; below the switcher otherwise", () => {
   const { sidebarMenuPlacement, menuPlacement } = makeApp();
   assert.deepEqual({ ...sidebarMenuPlacement("project", "expanded") }, {});

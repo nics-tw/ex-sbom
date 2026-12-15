@@ -152,6 +152,13 @@ import { t } from "../../shared/i18n.js";
         });
         scroller.addEventListener("scroll", () => this.updateScrollButtons());
         window.addEventListener?.("resize", () => this.updateScrollButtons());
+        // The bar also changes size without the window doing so: the view is
+        // shown again after a resize, the sidebar is collapsed or expanded.
+        // The update waits for the next frame: showing or hiding a button
+        // resizes the bar that is being observed.
+        if (globalThis.ResizeObserver) {
+          new ResizeObserver(() => requestAnimationFrame(() => this.updateScrollButtons())).observe(scroller);
+        }
         for (const [id, direction] of [["analysis-tabs-prev", -1], ["analysis-tabs-next", 1]]) {
           document.getElementById(id).addEventListener("click", () => {
             scroller.scrollBy?.({ left: direction * scroller.clientWidth * 0.8, behavior: "smooth" });

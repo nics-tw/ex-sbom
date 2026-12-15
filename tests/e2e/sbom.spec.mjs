@@ -635,6 +635,13 @@ test("provides bilingual landmarks, field names, and keyboard skip links", async
   await expect(skipLink).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(main).toBeFocused();
+  // The jump adds no entry to the history: Back from the tutorial opened next
+  // returns to this view at once.
+  await expect(page).toHaveURL(new URL("/", service.url).href);
+  await openTutorial(page);
+  await page.goBack();
+  await expect(page.locator("#panel-tutorial")).toBeHidden();
+  await expect(page.locator("#panel-analysis")).toBeVisible();
 
   await page.getByRole("button", { name: "正體中文" }).click();
   await expect(page.getByRole("searchbox", { name: "搜尋元件或 CVE" })).toBeVisible();
@@ -1326,9 +1333,21 @@ test("version rows open a menu to download the report, rename and delete through
   await rowMenuAction(page, "Beta", "Download PDF Report");
   await expect(notice).toHaveText("Could not create the PDF report. Please try again.");
   await expect(more).toBeFocused();
+  // The menu reopened while the report is prepared shows the item as busy, and
+  // frees it when the report arrives, without being closed and opened again.
+  let releaseReport;
+  const heldReport = new Promise(resolve => { releaseReport = resolve; });
+  await page.route("**/report?*", async route => { await heldReport; await route.continue(); }, { times: 1 });
   const downloadEvent = page.waitForEvent("download");
   await rowMenuAction(page, "Beta", "Download PDF Report");
+  await more.click();
+  const busyItem = menu.getByRole("menuitem", { name: "Download PDF Report" });
+  await expect(busyItem).toHaveAttribute("aria-disabled", "true");
+  releaseReport();
   const download = await downloadEvent;
+  await expect(busyItem).not.toHaveAttribute("aria-disabled", "true");
+  await expect(menu).toBeVisible();
+  await page.keyboard.press("Escape");
   expect(download.suggestedFilename()).toMatch(/^Beta.*\.pdf$/i);
   await expect(notice).toContainText(download.suggestedFilename());
   await page.locator("#lang-zh").click();
@@ -1533,6 +1552,11 @@ test("shows the no-project state after deleting every project and creates one fr
   await expect(page.locator("#analysis-tabbar")).toBeHidden();
   await expect(page.locator("#history-panel")).toBeHidden();
   await expect(page.locator("#project-menu-btn")).toBeFocused();
+  // The compare view is not left blank either.
+  await page.locator("#main-tab-diff").click();
+  await expect(page.locator("#diff-result")).toHaveText("At least two versions are needed to compare.");
+  await page.locator("#main-tab-analysis").click();
+  await expect(empty).toBeVisible();
 
   await page.locator("#project-menu-btn").click();
   await expect(page.locator("#project-menu [role^='menuitem']")).toHaveText(["New project"]);
@@ -1770,8 +1794,11 @@ test("filters the topology by vulnerability, level and name, also on a large lis
   await choose(all);
   await expect(noMatch).toBeHidden();
 
-  // Esc empties the name field and keeps focus there.
+  // Esc empties the name field and keeps focus there; not the Esc that cancels
+  // an input-method composition.
   await name.focus();
+  await name.evaluate(el => el.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", isComposing: true, bubbles: true, cancelable: true })));
+  await expect(name).not.toHaveValue("");
   await page.keyboard.press("Escape");
   await expect(name).toHaveValue("");
   await expect(name).toBeFocused();
@@ -1856,9 +1883,15 @@ test("component details show two-line findings, long advisories, paths and retri
   // Loaded, but the paths failed: only that section offers 「重試」.
   await expect(content).toContainText("Could not load the dependency vulnerability paths. Please try again.");
   await expect(content.locator(".cd-info")).toContainText("No data");
-  await content.getByRole("button", { name: "Retry" }).click();
+  // The paths arrive while the person has gone on to the name filter: focus
+  // stays there.
+  await content.getByRole("button", { name: "Retry" }).evaluate(button => {
+    button.click();
+    document.getElementById("topology-filter-name").focus();
+  });
   const showAll = content.getByRole("button", { name: "Show all 5 paths" });
   await expect(showAll).toBeVisible();
+  await expect(page.locator("#topology-filter-name")).toBeFocused();
   await expect(content.locator(".cd-path:visible")).toHaveCount(3);
   await showAll.click();
   await expect(content.locator(".cd-path:visible")).toHaveCount(5);
@@ -2208,6 +2241,14 @@ test("compare shows the whole-SBOM summary, side-B markers, change reasons, unde
     // The language buttons are in the expanded sidebar (the rail has a menu).
     await page.setViewportSize({ width: 1280, height: 900 });
   }
+
+  // No row differs: the whole-SBOM summary stays above the message.
+  await page.unroute("**/projects/*/diff?*");
+  await page.route("**/projects/*/diff?*", route => route.fulfill({ json: { data: { ...SIDED_DIFF.data, by_level: {} } } }));
+  await page.locator("#diff-compare-btn").click();
+  await expect(page.locator("#diff-result .status-msg")).toHaveText("These two versions have no differences.");
+  await expect(whole).toContainText("Total vulnerabilities: 11 → 9");
+  await expect(page.locator("#diff-table")).toBeEmpty();
 });
 
 test("compare against saved versions: totals match both previews and a component fixed in B has no marker", async ({ page, service }) => {
@@ -2295,6 +2336,9 @@ test("search panel groups results by category in a fixed order, with its states,
   await input.fill("alpha");
   await expect(status).toHaveText("Searching…");
   await expect(popover).toBeVisible();
+  // Esc that cancels an input-method composition leaves the query alone.
+  await input.evaluate(el => el.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", isComposing: true, bubbles: true, cancelable: true })));
+  await expect(input).toHaveValue("alpha");
   release();
   await expect(status).toHaveText("Search results: 5");
   const rows = page.locator("#search-results .search-row");
@@ -2433,6 +2477,8 @@ test("import dialog shows the supported formats, the full file name, six severit
   await page.route("**/sboms/preview", route => route.fulfill({ status: 400, json: { error: "XML-formatted SBOM is currently not supported" } }), { times: 1 });
   await page.locator("#sbom-modal-preview-btn").click();
   await expect(step1Error).toHaveText("XML-formatted SBOM is currently not supported");
+  // The pressed button was disabled meanwhile; it has focus again, not the page.
+  await expect(page.locator("#sbom-modal-preview-btn")).toBeFocused();
 
   // While a preview runs, another file cannot be chosen.
   let release;
@@ -2463,11 +2509,27 @@ test("import dialog shows the supported formats, the full file name, six severit
   await expect(versionInput).toHaveAttribute("aria-invalid", "true");
   await expect(page.locator("#sbom-version-hint")).toBeHidden();
 
+  // Enter while an input method composes the name confirms the candidate; it
+  // does not create the version.
+  let created = 0;
+  const countCreate = request => { if (request.method() === "POST" && new URL(request.url()).pathname.endsWith("/sboms")) created++; };
+  page.on("request", countCreate);
+  await versionInput.fill("ㄅㄢ");
+  await versionInput.evaluate(el => el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true, cancelable: true })));
+  await versionInput.evaluate(el => el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 229, bubbles: true, cancelable: true })));
+  await expect(page.locator("#sbom-modal")).toBeVisible();
+  await expect(commit).toHaveText("Save version");
+  expect(created).toBe(0);
+  page.off("request", countCreate);
+
   // A 409 without a code shows the service's sentence.
   await versionInput.fill("Taken");
   await page.route("**/projects/*/sboms", route => route.fulfill({ status: 409, json: { error: "版本「Taken」已存在" } }), { times: 1 });
   await commit.click();
   await expect(step2Error).toHaveText("版本「Taken」已存在");
+  // The pressed button was disabled while saving; focus is in the name field,
+  // as after a failed submit in the other dialogs.
+  await expect(versionInput).toBeFocused();
   await expect(versionInput).toHaveAttribute("aria-invalid", "false");
   await expect(commit).toBeEnabled();
 
@@ -2486,6 +2548,7 @@ test("import dialog shows the supported formats, the full file name, six severit
   await expect(step2Error).toHaveText("invalid preview token; preview the SBOM again");
   await expect(commit).toBeDisabled();
   await expect(page.locator("#sbom-modal-back-btn")).toBeEnabled();
+  await expect(versionInput).toBeFocused();
 
   // Back to step 1 and a fresh preview, saved for real.
   await page.locator("#sbom-modal-back-btn").click();
@@ -3001,6 +3064,14 @@ test("the tutorial opens as a view, keeps the other views' state and follows its
   await page.reload();
   await expect(page.locator("#panel-tutorial")).toBeVisible();
   await expect(crumb.locator("li")).toHaveText(["Tutorial"]);
+  // The skip link jumps into the page: the tutorial stays, and so does its address.
+  await page.locator(".site-skip").focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#main-content")).toBeFocused();
+  await expect(page.locator("#panel-tutorial")).toBeVisible();
+  await expect(page).toHaveURL(new URL("/#tutorial", service.url).href);
+  await page.reload();
+  await expect(page.locator("#panel-tutorial")).toBeVisible();
   await page.goto(new URL("/tutorial", service.url).href);
   await expect(page).toHaveURL(new URL("/#tutorial", service.url).href);
   await expect(page.locator("#panel-tutorial")).toBeVisible();
@@ -3246,7 +3317,7 @@ test("a failed topology shows one line with Retry, and the report button shows i
 
 // English labels are longer than the Chinese ones the columns were measured with;
 // this machine draws them with its Latin fallback (Arial metrics, close to Helvetica).
-test("compare cells and the search field keep long English labels inside at 1024 and 390", async ({ page, service }) => {
+test("compare cells and the search field keep long English labels inside at 1024 and 390, and the page fits beside the expanded sidebar at 640", async ({ page, service }) => {
   await page.goto(service.url);
   await createProject(page, "English widths");
   await upload(page, sbom("lodash", "4.17.20"), "v1.0.0");
@@ -3286,6 +3357,20 @@ test("compare cells and the search field keep long English labels inside at 1024
     expect(await placeholderFits(), `search placeholder at ${width}`).toBe(true);
     if (phone) await page.locator("#search-toggle").click();
   }
+
+  // 640px with the sidebar expanded by its button: the column is narrower than
+  // at 640px beside the rail. The selects keep room for a version name, and
+  // the tutorial's illustrations stay inside the page.
+  await page.setViewportSize({ width: 640, height: 800 });
+  await page.locator("#sidebar-toggle").click();
+  await expect(page.locator(".app-shell")).toHaveAttribute("data-sidebar", "expanded");
+  await expect(page.locator("#diff-table .diff-row")).toHaveCount(2);
+  expect(await page.locator("#panel-diff .diff-controls").evaluate(controls => Math.min(...Array.from(controls.querySelectorAll("select"), select => {
+    const style = getComputedStyle(select);
+    return select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+  })))).toBeGreaterThan(100);
+  await openTutorial(page);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
 });
 
 // Safari does not move focus to a button pressed with the pointer. A script's
@@ -3793,8 +3878,14 @@ test("a change of sidebar layout closes open menus and keeps focus on a control 
   // Without a menu: a focused control that the new layout hides hands focus to
   // the sidebar button; a control that stays keeps it, and so does a width
   // change inside one layout.
+  // The sidebar button names the layout in force; waiting for that name makes
+  // sure the browser has reported the first width before the second follows
+  // (WebKit compares widths once per frame, so two changes inside one frame
+  // count as one).
+  const layoutName = width => (width < 640 ? "Open navigation menu" : width < 1100 ? "Expand sidebar" : "Collapse sidebar");
   for (const [from, to, control] of [[1440, 390, "#main-tab-diff"], [1440, 600, "#tutorial-btn"], [1000, 1440, "#language-menu-btn"], [1200, 1000, "#lang-zh"]]) {
     await page.setViewportSize({ width: from, height: 800 });
+    await expect(toggle).toHaveAccessibleName(layoutName(from));
     await page.locator(control).focus();
     await page.setViewportSize({ width: to, height: 800 });
     await expect(page.locator(control), `${control} at ${to}`).toBeHidden();
@@ -3998,4 +4089,33 @@ test("the project menu opened before the list has loaded fills in when it arrive
   await expect(create).toBeFocused();
   await menu.locator(`[data-project-id="${id}"]`).click();
   await expect(loadedProject(page)).toHaveText("Late list");
+
+  // The list is there but the project itself is still loading: the open menu
+  // gains 「重新命名專案」 and 「刪除專案」 when it arrives, and the view chosen
+  // meanwhile is not replaced by the analysis.
+  await page.unroute("**/projects");
+  let releaseProject;
+  const heldProject = new Promise(resolve => { releaseProject = resolve; });
+  await page.route(/\/projects\/\d+$/, async route => {
+    if (route.request().method() === "GET") await heldProject;
+    await route.continue();
+  });
+  await page.reload();
+  await button.click();
+  await menu.locator(`[data-project-id="${id}"]`).click();
+  await expect(page.locator("#project-menu-btn-text")).toHaveText("Late list");
+  await page.locator("#main-tab-diff").click();
+  // Nothing is said about its versions before they are known.
+  await expect(page.locator("#diff-result")).toHaveText("");
+  await button.click();
+  await expect(menu.locator(`[data-project-id="${id}"]`)).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "Rename project" })).toHaveCount(0);
+  releaseProject();
+  await expect(menu.getByRole("menuitem", { name: "Rename project" })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "Delete project" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#panel-diff")).toBeVisible();
+  await expect(page.locator("#main-tab-diff")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#panel-analysis")).toBeHidden();
+  await expect(page.locator("#diff-result")).toHaveText("At least two versions are needed to compare.");
 });

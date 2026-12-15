@@ -61,9 +61,11 @@ import { breadcrumbParts, renderBreadcrumb } from "./breadcrumb.js";
 
       // A project switch shows the new project's analysis. With the tutorial
       // shown it stays: the analysis is reset behind it and loads on return.
-      showProject() {
+      // keepView: the view shown now loads for the project instead (the user
+      // went to 版本比對 while the project was still loading).
+      showProject({ keepView = false } = {}) {
         if (State.view !== "tutorial") {
-          this.show("analysis");
+          this.show(keepView ? State.view : "analysis");
           return;
         }
         Diff.cancel();

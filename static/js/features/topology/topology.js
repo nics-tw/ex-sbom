@@ -317,6 +317,7 @@ import { buildLevelPanel, buildRows } from "./topology-list.js";
           State.uploadedFiles.add(newVersion);
         }
         if (State.activeTab === tabEl) this.selectTab(tabEl);
+        else TabBar.updateScrollButtons();
       },
 
       removeTab(version) {

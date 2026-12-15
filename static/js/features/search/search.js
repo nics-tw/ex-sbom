@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import { State } from "../../shared/state.js";
-import { localizeText, showFailure } from "../../shared/dom.js";
+import { localizeText, showFailure, isComposingKey } from "../../shared/dom.js";
 import { Api, failureMessage } from "../../shared/api.js";
 import { RequestSlot } from "../../shared/request-slot.js";
 import { searchCounts, sortSearchResults, filterSearchResults, searchFilterHtml, searchResultsHtml } from "./search-results.js";
@@ -139,7 +139,8 @@ import { searchCounts, sortSearchResults, filterSearchResults, searchFilterHtml,
         this._results.cancel();
       },
 
-      async run(q) {
+      // keepFocus: the results replace a list that may hold focus (refresh).
+      async run(q, { keepFocus = false } = {}) {
         if (!State.projectID) {
           this._rows = [];
           this._total = 0;
@@ -159,7 +160,7 @@ import { searchCounts, sortSearchResults, filterSearchResults, searchFilterHtml,
           const data = json?.data ?? {};
           this._rows = sortSearchResults(Array.isArray(data.results) ? data.results : []);
           this._total = Number(data.total) || this._rows.length;
-          this._show(this._rows.length ? "results" : "empty");
+          this._show(this._rows.length ? "results" : "empty", { keepFocus });
         } catch (e) {
           if (e.name === "AbortError" || !isCurrent()) return;
           console.error("Search error:", e);
@@ -189,7 +190,7 @@ import { searchCounts, sortSearchResults, filterSearchResults, searchFilterHtml,
         const query = document.getElementById("search-input")?.value.trim();
         if (!query || this._state === "idle") return;
         this._cancel();
-        this.run(query);
+        this.run(query, { keepFocus: true });
       },
 
       clear() {
@@ -205,6 +206,7 @@ import { searchCounts, sortSearchResults, filterSearchResults, searchFilterHtml,
       // Home/End among the rows, ↑ from the first row back to the field; Esc
       // anywhere clears the query and results and leaves focus in the field.
       onKeydown(e) {
+        if (isComposingKey(e)) return;
         const input = document.getElementById("search-input");
         if (e.key === "Escape") {
           e.preventDefault();

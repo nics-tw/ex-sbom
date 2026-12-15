@@ -270,6 +270,8 @@ import { versionRowMenuButtonHtml, bindVersionRowMenus } from "./version-row-men
             if (ownsSelection()) this._setNotice({ kind: "error", ...failureMessage(e, "reportDownloadError") });
           } finally {
             this._downloading = false;
+            // A row menu opened meanwhile shows 「下載」 as busy; it is free again.
+            for (const menu of this._rowMenus ?? []) menu.refresh();
           }
         };
 

@@ -46,7 +46,7 @@ function makeApp(language = "en") {
   vm.runInContext(appJs + "\n;globalThis.__test = { Search, State, Api, searchCounts, sortSearchResults, filterSearchResults, searchResultsHtml, searchFilterHtml, previewSeverityCounts, previewErrorKey };", sandbox);
   const app = sandbox.__test;
   app.State.language = language;
-  return { ...app, getElementById, timers, focused: () => focused };
+  return { ...app, getElementById, timers, focused: () => focused, document: sandbox.document };
 }
 
 const same = (actual, expected) => assert.deepEqual(JSON.parse(JSON.stringify(actual)), expected);
@@ -112,7 +112,7 @@ test("search rows name the hit's kind for any identifier scheme, one marker, CVS
 });
 
 test("search panel states: searching from the keystroke, results, failure with retry, cleared", async () => {
-  const { Search, State, Api, getElementById, timers } = makeApp();
+  const { Search, State, Api, getElementById, timers, document } = makeApp();
   State.projectID = "P";
   const input = getElementById("search-input");
   const status = getElementById("search-status");
@@ -132,6 +132,18 @@ test("search panel states: searching from the keystroke, results, failure with r
   assert.match(getElementById("search-filter").innerHTML, /All \(4\)/);
   assert.match(getElementById("search-results").innerHTML, /minimist/);
   assert.equal(retry.classList.contains("hidden"), true);
+
+  // The versions changed while focus is on a pill: the query runs again and
+  // focus stays in the panel.
+  const pill = { focused: 0, focus() { this.focused++; } };
+  document.activeElement = { closest: selector => (selector === "#search-filter" ? {} : null) };
+  document.querySelector = selector => (selector === "#search-filter input:checked" ? pill : null);
+  Search.refresh();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(status.textContent, "Search results: 4");
+  assert.equal(pill.focused, 1);
+  document.activeElement = null;
+  document.querySelector = () => null;
 
   Search.setCategory("component");
   assert.doesNotMatch(getElementById("search-results").innerHTML, /minimist/);

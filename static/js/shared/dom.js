@@ -50,6 +50,14 @@ import { t } from "./i18n.js";
       return `<${tag}${attrs} data-i18n="${esc(failure?.key)}"${argsAttr}>${esc(t(failure?.key, ...values))}</${tag}>`;
     }
 
+    // Whether a key press belongs to an input method that is composing text
+    // (注音, 倉頡, …): Enter confirms the candidate and Esc cancels it, neither is
+    // a command for the page. Safari reports the Enter that ends a composition
+    // with isComposing false and keyCode 229.
+    export function isComposingKey(event) {
+      return Boolean(event?.isComposing) || event?.keyCode === 229;
+    }
+
     // esc HTML-escapes a value before it is interpolated into innerHTML.
     // Every dynamic value coming from SBOM content, filenames, versions,
     // vulnerability data or API errors must go through this.

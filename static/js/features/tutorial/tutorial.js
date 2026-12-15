@@ -63,6 +63,16 @@ import { State } from "../../shared/state.js";
           open();
           globalThis.scrollTo?.(0, 0);
         });
+        // The skip link moves focus to the main area itself. Following its
+        // #main-content address would add a history entry that is no view: in
+        // the tutorial it would replace #tutorial, and Back would stop on it.
+        document.querySelector?.(".site-skip")?.addEventListener("click", event => {
+          const main = document.getElementById("main-content");
+          if (!isPlainClick(event) || !main) return;
+          event.preventDefault();
+          main.focus({ preventScroll: true });
+          main.scrollIntoView?.({ block: "start" });
+        });
         globalThis.addEventListener?.("popstate", event => {
           // With a dialog open, Back and Forward dismiss it as Esc does (a busy
           // dialog stays) and the view stays, so nothing changes under a dialog;

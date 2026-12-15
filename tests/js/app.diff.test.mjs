@@ -182,6 +182,29 @@ test("B starts on the newest version and A on the one before it; one version fil
   }
 });
 
+test("two versions without a changed row still show the whole-SBOM summary", async () => {
+  const { Diff, State, Api, getElementById } = makeApp("zh");
+  State.projectID = "P";
+  Api.listVersions = async () => ({ data: [{ version: "v2" }, { version: "v1" }] });
+  await Diff.openInPanel();
+  const counts = { critical: 2, high: 3, medium: 1, low: 0, none: 0, unknown: 0 };
+  Api.diff = async () => ({ data: { by_level: {}, total_vulns_a: 6, total_vulns_b: 6, severity_counts_a: counts, severity_counts_b: counts } });
+  await Diff._run();
+  const html = getElementById("diff-result").innerHTML;
+  assert.match(html, /class="diff-whole"[\s\S]*總漏洞數：6 → 6[\s\S]*重大<\/span>[\s\S]*2 → 2[\s\S]*這兩個版本沒有差異。/);
+  assert.equal(getElementById("diff-status").textContent, "這兩個版本沒有差異。");
+  // An answer without data is a failure, not "no differences".
+  Api.diff = async () => ({ data: null });
+  await Diff._run();
+  assert.doesNotMatch(getElementById("diff-result").innerHTML, /這兩個版本沒有差異。/);
+  assert.match(getElementById("diff-result").innerHTML, /無法比對這兩個版本，請再試一次。/);
+  // A service without the totals: the message alone, as before.
+  Api.diff = async () => ({ data: { by_level: {} } });
+  await Diff._run();
+  assert.doesNotMatch(getElementById("diff-result").innerHTML, /diff-whole/);
+  assert.match(getElementById("diff-result").innerHTML, /這兩個版本沒有差異。/);
+});
+
 test("a failed version list offers 重試, which loads the list again", async () => {
   const { Diff, State, Api, getElementById } = makeApp("zh");
   State.projectID = "P";

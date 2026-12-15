@@ -473,6 +473,19 @@ html:lang(en) .diff-value-words {
   font-family: var(--font-sans-latin);
 }
 
+/* A card too narrow for two selects of about 96px beside the buttons (the
+   sidebar expanded in a small window): the controls stack as at phone width.
+   At 640px beside the rail the card's content is 478px wide. */
+@container (max-width: 459px) {
+  .diff-controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .diff-swap {
+    justify-self: start;
+  }
+}
+
 @media (max-width: 639px) {
   .diff-card {
     padding: var(--space-16);

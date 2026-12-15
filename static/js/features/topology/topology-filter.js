@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import { t } from "../../shared/i18n.js";
-import { localizeText } from "../../shared/dom.js";
+import { localizeText, isComposingKey } from "../../shared/dom.js";
 
     // ═══════════════════════════════════════════════════════════════════════════
     // TOPOLOGY FILTER — the bar above the topology list of a version tab: all
@@ -98,7 +98,7 @@ import { localizeText } from "../../shared/dom.js";
       input.addEventListener("input", () => onChange({ name: input.value }));
       // Esc empties the name filter; focus stays in the field.
       input.addEventListener("keydown", event => {
-        if (event.key !== "Escape" || !input.value) return;
+        if (isComposingKey(event) || event.key !== "Escape" || !input.value) return;
         event.preventDefault();
         event.stopPropagation();
         input.value = "";

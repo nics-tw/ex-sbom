@@ -418,6 +418,40 @@ html:lang(en) .tutorial-legend dt {
   text-underline-offset: 0.15em;
 }
 
+/* A column narrower than at 640px beside the rail, where it is 520px (the
+   sidebar expanded in a small window): the copies that need the width reflow
+   as at phone width. */
+@container tutorial (max-width: 519px) {
+  .tutorial-replica-project {
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+  .tutorial-replica .history-table,
+  .tutorial-replica .history-table tbody {
+    display: block;
+  }
+  .tutorial-replica .history-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-8) var(--space-12);
+  }
+  .tutorial-replica .history-table .history-row > td {
+    display: block;
+    inline-size: auto;
+    padding: 0;
+  }
+  .tutorial-replica .history-table .history-version {
+    flex: 1 1 100%;
+  }
+  .tutorial-replica .history-table .history-actions {
+    margin-inline-start: auto;
+  }
+  .tutorial-replica .history-actions-group {
+    flex-wrap: wrap;
+  }
+}
+
 /* ── Phone width (T1-320) ───────────────────────────────────────────────── */
 
 @media (max-width: 639px) {

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 
+import { isComposingKey } from "./shared/dom.js";
 import { onStateChange } from "./shared/state.js";
 import { i18n } from "./shared/i18n.js";
 import { bindLanguageSwitcher } from "./shared/language-switcher.js";
@@ -76,6 +77,7 @@ import { Tutorial } from "./features/tutorial/tutorial.js";
       document.getElementById("sbom-modal-back-btn").addEventListener("click", () => SbomModal.back());
       document.getElementById("sbom-modal-commit-btn").addEventListener("click", () => SbomModal.commit());
       document.getElementById("sbom-version-input").addEventListener("keydown", e => {
+        if (isComposingKey(e)) return;
         if (e.key === "Enter" && !document.getElementById("sbom-modal-commit-btn").disabled) {
           SbomModal.commit();
         }

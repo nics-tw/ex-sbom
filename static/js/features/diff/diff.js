@@ -40,8 +40,10 @@ import { DiffTable, compareLevels, compareCounts, compareVisibleLevels, compareW
         const levels = compareLevels(comparison.data);
         const counts = compareCounts(levels);
         if (!levels.length) {
+          // No row differs; the whole-SBOM totals are still worth showing (two
+          // versions can be alike and both carry findings).
           this._clearTable();
-          result.innerHTML = `<p class="status-msg status-msg-info">${t("diffNoChanges")}</p>`;
+          result.innerHTML = `${DiffTable.whole(compareWholeSummary(comparison.data))}<p class="status-msg status-msg-info">${t("diffNoChanges")}</p>`;
           status.textContent = t("diffNoChanges");
           return;
         }
@@ -184,6 +186,8 @@ import { DiffTable, compareLevels, compareCounts, compareVisibleLevels, compareW
         try {
           const json = await Api.diff(req.projectID, a, b, req.controller.signal);
           if (!isCurrent()) return;
+          // An answer without data is a failed comparison, not "no differences".
+          if (!json?.data) throw new Error("comparison without data");
           this._render({ data: json.data, a, b });
         } catch (e) {
           if (e.name === "AbortError" || !isCurrent()) return;
@@ -260,7 +264,12 @@ import { DiffTable, compareLevels, compareCounts, compareVisibleLevels, compareW
         const request = this._versions.begin({ projectID: State.projectID });
         const isCurrent = () => this._versions.owns(request) && State.projectID === request.projectID;
         try {
-          if (!request.projectID) return;
+          if (!request.projectID) {
+            // No project exists: the same reason as an empty one. While a
+            // project is still loading nothing is said; its versions follow.
+            if (State.noProjects) this._showMessage("diffNeedTwo", { kind: "info" });
+            return;
+          }
           const json = await Api.listVersions(request.projectID, request.controller.signal);
           if (!isCurrent()) return;
           const versions = (json.data ?? []).map(v => v.version);

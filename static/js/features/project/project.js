@@ -121,9 +121,13 @@ import { ProjectDialogs } from "./project-dialogs.js";
         }
       },
 
-      _apply(json) {
+      // loaded: the project's own answer arrived. The switch itself already
+      // showed the analysis; a view chosen while the project was loading stays.
+      _apply(json, { loaded = false } = {}) {
         const projectID = json.data?.project_id ?? null;
         updateState({ projectID, projectName: projectID ? this._nameOf(this._selectedID) ?? "" : "" });
+        // An open menu shows 「目前專案」 and its actions for the project now loaded.
+        ProjectMenu.refresh();
         ComponentModal.close();
         SbomModal.close();
         Sbom.reset();
@@ -131,7 +135,7 @@ import { ProjectDialogs } from "./project-dialogs.js";
         Search.clear();
 
         // Default to SBOM 分析 on project load (the tutorial stays open if shown)
-        MainTab.showProject();
+        MainTab.showProject({ keepView: loaded });
       },
 
       async get(id) {
@@ -143,7 +147,7 @@ import { ProjectDialogs } from "./project-dialogs.js";
           const json = await Api.getProject(request.id, request.controller.signal);
           if (!this._selection.owns(request)) return;
           if (this._selectedID !== String(id)) return;
-          this._apply(json);
+          this._apply(json, { loaded: true });
         } catch (e) {
           if (this._selection.owns(request)) console.error("Failed to get project:", e);
         } finally {

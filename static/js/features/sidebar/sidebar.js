@@ -139,6 +139,7 @@ import { Search } from "../search/search.js";
 
       // Called after every state change: a project switch closes the drawer.
       onStateChange() {
+        this._refreshTooltip();
         if (State.projectID !== this._projectID) {
           const switched = this._projectID !== null;
           this._projectID = State.projectID;
@@ -149,6 +150,7 @@ import { Search } from "../search/search.js";
       translate() {
         const toggle = sidebarById("sidebar-toggle");
         toggle?.setAttribute("aria-label", t(sidebarToggleLabel(this.presentation(), this._drawerOpen)));
+        this._refreshTooltip();
       },
 
       toggle() {
@@ -252,6 +254,7 @@ import { Search } from "../search/search.js";
         if (!tip || this.presentation() !== "rail" || item.getAttribute("aria-expanded") === "true") return;
         tip.textContent = this._tooltipText(item);
         tip.hidden = false;
+        this._tooltipItem = item;
         const anchor = item.getBoundingClientRect();
         const rail = sidebarById("app-sidebar").getBoundingClientRect();
         const box = tip.getBoundingClientRect();
@@ -262,6 +265,14 @@ import { Search } from "../search/search.js";
       hideTooltip() {
         const tip = sidebarById("rail-tooltip");
         if (tip) tip.hidden = true;
+        this._tooltipItem = null;
+      },
+
+      // The control's name changed while its tooltip shows (another project,
+      // another language chosen with the keyboard): the tooltip says the new one.
+      _refreshTooltip() {
+        const tip = sidebarById("rail-tooltip");
+        if (tip && tip.hidden === false && this._tooltipItem) tip.textContent = this._tooltipText(this._tooltipItem);
       },
 
       _bindTooltips() {
