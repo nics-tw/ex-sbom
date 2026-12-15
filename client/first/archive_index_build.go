@@ -70,7 +70,7 @@ func BuildArchiveIndex(ctx context.Context, source, reservations, asOf, output s
 	sources := make([]archiveSourceState, len(dates))
 	for i, day := range dates {
 		name := archiveDayName(day)
-		sources[i], err = captureArchiveSource(filepath.Join(source, name))
+		sources[i], err = captureArchiveSource(ctx, filepath.Join(source, name), maxArchiveBytes)
 		if err != nil {
 			return fmt.Errorf("inspect EPSS archive %s: %w", day, err)
 		}
@@ -83,7 +83,7 @@ func BuildArchiveIndex(ctx context.Context, source, reservations, asOf, output s
 			return err
 		}
 		sealedFile := filepath.Join(staging, ArchiveIndexReservations)
-		reservationState, err = captureArchiveSource(reservations)
+		reservationState, err = captureArchiveSource(ctx, reservations, maxReservationBytes)
 		if err != nil || reservationState.info == nil {
 			return fmt.Errorf("invalid CVE reservation source %q", reservations)
 		}
@@ -166,12 +166,12 @@ func BuildArchiveIndex(ctx context.Context, source, reservations, asOf, output s
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if err := verifyArchiveSource(filepath.Join(source, archiveDayName(day)), sources[i]); err != nil {
+		if err := verifyArchiveSource(ctx, filepath.Join(source, archiveDayName(day)), sources[i], maxArchiveBytes); err != nil {
 			return err
 		}
 	}
 	if reservations != "" {
-		if err := verifyArchiveSource(reservations, reservationState); err != nil {
+		if err := verifyArchiveSource(ctx, reservations, reservationState, maxReservationBytes); err != nil {
 			return err
 		}
 	}
@@ -222,9 +222,13 @@ func advanceIndexedFindings(findings map[string]indexedFinding, invalidFirst map
 type archiveSourceState struct {
 	info     os.FileInfo
 	identity string
+	sha256   string
 }
 
-func captureArchiveSource(path string) (archiveSourceState, error) {
+func captureArchiveSource(ctx context.Context, path string, maxBytes int64) (archiveSourceState, error) {
+	if err := ctx.Err(); err != nil {
+		return archiveSourceState{}, err
+	}
 	info, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return archiveSourceState{}, nil
@@ -236,11 +240,71 @@ func captureArchiveSource(path string) (archiveSourceState, error) {
 		return archiveSourceState{}, fmt.Errorf("%s must be a regular file", filepath.Base(path))
 	}
 	identity, err := archiveIndexIdentity(path)
-	return archiveSourceState{info: info, identity: identity}, err
+	if err != nil {
+		return archiveSourceState{}, err
+	}
+	state := archiveSourceState{info: info, identity: identity}
+	if info.Size() > maxBytes {
+		return state, nil
+	}
+	digest, err := hashArchiveSource(ctx, path, state, maxBytes)
+	if err != nil {
+		return archiveSourceState{}, err
+	}
+	state.sha256 = digest
+	return state, nil
 }
 
-func verifyArchiveSource(path string, prior archiveSourceState) error {
-	current, err := captureArchiveSource(path)
+func hashArchiveSource(ctx context.Context, path string, expected archiveSourceState, maxBytes int64) (string, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer file.Close()
+	if opened, err := file.Stat(); err != nil || !sameArchive(opened, expected.info) {
+		return "", fmt.Errorf("archive source changed while opening: %s", filepath.Base(path))
+	}
+	limited := &io.LimitedReader{R: archiveReader{ctx, file}, N: maxBytes + 1}
+	hash := sha256.New()
+	written, err := io.Copy(hash, limited)
+	if err != nil {
+		return "", err
+	}
+	if limited.N == 0 || written != expected.info.Size() {
+		return "", fmt.Errorf("archive source size changed or exceeded its limit: %s", filepath.Base(path))
+	}
+	if err := verifyArchiveSourceMetadata(path, expected); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(hash.Sum(nil)), nil
+}
+
+func verifyArchiveSourceMetadata(path string, prior archiveSourceState) error {
+	info, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		if prior.info == nil {
+			return nil
+		}
+		return fmt.Errorf("archive source changed: %s", filepath.Base(path))
+	}
+	if err != nil {
+		return err
+	}
+	if prior.info == nil || !info.Mode().IsRegular() {
+		return fmt.Errorf("archive source changed: %s", filepath.Base(path))
+	}
+	identity, err := archiveIndexIdentity(path)
+	if err != nil {
+		return err
+	}
+	if identity != prior.identity || !sameArchive(info, prior.info) {
+		return fmt.Errorf("archive source changed: %s", filepath.Base(path))
+	}
+	return nil
+}
+
+func verifyArchiveSource(ctx context.Context, path string, prior archiveSourceState, maxBytes int64) error {
+	current, err := captureArchiveSource(ctx, path, maxBytes)
 	if err != nil {
 		return err
 	}
@@ -254,11 +318,11 @@ func sameArchiveSources(a, b archiveSourceState) bool {
 	if a.info == nil || b.info == nil {
 		return a.info == nil && b.info == nil
 	}
-	return a.identity == b.identity && sameArchive(a.info, b.info)
+	return a.identity == b.identity && a.sha256 == b.sha256 && sameArchive(a.info, b.info)
 }
 
 func stageArchiveFile(ctx context.Context, path, target string, expected archiveSourceState, maxBytes int64, consume func(io.Reader)) (*archiveIndexFile, error) {
-	if err := verifyArchiveSource(path, expected); err != nil {
+	if err := verifyArchiveSourceMetadata(path, expected); err != nil {
 		return nil, err
 	}
 	if expected.info.Size() > maxBytes {
@@ -293,7 +357,11 @@ func stageArchiveFile(ctx context.Context, path, target string, expected archive
 	if limited.N == 0 || info.Size() != expected.info.Size() {
 		return nil, errors.New("archive source size changed or exceeded its limit")
 	}
-	if err := verifyArchiveSource(path, expected); err != nil {
+	digest := hex.EncodeToString(hash.Sum(nil))
+	if digest != expected.sha256 {
+		return nil, fmt.Errorf("archive source changed: %s", filepath.Base(path))
+	}
+	if err := verifyArchiveSourceMetadata(path, expected); err != nil {
 		return nil, err
 	}
 	if err := sealArchiveFile(target); err != nil {
@@ -303,7 +371,7 @@ func stageArchiveFile(ctx context.Context, path, target string, expected archive
 	if err != nil {
 		return nil, err
 	}
-	return &archiveIndexFile{SHA256: hex.EncodeToString(hash.Sum(nil)), Identity: identity}, nil
+	return &archiveIndexFile{SHA256: digest, Identity: identity}, nil
 }
 
 func writeArchiveIndex(ctx context.Context, path string, manifest *archiveIndexManifest, dates []string, findings map[string]indexedFinding) error {

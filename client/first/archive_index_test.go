@@ -9,6 +9,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -78,21 +79,64 @@ func TestArchiveIndexMatchesArchive(t *testing.T) {
 }
 
 func TestArchiveIndexBuildRejectsChangedSources(t *testing.T) {
+	ctx := context.Background()
 	cve := "CVE-2021-1001"
 	dir := t.TempDir()
+	path := filepath.Join(dir, archiveDayName(FirstArchiveDay))
 	writeArchiveDay(t, dir, FirstArchiveDay, "cve,epss\n"+cve+",0.4\n")
-	name := archiveDayName(FirstArchiveDay)
-	info, err := captureArchiveSource(filepath.Join(dir, name))
+	info, err := captureArchiveSource(ctx, path, maxArchiveBytes)
 	require.NoError(t, err)
-	require.NoError(t, os.Remove(filepath.Join(dir, name)))
+	require.NotEmpty(t, info.sha256)
+
+	// Remove and rewrite with identical compressed size (simulating inode reuse / coarse clock).
+	require.NoError(t, os.Remove(path))
 	writeArchiveDay(t, dir, FirstArchiveDay, "cve,epss\n"+cve+",0.8\n")
-	require.ErrorContains(t, verifyArchiveSource(filepath.Join(dir, name), info), "changed")
-	name = archiveDayName("2021-04-15")
-	info, err = captureArchiveSource(filepath.Join(dir, name))
+	require.ErrorContains(t, verifyArchiveSource(ctx, path, info, maxArchiveBytes), "changed")
+
+	// In-place overwrite with identical size and restored mtime still triggers content change.
+	prior, err := captureArchiveSource(ctx, path, maxArchiveBytes)
 	require.NoError(t, err)
-	require.Nil(t, info.info)
+	staging := t.TempDir()
+	writeArchiveDay(t, staging, FirstArchiveDay, "cve,epss\n"+cve+",0.9\n")
+	replacement, err := os.ReadFile(filepath.Join(staging, archiveDayName(FirstArchiveDay)))
+	require.NoError(t, err)
+	require.Equal(t, prior.info.Size(), int64(len(replacement)))
+	require.NoError(t, os.WriteFile(path, replacement, 0600))
+	require.NoError(t, os.Chtimes(path, prior.info.ModTime(), prior.info.ModTime()))
+	require.ErrorContains(t, verifyArchiveSource(ctx, path, prior, maxArchiveBytes), "changed")
+
+	// Identical stat metadata (same inode, size, mtime, ctime) with differing content digest must fail
+	// across sameArchiveSources, verifyArchiveSource, and stageArchiveFile.
+	stable, err := captureArchiveSource(ctx, path, maxArchiveBytes)
+	require.NoError(t, err)
+	mutated := stable
+	mutated.sha256 = strings.Repeat("0", 64)
+	require.NotEqual(t, stable.sha256, mutated.sha256)
+	require.True(t, sameArchiveSources(stable, stable))
+	require.False(t, sameArchiveSources(stable, mutated))
+	require.ErrorContains(t, verifyArchiveSource(ctx, path, mutated, maxArchiveBytes), "changed")
+	_, err = stageArchiveFile(ctx, path, filepath.Join(t.TempDir(), archiveDayName(FirstArchiveDay)), mutated, maxArchiveBytes, nil)
+	require.ErrorContains(t, err, "changed")
+
+	// Missing source appears.
+	missingPath := filepath.Join(dir, archiveDayName("2021-04-15"))
+	missing, err := captureArchiveSource(ctx, missingPath, maxArchiveBytes)
+	require.NoError(t, err)
+	require.Nil(t, missing.info)
+	require.Empty(t, missing.sha256)
 	writeArchiveDay(t, dir, "2021-04-15", "cve,epss\n")
-	require.ErrorContains(t, verifyArchiveSource(filepath.Join(dir, name), info), "changed")
+	require.ErrorContains(t, verifyArchiveSource(ctx, missingPath, missing, maxArchiveBytes), "changed")
+
+	// Oversized file skips reading content while still detecting replacement.
+	oversized := filepath.Join(dir, archiveDayName("2021-04-16"))
+	require.NoError(t, os.WriteFile(oversized, nil, 0600))
+	require.NoError(t, os.Truncate(oversized, maxArchiveBytes+1))
+	bigState, err := captureArchiveSource(ctx, oversized, maxArchiveBytes)
+	require.NoError(t, err)
+	require.Empty(t, bigState.sha256)
+	require.NoError(t, verifyArchiveSource(ctx, oversized, bigState, maxArchiveBytes))
+	require.NoError(t, os.Truncate(oversized, 0))
+	require.ErrorContains(t, verifyArchiveSource(ctx, oversized, bigState, maxArchiveBytes), "changed")
 }
 
 func TestArchiveIndexPublishDoesNotReplaceConcurrentSnapshot(t *testing.T) {
