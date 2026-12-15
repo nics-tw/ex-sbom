@@ -107,6 +107,7 @@ import { ProjectDialogs } from "./project-dialogs.js";
           this._projects = list;
           this._listed = true;
           this._select(selected);
+          ProjectMenu.refresh();
           updateState({ projectName: this._nameOf(State.projectID) ?? "" });
           this._renderNoProjects();
           if (autoLoad && selection === this._selectionGen) {

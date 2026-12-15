@@ -3,7 +3,7 @@
 import { State } from "../../shared/state.js";
 import { t } from "../../shared/i18n.js";
 import { esc } from "../../shared/dom.js";
-import { MenuButton } from "../../shared/menu.js";
+import { MenuButton, closeOpenMenus } from "../../shared/menu.js";
 import { Search } from "../search/search.js";
 
     // ═══════════════════════════════════════════════════════════════════════════
@@ -84,11 +84,29 @@ import { Search } from "../search/search.js";
         if (!toggle) return;
         this._phone = globalThis.matchMedia?.(SIDEBAR_PHONE) ?? null;
         this._wide = globalThis.matchMedia?.(SIDEBAR_WIDE) ?? null;
+        // A focused control that the new layout hides loses focus, before or
+        // after the width change is reported; either way focus is not left on
+        // the page itself.
+        let hiddenLostFocus = false;
+        document.addEventListener("focusout", event => {
+          const target = event.target;
+          hiddenLostFocus = !event.relatedTarget && Boolean(target?.getClientRects) && !target.getClientRects().length;
+        });
+        document.addEventListener("focusin", () => { hiddenLostFocus = false; });
         const onWidth = () => {
+          // An open menu would hang where its button was; focus inside it, or on a
+          // control the new layout hides, goes to the sidebar button.
+          const focused = document.activeElement;
+          const inMenu = Boolean(focused?.closest?.('[role="menu"]'));
+          closeOpenMenus();
           if (this._drawerOpen && !this._phone?.matches) this.closeDrawer({ returnFocus: false });
           if (!this._phone?.matches) this._setSearchOpen(false, { focus: false });
           this.hideTooltip();
           this.translate();
+          const onPage = !focused || focused === document.body;
+          const hidden = !onPage && focused.getClientRects && !focused.getClientRects().length;
+          if (inMenu || hidden || (onPage && hiddenLostFocus)) toggle.focus?.({ preventScroll: true });
+          hiddenLostFocus = false;
         };
         this._phone?.addEventListener?.("change", onWidth);
         this._wide?.addEventListener?.("change", onWidth);

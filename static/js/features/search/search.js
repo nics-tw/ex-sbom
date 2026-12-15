@@ -183,6 +183,15 @@ import { searchCounts, sortSearchResults, filterSearchResults, searchFilterHtml,
         this.run(query);
       },
 
+      // The versions changed (one was added, renamed or removed): the hits may
+      // name versions that are gone, so the query runs again behind the scenes.
+      refresh() {
+        const query = document.getElementById("search-input")?.value.trim();
+        if (!query || this._state === "idle") return;
+        this._cancel();
+        this.run(query);
+      },
+
       clear() {
         this._cancel();
         this._rows = [];

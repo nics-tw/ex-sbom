@@ -39,16 +39,20 @@ function makeApp({ language = "en", hash = "" } = {}) {
     document: { addEventListener() {}, getElementById, createElement: () => makeElement(), body: makeElement(), querySelector: () => null, querySelectorAll: () => [] },
     navigator: { language }, window: {}, console, AbortController,
     location,
-    history: { pushState(state, title, url) { pushed.push(url); location.hash = url.includes("#") ? url.slice(url.indexOf("#")) : ""; } },
+    history: {
+      state: null,
+      pushState(state, title, url) { this.state = state; pushed.push(url); location.hash = url.includes("#") ? url.slice(url.indexOf("#")) : ""; },
+      replaceState(state) { this.state = state; },
+    },
     setTimeout() {}, clearTimeout() {},
   };
   vm.createContext(sandbox);
   vm.runInContext(appJs + `
     ;globalThis.__test = { State, MainTab, Breadcrumb, Tutorial, VersionHistory, Diff, i18n, boldMarkup,
-      tutorialAddress, isTutorialAddress, isPlainClick };`, sandbox);
+      tutorialAddress, isTutorialAddress, isPlainClick, entryState, entryView };`, sandbox);
   const app = sandbox.__test;
   app.State.language = language;
-  return { ...app, getElementById, pushed, location };
+  return { ...app, getElementById, pushed, location, history: sandbox.history };
 }
 
 test("the address helpers: #tutorial while the tutorial is shown, nothing otherwise", () => {
@@ -172,4 +176,38 @@ test("the address follows the view: one entry per switch, none when it already f
   assert.equal(Tutorial.requested(), false);
   location.hash = "#tutorial";
   assert.equal(Tutorial.requested(), true);
+});
+
+test("an entry outside the tutorial records its view; the tutorial's entries record none", () => {
+  const { entryState, entryView, MainTab, Tutorial, history, pushed } = makeApp();
+  assert.deepEqual({ ...entryState("diff") }, { view: "diff" });
+  assert.equal(entryState("tutorial"), null);
+  assert.equal(entryView({ view: "analysis" }), "analysis");
+  assert.equal(entryView({ view: "diff" }), "diff");
+  for (const state of [null, undefined, {}, { view: "tutorial" }, { view: "other" }, "diff"]) assert.equal(entryView(state), null);
+
+  // Switching between the two views rewrites the current entry, without a new one.
+  MainTab.show("diff");
+  Tutorial.onStateChange();
+  assert.equal(history.state?.view, "diff");
+  assert.equal(pushed.length, 0);
+  // Into the tutorial: a new entry without a view; out of it: a new entry with the view shown.
+  MainTab.show("tutorial");
+  Tutorial.onStateChange();
+  assert.equal(history.state, null);
+  MainTab.show("analysis");
+  Tutorial.onStateChange();
+  assert.equal(history.state?.view, "analysis");
+  assert.deepEqual(pushed, ["/#tutorial", "/"]);
+});
+
+test("leaving the tutorial goes to the view the entry recorded, else to the view behind it", () => {
+  const { MainTab, State } = makeApp();
+  MainTab.show("diff");
+  MainTab.show("tutorial");
+  MainTab.leaveTutorial();
+  assert.equal(State.view, "diff");
+  MainTab.show("tutorial");
+  MainTab.leaveTutorial("analysis");
+  assert.equal(State.view, "analysis");
 });

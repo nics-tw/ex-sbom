@@ -155,18 +155,16 @@ import { formatCvss, formatPercent, _severityFromCvss, _severityClass } from "..
       return { text: t(partial ? "diffUndetermined" : "noData"), missing: true, words: true };
     }
 
-    // What a score cell shows: { values: [one] | [a, b], old }. Added and
-    // removed rows show their one side; a changed row shows "a → b", a value
-    // once when both sides read the same, and only the other side's value when
-    // one side has no findings (old: only side A is left, shown muted).
+    // What a score cell shows: { values: [one] | [a, b] }. Added and removed
+    // rows show their one side; a changed row shows "a → b", or the value once
+    // when both sides read the same. A side without findings reads "—", so a
+    // component that lost its findings shows "9.8 → —" and not a bare "9.8".
     export function compareScoreCell(kind, type, item) {
-      if (type === "added") return { values: [compareScore(kind, item, "b")], old: false };
-      if (type === "removed") return { values: [compareScore(kind, item, "a")], old: false };
+      if (type === "added") return { values: [compareScore(kind, item, "b")] };
+      if (type === "removed") return { values: [compareScore(kind, item, "a")] };
       const a = compareScore(kind, item, "a");
       const b = compareScore(kind, item, "b");
-      if (!a.empty && b.empty) return { values: [a], old: true };
-      if (a.empty || a.text === b.text) return { values: [b], old: false };
-      return { values: [a, b], old: false };
+      return a.text === b.text ? { values: [b] } : { values: [a, b] };
     }
 
     function scoreHtml({ text, missing, words }) {
@@ -174,8 +172,8 @@ import { formatCvss, formatPercent, _severityFromCvss, _severityClass } from "..
       return cls ? `<span class="${cls}">${esc(text)}</span>` : esc(text);
     }
 
-    function sidesHtml({ values, old }) {
-      return `<span class="diff-sides${old ? " diff-value-old" : ""}">${values.map(scoreHtml).join(" → ")}</span>`;
+    function sidesHtml({ values }) {
+      return `<span class="diff-sides">${values.map(scoreHtml).join(" → ")}</span>`;
     }
 
     function countHtml(type, item) {

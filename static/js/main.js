@@ -51,22 +51,26 @@ import { Tutorial } from "./features/tutorial/tutorial.js";
       document.getElementById("main-tab-diff").addEventListener("click",     () => MainTab.show("diff"));
 
       // Tutorial: the sidebar link, Back / Forward and the …#tutorial address
-      Tutorial.bind({ open: () => MainTab.show("tutorial"), leave: () => MainTab.leaveTutorial() });
+      Tutorial.bind({
+        open: () => MainTab.show("tutorial"),
+        leave: view => MainTab.leaveTutorial(view),
+        show: view => MainTab.show(view),
+      });
       onStateChange(() => Tutorial.onStateChange());
       if (Tutorial.requested()) MainTab.show("tutorial");
 
       // SBOM modal
       document.getElementById("sbom-modal").addEventListener("cancel", e => {
         e.preventDefault();
-        SbomModal.close();
+        SbomModal.dismiss();
       });
       document.getElementById("select-sbom-btn").addEventListener("click", e => SbomModal.open(e.currentTarget));
       document.getElementById("sbom-pick-file-btn").addEventListener("click", () => document.getElementById("sbom-file-input").click());
       document.getElementById("sbom-file-input").addEventListener("change", e => SbomModal._onFileSelected(e.target.files));
-      document.getElementById("sbom-modal-cancel").addEventListener("click", () => SbomModal.close());
+      document.getElementById("sbom-modal-cancel").addEventListener("click", () => SbomModal.dismiss());
       // The header close button of either step.
       document.getElementById("sbom-modal").addEventListener("click", e => {
-        if (e.target.closest?.("[data-sbom-close]")) SbomModal.close();
+        if (e.target.closest?.("[data-sbom-close]")) SbomModal.dismiss();
       });
       document.getElementById("sbom-modal-preview-btn").addEventListener("click", () => SbomModal.preview());
       document.getElementById("sbom-modal-back-btn").addEventListener("click", () => SbomModal.back());

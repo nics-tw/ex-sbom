@@ -2046,7 +2046,7 @@ test("compares versions in one table with filter pills, per-side values and its 
   const rows = table.locator("tbody tr");
   await expect(rows).toHaveText([
     /Level 0\s*Vulnerabilities: 4 → 5/,
-    /Changed\s*axios\s*Vulnerable dependency\s*1\.5\.1→1\.6\.0\s*4 → 0\s*7\.5\s*8\.40%\s*12\.00%\s*$/,
+    /Changed\s*axios\s*Vulnerable dependency\s*1\.5\.1→1\.6\.0\s*4 → 0\s*7\.5 → —\s*8\.40% → —\s*12\.00% → —\s*$/,
     /Added\s*lodash\s*Known vulnerability\s*4\.17\.20\s*4\s*9\.1\s*Critical\s*No data\s*No data/,
     /Level 1\s*Vulnerabilities: 4 → 2/,
     /Removed\s*moment\s*Known vulnerability\s*2\.29\.1\s*2\s*5\.3\s*1\.50%\s*3\.20%/,
@@ -2158,12 +2158,14 @@ test("compare shows the whole-SBOM summary, side-B markers, change reasons, unde
     /^\s*Level 1\s*Vulnerabilities: 5 → 2\s*$/,
     /^\s*− Removed\s*moment\s*2\.29\.1\s*2\s*5\.3\s*1\.50%\s*Undetermined\s*$/,
     /^\s*~ Changed\s*follow-redirects\s*Known vulnerability\s*1\.15\.2→1\.15\.3\s*2 → 1\s*6\.5 → 3\.7\s*Low\s*4\.20% → No data\s*Undetermined\s*$/,
-    /^\s*~ Changed\s*semver\s*Why changed: vulnerability count changed, vulnerable dependencies changed, risk data changed\s*7\.5\.2→7\.5\.2\s*1 → 0\s*7\.5\s*0\.42%\s*Undetermined\s*$/,
+    /^\s*~ Changed\s*semver\s*Why changed: vulnerability count changed, vulnerable dependencies changed, risk data changed\s*7\.5\.2→7\.5\.2\s*1 → 0\s*7\.5 → —\s*0\.42% → —\s*Undetermined → —\s*$/,
     /^\s*\+ Added\s*acme-build-utils\s*Known vulnerability\s*0\.0\.8\s*Declared as UNKNOWN\s*1\s*5\.3\s*Medium\s*1\.20%\s*Undetermined\s*$/,
   ]);
-  // Side A's values that are left alone are muted, like a removed row.
+  // The side without findings reads "—", muted like a removed row's values.
   const semver = rows.filter({ hasText: "semver" });
-  const muted = await semver.locator(".diff-value-old").evaluateAll(els => els.map(el => getComputedStyle(el).color));
+  const dashes = semver.locator(".diff-value-missing").filter({ hasText: /^—$/ });
+  await expect(dashes).toHaveCount(3);
+  const muted = await dashes.evaluateAll(els => els.map(el => getComputedStyle(el).color));
   const removedColour = await rows.filter({ hasText: "moment" }).locator(".diff-number").first().evaluate(el => getComputedStyle(el).color);
   expect(muted).toEqual([removedColour, removedColour, removedColour]);
   // The version actually used opens the details; its name says the version shown.
@@ -3649,4 +3651,351 @@ test("the import preview says when a file was read as an older CycloneDX version
   await page.locator("#sbom-preview-summary").getByRole("button", { name: /^fixture-library/ }).click();
   const plain = page.getByRole("dialog", { name: /^Component details for fixture-library/ });
   await expect(plain.locator(".cd-info-note")).toHaveCount(0);
+});
+
+test("the drawer opens beside the list only where the list keeps its width, and is never modal in a hidden view", async ({ page, service }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(service.url);
+  await createProject(page, "Drawer modes");
+  await uploadTree(page, "R1");
+  const list = page.locator("#active-topology");
+  const drawer = page.locator("#component-drawer");
+  const isModal = () => drawer.evaluate(el => el.matches(":modal"));
+  const paneWidth = () => page.locator(".topology-pane").evaluate(el => Math.round(el.getBoundingClientRect().width));
+  await list.getByRole("button", { name: "alpha", exact: true }).click();
+  await expect(drawer).toBeVisible();
+  expect(await isModal()).toBe(false);
+
+  // Beside the list while the list keeps 360px: with the rail down to 888px,
+  // with the expanded sidebar at 1100px.
+  for (const width of [1100, 1099, 900, 888]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect.poll(isModal, { message: `beside at ${width}` }).toBe(false);
+    expect(await paneWidth(), `list width at ${width}`).toBeGreaterThanOrEqual(360);
+  }
+  // Narrower: a full-width sheet over the list, which keeps its own width.
+  for (const width of [887, 768, 640, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect.poll(isModal, { message: `sheet at ${width}` }).toBe(true);
+    expect(Math.round((await drawer.boundingBox()).width)).toBe(width);
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect.poll(isModal).toBe(false);
+  await expect(page.locator("#component-drawer-content")).toContainText("alpha");
+
+  // Another view, then a narrow window: the drawer stays out of the way and the
+  // view that is shown can be used.
+  await page.locator("#main-tab-diff").click();
+  await expect(page.locator("#panel-diff")).toBeVisible();
+  await page.setViewportSize({ width: 600, height: 800 });
+  await expect(page.locator("dialog:modal")).toHaveCount(0);
+  await page.locator("#diff-select-a").focus();
+  await expect(page.locator("#diff-select-a")).toBeFocused();
+  // Back in the analysis the open drawer is the sheet, and closing it frees the list.
+  await page.getByRole("button", { name: "Open navigation menu" }).click();
+  await page.locator("#main-tab-analysis").click();
+  await expect.poll(isModal).toBe(true);
+  await expect(page.locator("#component-drawer-content")).toContainText("alpha");
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+  await expect(list.getByRole("button", { name: "alpha", exact: true })).toBeVisible();
+
+  // With the sheet open, Back closes the sheet and stays in the analysis; the
+  // next Back goes to the tutorial.
+  await openNavDrawer(page);
+  await page.locator("#tutorial-btn").click();
+  await expect(page.locator("#panel-tutorial")).toBeVisible();
+  await openNavDrawer(page);
+  await page.locator("#main-tab-analysis").click();
+  await list.getByRole("button", { name: "alpha", exact: true }).click();
+  await expect.poll(isModal).toBe(true);
+  await page.goBack();
+  await expect(drawer).toBeHidden();
+  await expect(page.locator("#panel-analysis")).toBeVisible();
+  await expect(page).toHaveURL(new URL("/", service.url).href);
+  await page.goBack();
+  await expect(page.locator("#panel-tutorial")).toBeVisible();
+  await expect(page.locator("dialog:modal")).toHaveCount(0);
+});
+
+test("Back with a dialog open dismisses the dialog and keeps the view", async ({ page, service }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(service.url);
+  await createProject(page, "Back and dialogs");
+  await upload(page, sbom("back-fixture", "1.0.0"), "Alpha");
+  await showHistory(page);
+  await openTutorial(page);
+  await page.locator("#main-tab-analysis").click();
+  await expect(page.locator("#panel-analysis")).toBeVisible();
+
+  // The import dialog: Back closes it, the analysis stays, focus returns to its button.
+  await page.locator("#select-sbom-btn").click();
+  await expect(page.locator("#sbom-modal")).toBeVisible();
+  await page.goBack();
+  await expect(page.locator("#sbom-modal")).toBeHidden();
+  await expect(page.locator("#panel-analysis")).toBeVisible();
+  await expect(page).toHaveURL(new URL("/", service.url).href);
+  await expect(page.locator("#select-sbom-btn")).toBeFocused();
+
+  // A version dialog that is busy stays; once it is free, Back closes it.
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  await page.route("**/projects/*/sboms/Alpha", async route => {
+    if (route.request().method() === "DELETE") { await held; return route.fulfill({ status: 500, json: { error: "held" } }); }
+    return route.continue();
+  });
+  await rowMenuAction(page, "Alpha", "Delete");
+  const dialog = page.getByRole("dialog", { name: /Delete/ });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: /^Delete/ }).click();
+  await expect(dialog).toHaveAttribute("aria-busy", "true");
+  await page.goBack();
+  await expect(dialog).toBeVisible();
+  await expect(page.locator("#panel-analysis")).toBeVisible();
+  // The request fails: the dialog closes by itself with the failure shown in the list.
+  release();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator("#panel-analysis")).toBeVisible();
+  // Without a dialog, Back goes to the tutorial as before.
+  await page.goBack();
+  await expect(page.locator("#panel-tutorial")).toBeVisible();
+});
+
+test("a change of sidebar layout closes open menus and keeps focus on a control that is shown", async ({ page, service }) => {
+  await page.setViewportSize({ width: 900, height: 800 });
+  await page.goto(service.url);
+  await createProject(page, "Menus and widths");
+  const toggle = page.locator("#sidebar-toggle");
+
+  // The rail's language menu, then the expanded sidebar (its button is gone there).
+  await page.locator("#language-menu-btn").click();
+  await expect(page.locator("#language-menu")).toBeVisible();
+  await page.setViewportSize({ width: 1300, height: 800 });
+  await expect(page.locator("#language-menu")).toBeHidden();
+  await expect(toggle).toBeFocused();
+
+  // The project menu in the expanded sidebar, then the rail: closed, not left
+  // hanging where the switcher was.
+  await page.locator("#project-menu-btn").click();
+  await expect(page.locator("#project-menu")).toBeVisible();
+  await page.setViewportSize({ width: 900, height: 800 });
+  await expect(page.locator("#project-menu")).toBeHidden();
+  await expect(page.locator("#project-menu-btn")).toHaveAttribute("aria-expanded", "false");
+  await expect(toggle).toBeFocused();
+
+  // The rail's project menu, then phone width (the switcher is in the closed drawer).
+  await page.locator("#project-menu-btn").click();
+  await expect(page.locator("#project-menu")).toBeVisible();
+  await page.setViewportSize({ width: 500, height: 800 });
+  await expect(page.locator("#project-menu")).toBeHidden();
+  await expect(toggle).toBeFocused();
+
+  // Without a menu: a focused control that the new layout hides hands focus to
+  // the sidebar button; a control that stays keeps it, and so does a width
+  // change inside one layout.
+  for (const [from, to, control] of [[1440, 390, "#main-tab-diff"], [1440, 600, "#tutorial-btn"], [1000, 1440, "#language-menu-btn"], [1200, 1000, "#lang-zh"]]) {
+    await page.setViewportSize({ width: from, height: 800 });
+    await page.locator(control).focus();
+    await page.setViewportSize({ width: to, height: 800 });
+    await expect(page.locator(control), `${control} at ${to}`).toBeHidden();
+    await expect(toggle, `${control}: ${from} → ${to}`).toBeFocused();
+  }
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await page.locator("#main-tab-diff").focus();
+  await page.setViewportSize({ width: 1300, height: 800 });
+  await expect(page.locator("#main-tab-diff")).toBeFocused();
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await expect(page.locator("#main-tab-diff")).toBeFocused();
+});
+
+test("search results follow a version that is renamed, removed or added", async ({ page, service }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(service.url);
+  await createProject(page, "Search follows versions");
+  await upload(page, sbom("follow-fixture", "1.0.0"), "Alpha");
+  await showHistory(page);
+  const input = page.locator("#search-input");
+  const rows = page.locator('#search-results [data-action="show-component"]');
+  await input.fill("follow-fixture");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toHaveAttribute("data-sbom", "Alpha");
+
+  // Renamed: the hit names the new version, and opens.
+  await rowMenuAction(page, "Alpha", "Rename");
+  const rename = page.getByRole("dialog", { name: /Rename/ });
+  await rename.getByRole("textbox").fill("Beta");
+  await rename.getByRole("button", { name: /^(Rename|Save)/ }).click();
+  await expect(rename).toBeHidden();
+  await input.focus();
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toHaveAttribute("data-sbom", "Beta");
+  await rows.first().click();
+  await expect(page.locator("#component-modal")).toContainText("follow-fixture");
+  await expect(page.locator("#component-modal .status-msg-error")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  // Added: a second hit.
+  await page.keyboard.press("Escape");
+  await input.fill("follow-fixture");
+  await expect(rows).toHaveCount(1);
+  await page.keyboard.press("Tab");
+  await showHistory(page);
+  await upload(page, sbom("follow-fixture", "2.0.0"), "Gamma");
+  await input.focus();
+  await expect(rows).toHaveCount(2);
+
+  // Removed: its hit goes.
+  await showHistory(page);
+  await rowMenuAction(page, "Gamma", "Delete");
+  const remove = page.getByRole("dialog", { name: /Delete/ });
+  await remove.getByRole("button", { name: /^Delete/ }).click();
+  await expect(remove).toBeHidden();
+  await input.focus();
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toHaveAttribute("data-sbom", "Beta");
+});
+
+test("the import dialog stays open while the version is being created", async ({ page, service }) => {
+  await page.goto(service.url);
+  await createProject(page, "Import stays");
+  await openPreview(page, sbom("stay-fixture", "1.0.0"));
+  let release;
+  let status = 500;
+  const held = () => new Promise(resolve => { release = resolve; });
+  let gate = held();
+  await page.route("**/projects/*/sboms", async route => {
+    if (route.request().method() !== "POST") return route.continue();
+    await gate;
+    return status === 500 ? route.fulfill({ status: 500, json: { error: "held", code: "INTERNAL_ERROR" } }) : route.continue();
+  });
+  const dialog = page.locator("#sbom-modal");
+  const close = dialog.locator("#sbom-modal-step2 [data-sbom-close]");
+  await page.locator("#sbom-version-input").fill("Alpha");
+  await page.locator("#sbom-modal-commit-btn").click();
+  await expect(page.locator("#sbom-modal-commit-btn")).toBeDisabled();
+  // Neither the close button nor Esc dismisses it, so a failure is seen.
+  await expect(close).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  release();
+  await expect(page.locator("#sbom-modal-step2-error")).toBeVisible();
+  await expect(close).toBeEnabled();
+  // The second attempt succeeds and the dialog closes by itself.
+  status = 200;
+  gate = held();
+  await page.locator("#sbom-modal-commit-btn").click();
+  await expect(close).toBeDisabled();
+  release();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("tab", { name: "Alpha", exact: true })).toHaveAttribute("aria-selected", "true");
+});
+
+test("the drawer keeps one mode where the page's scrollbar would tip it over", async ({ playwright, browserName, service }) => {
+  // Headless Chromium hides scrollbars; this window shows them, as Windows and
+  // Linux desktops do (on macOS the test is skipped, see below). Beside the list the drawer makes the page long enough to
+  // scroll, which takes 15px from the list: the mode must not follow that.
+  test.skip(browserName !== "chromium", "needs Chromium's switch for visible scrollbars");
+  const browser = await playwright.chromium.launch({
+    ignoreDefaultArgs: ["--hide-scrollbars"], channel: process.env.EX_SBOM_E2E_CHROME_CHANNEL || undefined,
+  });
+  try {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 700 }, locale: "en-US" });
+    await useLocalAssets(context);
+    const page = await context.newPage();
+    await page.goto(service.url);
+    // macOS draws scrollbars over the page, where they take no width; there is nothing to test then.
+    const scrollbarWidth = await page.evaluate(() => {
+      const box = document.createElement("div");
+      box.style.cssText = "position:absolute;visibility:hidden;overflow:scroll;inline-size:100px;block-size:100px";
+      document.body.append(box);
+      const width = box.offsetWidth - box.clientWidth;
+      box.remove();
+      return width;
+    });
+    test.skip(scrollbarWidth === 0, "scrollbars take no width on this system");
+    await createProject(page, "Scrollbar and drawer");
+    await uploadTree(page, "R1");
+    const drawer = page.locator("#component-drawer");
+    for (const width of [888, 894, 900]) {
+      await page.keyboard.press("Escape");
+      // A low window: the drawer's content is taller than the list, so the page scrolls.
+      await page.setViewportSize({ width, height: 360 });
+      await page.locator("#active-topology").getByRole("button", { name: "alpha", exact: true }).click();
+      await expect(drawer).toBeVisible();
+      await drawer.evaluate(el => { window.__closes = 0; el.addEventListener("close", () => window.__closes++); });
+      await page.waitForTimeout(600);
+      const seen = await page.evaluate(() => ({
+        closes: window.__closes, modal: document.querySelector("#component-drawer").matches(":modal"),
+        scrollbar: window.innerWidth - document.documentElement.clientWidth,
+      }));
+      expect(seen, `at ${width}`).toEqual({ closes: 0, modal: false, scrollbar: expect.any(Number) });
+      expect(seen.scrollbar, `a page scrollbar shows at ${width}`).toBeGreaterThan(0);
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+test("Back and Forward return to the view each history entry showed", async ({ page, service }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(service.url);
+  await createProject(page, "History project");
+  await upload(page, sbom("history-fixture", "1.0.0"), "Alpha");
+  await upload(page, sbom("history-fixture", "2.0.0"), "Beta");
+  const shown = async () => {
+    for (const id of ["analysis", "diff", "tutorial"]) if (await page.locator(`#panel-${id}`).isVisible()) return id;
+    return "none";
+  };
+
+  // Compare → Tutorial → Analysis; Back twice ends on Compare, not on the view shown last.
+  await page.locator("#main-tab-diff").click();
+  await openTutorial(page);
+  await page.locator("#main-tab-analysis").click();
+  await expect.poll(shown).toBe("analysis");
+  await page.goBack();
+  await expect.poll(shown).toBe("tutorial");
+  await expect(page).toHaveURL(new URL("/#tutorial", service.url).href);
+  await page.goBack();
+  await expect.poll(shown).toBe("diff");
+  await expect(page.locator("#main-tab-diff")).toHaveAttribute("aria-pressed", "true");
+  await expect(page).toHaveURL(new URL("/", service.url).href);
+  // Forward twice: the tutorial, then the analysis.
+  await page.goForward();
+  await expect.poll(shown).toBe("tutorial");
+  await page.goForward();
+  await expect.poll(shown).toBe("analysis");
+  await expect(page.locator("#main-tab-analysis")).toHaveAttribute("aria-pressed", "true");
+  // Two entries at once, between two views outside the tutorial.
+  await page.evaluate(() => history.go(-2));
+  await expect.poll(shown).toBe("diff");
+});
+
+test("the project menu opened before the list has loaded fills in when it arrives", async ({ page, service }) => {
+  await page.goto(service.url);
+  const id = await createProject(page, "Late list");
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  await page.route("**/projects", async route => {
+    if (route.request().method() === "GET") await held;
+    await route.continue();
+  });
+  await page.reload({ waitUntil: "commit" });
+  // The page's script has started (the switcher is a menu button) while the list is still on its way.
+  const button = page.locator('#project-menu-btn[aria-haspopup="menu"]');
+  await button.focus();
+  await page.keyboard.press("Enter");
+  const menu = page.locator("#project-menu");
+  await expect(menu).toBeVisible();
+  await expect(menu.locator("[data-project-id]")).toHaveCount(0);
+  const focusedBefore = await page.evaluate(() => document.activeElement?.closest("#project-menu") !== null);
+  expect(focusedBefore).toBe(true);
+  const create = menu.locator('[data-action="create"]');
+  await expect(create).toBeFocused();
+  release();
+  await expect(menu.locator(`[data-project-id="${id}"]`)).toBeVisible();
+  // Focus stays on the same item (not on whichever item took its place), and
+  // the new item can be chosen.
+  await expect(create).toBeFocused();
+  await menu.locator(`[data-project-id="${id}"]`).click();
+  await expect(loadedProject(page)).toHaveText("Late list");
 });

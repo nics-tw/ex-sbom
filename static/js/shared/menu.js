@@ -68,6 +68,14 @@
       return { top: Math.round(top), left: Math.round(left), maxHeight: Math.floor(maxHeight) };
     }
 
+    // The menus that are open, so a change of layout can close them: a menu
+    // stays where its button was when the button moves or goes away.
+    const openMenus = new Set();
+
+    export function closeOpenMenus() {
+      for (const menu of Array.from(openMenus)) menu.close({ returnFocus: false });
+    }
+
     export class MenuButton {
       // button: the trigger; menu: the role="menu" element (hidden while closed).
       // onOpen() fills the menu just before it shows; onChoose(item) runs after
@@ -111,6 +119,7 @@
         if (!this.isOpen) {
           this.onOpen();
           this.isOpen = true;
+          openMenus.add(this);
           this.menu.hidden = false;
           this.button.setAttribute("aria-expanded", "true");
           this.place();
@@ -123,9 +132,25 @@
         target?.focus();
       }
 
+      // The owner's items changed while the menu is open: fill it again. Focus
+      // stays in the menu, on the same item (told by its data attributes), or on
+      // the first one when that item is gone.
+      refresh() {
+        if (!this.isOpen) return;
+        const key = item => JSON.stringify(Object.entries({ ...item.dataset }).sort());
+        const focused = this.items().find(item => item === document.activeElement);
+        const wanted = focused ? key(focused) : null;
+        this.onOpen();
+        this.place();
+        if (wanted === null) return;
+        const items = this.items();
+        (items.find(item => key(item) === wanted) ?? items[0])?.focus();
+      }
+
       close({ returnFocus = true } = {}) {
         if (!this.isOpen) return;
         this.isOpen = false;
+        openMenus.delete(this);
         this.menu.hidden = true;
         this.button.setAttribute("aria-expanded", "false");
         document.removeEventListener?.("pointerdown", this._outside, true);

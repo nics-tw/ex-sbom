@@ -459,10 +459,8 @@ html:lang(en) .diff-cvss .severity-marker {
   font-family: var(--font-mono);
 }
 
-/* Missing values, removed rows and a changed row's value when only side A
-   has findings. */
+/* Missing values (also the side without findings) and removed rows. */
 .diff-value-missing,
-.diff-value-old,
 .diff-row-removed :is(.diff-number, .diff-probability) {
   color: var(--color-text-muted);
 }

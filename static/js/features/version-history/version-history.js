@@ -8,6 +8,7 @@ import { RequestSlot } from "../../shared/request-slot.js";
 import { Project } from "../project/project.js";
 import { Sbom } from "../topology/topology.js";
 import { MainTab } from "../shell/shell.js";
+import { Search } from "../search/search.js";
 import { VersionDialogs, versionDeleteErrorKey, VERSION_DELETE_KEYS } from "./version-dialogs.js";
 import { versionRowMenuButtonHtml, bindVersionRowMenus } from "./version-row-menu.js";
 
@@ -221,6 +222,7 @@ import { versionRowMenuButtonHtml, bindVersionRowMenus } from "./version-row-men
           const json = await Api.renameSBOM(projectID, oldName, newName);
           const updatedName = json?.data?.version;
           if (!updatedName) return null;
+          Search.refresh();
           if (ownsSelection()) Sbom.renameTab(oldName, updatedName);
           if (!isCurrent()) { refreshIfSelected(); return null; }
           const entry = this._versions.find(v => v.version === oldName);
@@ -232,6 +234,7 @@ import { versionRowMenuButtonHtml, bindVersionRowMenus } from "./version-row-men
 
         const remove = async version => {
           await Api.deleteSBOM(projectID, version);
+          Search.refresh();
           if (ownsSelection()) Sbom.removeTab(version);
           if (!isCurrent()) { refreshIfSelected(); return; }
           // Remove from in-memory list and re-render without a network round-trip

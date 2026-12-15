@@ -8,7 +8,9 @@ import { State } from "../../shared/state.js";
     // - the page opened on …#tutorial starts in the tutorial;
     // - while it is shown the address ends in #tutorial (reload and sharing keep
     //   it), leaving it drops the fragment; each switch is one history entry, so
-    //   Back and Forward move between the tutorial and the view before it;
+    //   Back and Forward move between the tutorial and the other views;
+    // - an entry without the fragment remembers which view it showed, so Back
+    //   and Forward return to that view and not to the one shown last;
     // - "On this page" moves focus to the heading without touching the address.
     // ═══════════════════════════════════════════════════════════════════════════
 
@@ -26,6 +28,24 @@ import { State } from "../../shared/state.js";
       return pathname + search + (shown ? TUTORIAL_FRAGMENT : "");
     }
 
+    // What a history entry remembers: the view it shows, for entries outside the
+    // tutorial (the tutorial's entries are told by their address).
+    export function entryState(view) {
+      return view === "tutorial" ? null : { view };
+    }
+
+    // The view a history entry showed, or null when it did not record one.
+    export function entryView(state) {
+      const view = state?.view;
+      return view === "analysis" || view === "diff" ? view : null;
+    }
+
+    // The modal dialog in front (the one holding focus, else the last one), or null.
+    function frontDialog() {
+      const dialogs = Array.from(document.querySelectorAll?.("dialog:modal") ?? []);
+      return dialogs.find(dialog => dialog.contains(document.activeElement)) ?? dialogs.at(-1) ?? null;
+    }
+
     // A press the page handles itself; with a modifier key or another button the
     // link opens the tutorial in a new tab or window as links do.
     export function isPlainClick(event) {
@@ -33,18 +53,33 @@ import { State } from "../../shared/state.js";
     }
 
     export const Tutorial = {
-      // open(): show the tutorial; leave(): back to the view it was opened from.
-      bind({ open, leave }) {
+      // open(): show the tutorial; leave(view): back to `view`, or to the view the
+      // tutorial was opened from when the entry recorded none; show(view): another
+      // view outside the tutorial.
+      bind({ open, leave, show }) {
         document.getElementById("tutorial-btn")?.addEventListener("click", event => {
           if (!isPlainClick(event)) return;
           event.preventDefault();
           open();
           globalThis.scrollTo?.(0, 0);
         });
-        globalThis.addEventListener?.("popstate", () => {
-          const wanted = isTutorialAddress(globalThis.location?.hash);
-          if (wanted && State.view !== "tutorial") open();
-          else if (!wanted && State.view === "tutorial") leave();
+        globalThis.addEventListener?.("popstate", event => {
+          // With a dialog open, Back and Forward dismiss it as Esc does (a busy
+          // dialog stays) and the view stays, so nothing changes under a dialog;
+          // the address is put back in step with the view.
+          const dialog = frontDialog();
+          if (dialog) {
+            this.onStateChange();
+            dialog.dispatchEvent(new Event("cancel", { cancelable: true }));
+            return;
+          }
+          if (isTutorialAddress(globalThis.location?.hash)) {
+            if (State.view !== "tutorial") open();
+            return;
+          }
+          const view = entryView(event?.state);
+          if (State.view === "tutorial") leave(view);
+          else if (view && view !== State.view) show(view);
         });
         document.querySelector?.("#panel-tutorial .tutorial-toc")?.addEventListener("click", event => {
           const link = event.target.closest?.("a[href^='#']");
@@ -61,11 +96,16 @@ import { State } from "../../shared/state.js";
         return isTutorialAddress(globalThis.location?.hash);
       },
 
-      // Called after every state change: the address follows the view.
+      // Called after every state change: the address follows the view, and the
+      // current entry records the view it shows.
       onStateChange() {
         const location = globalThis.location;
-        if (!location || !globalThis.history?.pushState) return;
+        const history = globalThis.history;
+        if (!location || !history?.pushState) return;
         const next = tutorialAddress(State.view, location);
-        if (next !== null) globalThis.history.pushState(null, "", next);
+        if (next !== null) history.pushState(entryState(State.view), "", next);
+        else if (State.view !== "tutorial" && entryView(history.state) !== State.view) {
+          history.replaceState?.(entryState(State.view), "");
+        }
       },
     };

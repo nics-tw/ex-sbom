@@ -118,7 +118,7 @@ test("the table shows arrows only for changed values, the B-side severity and pe
   assert.match(axios, /diff-marker-direct/);
   // B side has no findings: no known-vulnerability marker although has_vuln is set
   assert.doesNotMatch(fixed, /diff-marker-direct/);
-  assert.match(fixed, /<span class="diff-sides diff-value-old">9\.8<\/span>/);
+  assert.match(fixed, /<span class="diff-sides">9\.8 → <span class="diff-value-missing">—<\/span><\/span>/);
   assert.doesNotMatch(fixed, /severity-marker/);
   // removed row: A side only, marker from A's findings, no severity marker
   assert.match(moment, /^diff-row-removed/);
@@ -317,10 +317,7 @@ test("change reasons: a muted line in the service's order with the language's se
 
 test("probability cells: value, undetermined, no data and no findings, for one side and for two", () => {
   const { compareScoreCell } = makeApp("zh");
-  const cell = (kind, type, item) => {
-    const { values, old } = compareScoreCell(kind, type, item);
-    return `${values.map(v => v.text).join(" → ")}${old ? " (A)" : ""}`;
-  };
+  const cell = (kind, type, item) => compareScoreCell(kind, type, item).values.map(v => v.text).join(" → ");
   // One side (added: B; removed: A)
   assert.equal(cell("epss", "added", { vulns_b: 1, max_epss_b: "0.012" }), "1.20%");
   assert.equal(cell("lev", "added", { vulns_b: 1, max_lev_partial_b: true }), "無法確定");
@@ -333,11 +330,11 @@ test("probability cells: value, undetermined, no data and no findings, for one s
   assert.equal(cell("lev", "changed", { vulns_a: 2, vulns_b: 1, max_lev_partial_a: true, max_lev_partial_b: true }), "無法確定");
   assert.equal(cell("epss", "changed", { vulns_a: 2, vulns_b: 1, max_epss_partial_a: true, max_epss_b: "0.2" }), "無法確定 → 20.00%");
   assert.equal(cell("epss", "changed", { vulns_a: 2, vulns_b: 2, max_epss_a: "0.0042", max_epss_b: "0.0042" }), "0.42%");
-  // One side without findings: only the other side, no arrow; side A muted.
-  assert.equal(cell("epss", "changed", { vulns_a: 1, max_epss_a: "0.0042" }), "0.42% (A)");
-  assert.equal(cell("lev", "changed", { vulns_a: 1, max_lev_partial_a: true }), "無法確定 (A)");
-  assert.equal(cell("cvss", "changed", { vulns_a: 1, max_cvss_a: "7.5" }), "7.5 (A)");
-  assert.equal(cell("epss", "changed", { vulns_b: 1, max_epss_b: "0.015" }), "1.50%");
+  // One side without findings: that side reads "—", so the change shows.
+  assert.equal(cell("epss", "changed", { vulns_a: 1, max_epss_a: "0.0042" }), "0.42% → —");
+  assert.equal(cell("lev", "changed", { vulns_a: 1, max_lev_partial_a: true }), "無法確定 → —");
+  assert.equal(cell("cvss", "changed", { vulns_a: 1, max_cvss_a: "7.5" }), "7.5 → —");
+  assert.equal(cell("epss", "changed", { vulns_b: 1, max_epss_b: "0.015" }), "— → 1.50%");
   assert.equal(cell("epss", "changed", {}), "—");
 });
 

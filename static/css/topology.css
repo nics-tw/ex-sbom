@@ -414,6 +414,9 @@ html:lang(en) .topology-status {
 /* White down to the bottom of the window: header and tab bar take the rest
    (at phone width the top bar, the breadcrumb row and the tab bar). */
 .topology-workspace {
+  /* The drawer's column beside the list. The script reads it to open the drawer
+     as a sheet where this column would leave the list too narrow. */
+  --drawer-width: 500px;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   min-block-size: calc(100vh - var(--topbar-height) - 52px);
@@ -421,7 +424,7 @@ html:lang(en) .topology-status {
 }
 
 .topology-workspace:has(> .component-drawer[open]:not(:modal)) {
-  grid-template-columns: minmax(0, 1fr) 500px;
+  grid-template-columns: minmax(0, 1fr) var(--drawer-width);
 }
 
 .topology-pane {
@@ -576,8 +579,8 @@ html:lang(en) .topology-status {
   .analysis-tabbar {
     padding-inline: var(--space-20);
   }
-  .topology-workspace:has(> .component-drawer[open]:not(:modal)) {
-    grid-template-columns: minmax(0, 1fr) 448px;
+  .topology-workspace {
+    --drawer-width: 448px;
   }
   .topology-pane {
     padding: var(--space-20) var(--space-20) var(--space-24);

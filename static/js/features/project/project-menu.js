@@ -87,6 +87,11 @@ import { MenuButton } from "../../shared/menu.js";
         });
       },
 
+      // The project list changed: an open menu shows the new list.
+      refresh() {
+        this._menu?.refresh();
+      },
+
       close() {
         this._menu?.close({ returnFocus: false });
       },

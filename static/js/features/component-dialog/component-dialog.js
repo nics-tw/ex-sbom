@@ -142,8 +142,13 @@ import { detailsHtml, detailsErrorHtml, pathsHtml, bindDetails, captureDetailsSt
         if (this._projectId === State.projectID && trigger?.isConnected && trigger.getClientRects().length) {
           trigger.focus({ preventScroll: true });
         } else {
+          // The trigger is gone or no longer shown (another width, a result list
+          // that closed): the project switcher, or where it is not on screen
+          // (phone width) the sidebar button.
+          const shown = element => Boolean(element?.getClientRects?.().length);
           const fallback = document.querySelector("dialog[open] button[autofocus]") ||
-            document.getElementById("project-menu-btn");
+            ["project-menu-btn", "sidebar-toggle"].map(id => document.getElementById(id)).find(shown) ||
+            document.getElementById("main-content");
           fallback?.focus({ preventScroll: true });
         }
       },
@@ -230,11 +235,33 @@ import { detailsHtml, detailsErrorHtml, pathsHtml, bindDetails, captureDetailsSt
 
     // ═══════════════════════════════════════════════════════════════════════════
     // COMPONENT DRAWER — the same details beside the topology list of a version
-    // tab. Beside the list it is a non-modal dialog (the list stays usable); on a
-    // phone-width screen it is a modal full-screen sheet over the list. The
-    // topology hands over the element to place it in and is told when it closes.
+    // tab. Beside the list it is a non-modal dialog (the list stays usable); where
+    // the list would be left too narrow (always at phone width) it is a modal
+    // full-screen sheet over the list. The topology hands over the element to
+    // place it in and is told when it closes.
     // ═══════════════════════════════════════════════════════════════════════════
-    const SHEET_QUERY = "(max-width: 639px)";
+
+    // The list keeps at least this width beside the drawer.
+    const LIST_MIN_WIDTH = 360;
+
+    // How the drawer shows in `host` (the element it is placed in):
+    // - "beside": the drawer column (--drawer-width) leaves the list its minimum;
+    // - "sheet": it does not;
+    // - "hidden": the view is not shown. A drawer there is never modal, because a
+    //   modal dialog would make the view that is shown inert.
+    // Without layout (no sizes to read) the drawer opens beside the list.
+    // The width counts as if the page had no scrollbar: the drawer beside the
+    // list can make the page long enough to get one, and a mode that followed
+    // those few pixels would flip back and forth without end.
+    export function drawerMode(host) {
+      const width = host?.clientWidth;
+      if (typeof width !== "number") return "beside";
+      if (!host.getClientRects?.().length) return "hidden";
+      const column = parseFloat(globalThis.getComputedStyle?.(host).getPropertyValue("--drawer-width")) || 0;
+      const root = globalThis.document?.documentElement;
+      const scrollbar = root && typeof globalThis.innerWidth === "number" ? Math.max(0, globalThis.innerWidth - root.clientWidth) : 0;
+      return width + scrollbar - column < LIST_MIN_WIDTH ? "sheet" : "beside";
+    }
 
     // The drawer title: component, then the SBOM version and, once the details
     // arrived, the component version. Returns [main text, gap, bracket part].
@@ -325,26 +352,41 @@ import { detailsHtml, detailsErrorHtml, pathsHtml, bindDetails, captureDetailsSt
               if (view?.data) retryPaths(body, view, "drawer-", () => this._view === view && drawer.open);
             },
           });
-          window.matchMedia?.(SHEET_QUERY).addEventListener?.("change", () => this._changeMode());
         } else if (drawer.parentNode !== host) {
           host.appendChild(drawer);
         }
+        this._watch(host);
         return drawer;
       },
 
-      // Opens beside the list or as the sheet, whichever fits the screen.
+      // The host's size follows the window, the sidebar and whether its view is
+      // shown; each change may call for the other mode.
+      _watch(host) {
+        if (this._watched === host || !globalThis.ResizeObserver) return;
+        this._sizes ??= new ResizeObserver(() => this._changeMode());
+        this._sizes.disconnect();
+        this._sizes.observe(host);
+        this._watched = host;
+      },
+
+      _isModal(drawer) {
+        return Boolean(drawer.matches?.(":modal"));
+      },
+
+      // Opens beside the list or as the sheet, whichever the host has room for.
       _open(drawer) {
-        const sheet = Boolean(window.matchMedia?.(SHEET_QUERY).matches);
-        if (drawer.open && Boolean(drawer.matches?.(":modal")) === sheet) return;
+        const sheet = drawerMode(drawer.parentNode) === "sheet";
+        if (drawer.open && this._isModal(drawer) === sheet) return;
         if (drawer.open) drawer.close();
         if (sheet) drawer.showModal();
         else drawer.show();
       },
 
-      // The screen crossed the phone width while open: same content, other mode.
+      // The host's size changed while open: same content, other mode if needed.
       _changeMode() {
         const drawer = this._element;
         if (!drawer?.open || !this._view) return;
+        if (this._isModal(drawer) === (drawerMode(drawer.parentNode) === "sheet")) return;
         const body = document.getElementById("component-drawer-content");
         const focused = drawer.contains(document.activeElement) ? document.activeElement : null;
         const scroll = body.scrollTop;

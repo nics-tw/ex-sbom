@@ -146,6 +146,13 @@
   max-inline-size: 20em;
 }
 
+/* Short of room, the project name gives way first (down to a character or
+   two), so the current page stays readable. */
+.breadcrumb-project {
+  flex-shrink: 1000;
+  min-inline-size: 2em;
+}
+
 .app-topbar-actions {
   display: flex;
   flex-wrap: wrap;

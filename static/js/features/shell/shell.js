@@ -54,9 +54,9 @@ import { breadcrumbParts, renderBreadcrumb } from "./breadcrumb.js";
         }
       },
 
-      // Back from the tutorial: the view it was opened from.
-      leaveTutorial() {
-        this.show(this._behind);
+      // Back from the tutorial: to `view` when given, else the view it was opened from.
+      leaveTutorial(view = null) {
+        this.show(view ?? this._behind);
       },
 
       // A project switch shows the new project's analysis. With the tutorial

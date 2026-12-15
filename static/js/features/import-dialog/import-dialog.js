@@ -10,6 +10,7 @@ import { isUnqueried } from "../../shared/query-status.js";
 import { Sbom } from "../topology/topology.js";
 import { ComponentModal } from "../component-dialog/component-dialog.js";
 import { VersionHistory } from "../version-history/version-history.js";
+import { Search } from "../search/search.js";
 
     // The details of one preview component: its info, its remediation and its
     // findings with the Go advisory candidates merged in. A component may have
@@ -129,6 +130,19 @@ import { VersionHistory } from "../version-history/version-history.js";
       // focus, and Safari does not focus a pressed button).
       _opener: null,
 
+      // The header's close buttons, off while the version is being created.
+      _lockClose(locked) {
+        const buttons = document.getElementById("sbom-modal").querySelectorAll?.("[data-sbom-close]") ?? [];
+        for (const button of buttons) button.disabled = locked;
+      },
+
+      // Esc and the close buttons: not while the version is being created, when
+      // closing would hide whether it was created.
+      dismiss() {
+        if (this._saving) return;
+        this.close();
+      },
+
       _resetPreview() {
         this._preview.cancel();
         this._saving = null;
@@ -152,6 +166,7 @@ import { VersionHistory } from "../version-history/version-history.js";
         document.getElementById("sbom-modal-commit-btn").classList.remove("control-busy");
         document.getElementById("sbom-modal-back-btn").disabled = false;
         document.getElementById("sbom-pick-file-btn").disabled = false;
+        this._lockClose(false);
         document.getElementById("sbom-file-input").value = "";
         document.getElementById("sbom-filename-display").textContent = t("uploadNoFile");
         document.getElementById("sbom-filename-display").classList.add("sbom-filename-empty");
@@ -344,6 +359,7 @@ import { VersionHistory } from "../version-history/version-history.js";
         commitBtn.textContent = t("uploadSaving");
         commitBtn.classList.add("control-busy");
         backBtn.disabled = true;
+        this._lockClose(true);
         let lockCommit = false;
 
         try {
@@ -366,6 +382,7 @@ import { VersionHistory } from "../version-history/version-history.js";
           }
 
           this.close({ returnFocus: false });
+          Search.refresh();
           Sbom.addTab(version);
           // The new version's tab is selected; the hidden 「新增版本」 cannot keep focus.
           Sbom.focusActiveTab();
@@ -380,6 +397,7 @@ import { VersionHistory } from "../version-history/version-history.js";
             commitBtn.textContent = t("uploadCommit");
             commitBtn.classList.remove("control-busy");
             backBtn.disabled = false;
+            this._lockClose(false);
           }
         }
       },

@@ -676,7 +676,8 @@ body .component-dialog-body:focus-visible {
 
 /* Beside the topology list: an in-page drawer (no shadow) with a border on its
    start side; it stays in view while the list scrolls and scrolls its own body.
-   On phone-width screens it opens as a modal sheet over the whole page. */
+   Where the list would be left too narrow (always at phone width) it opens as
+   a modal sheet over the whole page. */
 .component-drawer {
   box-sizing: border-box;
   margin: 0;
