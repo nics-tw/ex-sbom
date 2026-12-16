@@ -37,6 +37,13 @@
   text-overflow: ellipsis;
 }
 
+/* Swap: a 36px square with the icon only; its name is the aria-label and the
+   tooltip. */
+.diff-swap {
+  inline-size: 36px;
+  padding: 0;
+}
+
 /* Message row: pills and summary, or one message; nothing before a comparison. */
 .diff-result:empty {
   display: none;
@@ -513,6 +520,10 @@ html:lang(en) .diff-value-words {
   .diff-compare,
   .diff-pill {
     min-block-size: 40px;
+  }
+
+  .diff-swap {
+    inline-size: 40px;
   }
 
   .diff-version {

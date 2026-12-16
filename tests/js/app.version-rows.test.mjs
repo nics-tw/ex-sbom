@@ -144,7 +144,7 @@ test("the row menu lines up with the end of its 「⋯」 button, 4px below it",
   assert.equal(start.left, 8);
 });
 
-test("rows show 開啟分析 and 「⋯」, with the created time and no visible actions header", async () => {
+test("rows show 查看元件 and 「⋯」, with the created time and no visible actions header", async () => {
   const app = makeApp("zh");
   const list = await loadHistory(app, ["v1.2.0"]);
   const html = list.innerHTML;
@@ -256,7 +256,7 @@ test("delete: starts on 取消, removes the row, its open tab and one from the c
   // Deleting the last one leaves the empty state; the count goes away.
   choose(app, 0, "delete");
   await app.getElementById("version-delete-submit").fire("click");
-  assert.match(list.innerHTML, /尚無版本，請先新增版本。/);
+  assert.match(list.innerHTML, /尚無版本，請先匯入 SBOM。/);
   assert.equal(app.getElementById("version-history-count").hidden, true);
 });
 

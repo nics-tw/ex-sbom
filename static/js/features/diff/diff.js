@@ -24,8 +24,11 @@ import { DiffTable, compareLevels, compareCounts, compareVisibleLevels, compareW
         document.getElementById("diff-label-a").textContent = t("diffSbomA");
         document.getElementById("diff-label-b").textContent = t("diffSbomB");
         compare.textContent = t("diffCompare");
-        const swapLabel = document.getElementById("diff-swap-label");
-        if (swapLabel) swapLabel.textContent = t("diffSwap");
+        // The swap button shows its icon only; the name is for screen readers
+        // and the pointer's tooltip.
+        const swap = document.getElementById("diff-swap-btn");
+        swap?.setAttribute("aria-label", t("diffSwap"));
+        swap?.setAttribute("title", t("diffSwap"));
         if (this._displayed) this._render(this._displayed);
       },
 
@@ -211,7 +214,6 @@ import { DiffTable, compareLevels, compareCounts, compareVisibleLevels, compareW
                 <svg xmlns="http://www.w3.org/2000/svg" class="control-icon" aria-hidden="true" focusable="false" fill="none" viewBox="0 0 14 14" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M2.5 4.5h9M9.5 2.5l2 2-2 2M11.5 9.5h-9M4.5 7.5l-2 2 2 2" />
                 </svg>
-                <span id="diff-swap-label"></span>
               </button>
               <div class="diff-field">
                 <label class="control-label diff-label" id="diff-label-b" for="diff-select-b"></label>

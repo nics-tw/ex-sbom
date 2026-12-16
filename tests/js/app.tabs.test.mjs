@@ -83,11 +83,11 @@ test("breadcrumb parts follow project, view, selected tab and compared pair", ()
   const { Breadcrumb } = makeApp("zh");
   const text = state => Array.from(Breadcrumb.parts(state), part => part.text);
   const tab = { dataset: { version: "v1.2.0" } };
-  assert.deepEqual(text({ projectID: 1, projectName: "資安防護入口網", view: "analysis", activeTab: null }), ["資安防護入口網", "SBOM 分析", "版本歷程"]);
+  assert.deepEqual(text({ projectID: 1, projectName: "資安防護入口網", view: "analysis", activeTab: null }), ["資安防護入口網", "SBOM 分析", "已匯入的 SBOM"]);
   assert.deepEqual(text({ projectID: 1, projectName: "資安防護入口網", view: "analysis", activeTab: tab }), ["資安防護入口網", "SBOM 分析", "v1.2.0"]);
   assert.deepEqual(text({ projectID: 1, projectName: "資安防護入口網", view: "diff", comparedPair: null }), ["資安防護入口網", "版本比對"]);
   assert.deepEqual(text({ projectID: 1, projectName: "資安防護入口網", view: "diff", comparedPair: { a: "v1.1.0", b: "v1.2.0" } }), ["資安防護入口網", "版本比對", "v1.1.0 → v1.2.0"]);
-  assert.deepEqual(text({ projectID: null, projectName: "", view: "analysis", activeTab: null }), ["SBOM 分析", "版本歷程"]);
+  assert.deepEqual(text({ projectID: null, projectName: "", view: "analysis", activeTab: null }), ["SBOM 分析", "已匯入的 SBOM"]);
   assert.equal(Breadcrumb.parts({ projectID: 1, projectName: "p", view: "analysis" })[0].kind, "project");
 });
 
@@ -99,7 +99,7 @@ test("the breadcrumb escapes names and marks the last part as current", () => {
   assert.match(html, /&lt;b&gt;A&amp;B&lt;\/b&gt;/);
   assert.doesNotMatch(html, /<b>/);
   assert.equal((html.match(/aria-current="page"/g) ?? []).length, 1);
-  assert.match(html, /aria-current="page"><span class="breadcrumb-text" title="Version History">Version History</);
+  assert.match(html, /aria-current="page"><span class="breadcrumb-text" title="Imported SBOMs">Imported SBOMs</);
   assert.equal(getElementById("breadcrumb").attributes["aria-label"], "Breadcrumb");
 });
 
@@ -171,7 +171,7 @@ test("project reset closes every version tab and selects the version history tab
   assert.equal(getElementById("tab-content").innerHTML, "");
 });
 
-test("the history card header shows the whole list's count and enables 新增版本 when it may be used", async () => {
+test("the history card header shows the whole list's count and enables 匯入 SBOM when it may be used", async () => {
   const { VersionHistory, State, Api, historyCountKey, getElementById } = makeApp("zh");
   assert.equal(historyCountKey(1), "historyCountOne");
   assert.equal(historyCountKey(12), "historyCount");
@@ -199,13 +199,13 @@ test("the history card header shows the whole list's count and enables 新增版
   await VersionHistory.load();
   assert.equal(add.disabled, false, "empty list");
   assert.equal(count.hidden, true);
-  assert.match(getElementById("version-history-list").innerHTML, /尚無版本，請先新增版本。/);
+  assert.match(getElementById("version-history-list").innerHTML, /尚無版本，請先匯入 SBOM。/);
 
   Api.listVersions = async () => { throw new Error("<b>raw</b>"); };
   await VersionHistory.load();
   await flush();
   const html = getElementById("version-history-list").innerHTML;
-  assert.equal(add.disabled, false, "a failed list keeps 新增版本 usable");
+  assert.equal(add.disabled, false, "a failed list keeps 匯入 SBOM usable");
   assert.equal(count.hidden, true);
   assert.match(html, /role="alert"[^>]*>無法載入版本，請再試一次。</);
   assert.match(html, /重試/);

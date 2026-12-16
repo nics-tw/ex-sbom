@@ -87,7 +87,7 @@ test("bold markup: everything escaped first, then **…** in <strong>", () => {
 test("the tutorial strings are complete in both languages and mark control names as written", () => {
   const { i18n } = makeApp();
   const keys = Object.keys(i18n.data.en).filter(key => key.startsWith("tutorial") && key !== "tutorialBtn");
-  assert.equal(keys.length, 45);
+  assert.equal(keys.length, 49);
   for (const key of keys) assert.ok(i18n.data.zh[key], key);
   // Chinese names a control with 「」 inside the bold marks; English uses bold only.
   for (const key of keys.filter(key => /^tutorialStep\d$/.test(key))) {

@@ -282,7 +282,7 @@ import { formatCvss, formatPercent, _severityFromCvss, _severityClass } from "..
               <tr class="diff-level-row">
                 <th scope="rowgroup" colspan="7">
                   <span class="diff-level-inner">
-                    <span class="diff-level-title">${esc(t("diffLevelTitle", level.level))}</span>
+                    <span class="diff-level-title">${esc(level.level === 0 ? t("rootLevel") : t("level", level.level))}</span>
                     <span class="diff-level-vulns">${esc(t("diffLevelVulns", level.vulnsA, level.vulnsB))}</span>
                   </span>
                 </th>

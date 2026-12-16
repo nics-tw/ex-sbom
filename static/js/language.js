@@ -28,7 +28,7 @@ function bindLanguageSwitcher(applyLanguage) {
       diffTab: "Compare Versions",
       searchLabel: "Search components or CVEs",
       clearSearch: "Clear search",
-      versionHistory: "Version History",
+      versionHistory: "Imported SBOMs",
       loading: "Loading…",
     },
     zh: {
@@ -45,7 +45,7 @@ function bindLanguageSwitcher(applyLanguage) {
       diffTab: "版本比對",
       searchLabel: "搜尋元件或 CVE",
       clearSearch: "清除搜尋",
-      versionHistory: "版本歷程",
+      versionHistory: "已匯入的 SBOM",
       loading: "載入中…",
     },
   };

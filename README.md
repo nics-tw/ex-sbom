@@ -21,7 +21,7 @@ Allow outbound HTTPS to the following hosts for vulnerability analysis.
 1. Download the executable for your platform from [Releases](https://github.com/nics-tw/ex-sbom/releases).
 2. Run it, and your browser opens the local web UI at `http://localhost:8080`.
 3. Create or select a project. Projects group related SBOM versions for the same product or system.
-4. In **SBOM Analysis**, on the **Version History** tab, click **Add Version** and upload a CycloneDX JSON or SPDX JSON file.
+4. In **SBOM Analysis**, on the **Imported SBOMs** tab, click **Import SBOM** and upload a CycloneDX JSON or SPDX JSON file.
 5. Preview the parsed result, give it a version name, and save it.
 6. Explore the dependency list, search across versions, or compare two versions in **Compare Versions**. Open a saved version and click **Download PDF Report** to export its report.
 

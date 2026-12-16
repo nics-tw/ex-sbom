@@ -109,7 +109,7 @@ test("the table shows arrows only for changed values, the B-side severity and pe
   const [moment, axios, fixed, express] = rows;
   assert.match(html, /<caption id="diff-caption" class="site-visually-hidden">版本比對：v1\.1\.0 → v1\.2\.0<\/caption>/);
   assert.equal((html.match(/<th scope="col">/g) || []).length, 7);
-  assert.match(html, /層級 0<\/span>\s*<span class="diff-level-vulns">漏洞：8 → 1</);
+  assert.match(html, /直接使用之元件<\/span>\s*<span class="diff-level-vulns">漏洞：8 → 1</);
   // changed row: both versions open their own side; arrow form; severity of B
   assert.match(axios, /data-sbom="v1\.1\.0" data-component="axios">1\.5\.1<[\s\S]*data-sbom="v1\.2\.0" data-component="axios">1\.6\.0</);
   assert.match(axios, /4 → 1/);
@@ -143,7 +143,7 @@ test("same version on both sides disables swap only; one version explains why co
   assert.equal(swap.disabled, true);
   assert.equal(compare.disabled, false);
   await Diff._run();
-  assert.equal(getElementById("diff-status").textContent, "請選擇兩個不同的 SBOM。");
+  assert.equal(getElementById("diff-status").textContent, "請選擇兩個不同的版本。");
 
   Api.listVersions = async () => ({ data: [{ version: "v1" }] });
   await Diff.openInPanel();

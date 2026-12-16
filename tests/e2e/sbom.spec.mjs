@@ -122,7 +122,7 @@ async function selectProject(page, id, name) {
 }
 
 async function openPreview(page, file, components = 1) {
-  // 「新增版本」 sits in the version history card.
+  // 「匯入 SBOM」 sits in the version history card.
   await showHistory(page);
   await page.locator("#select-sbom-btn").click();
   await page.locator("#sbom-file-input").setInputFiles(file);
@@ -174,7 +174,7 @@ async function rowMenuAction(page, version, name) {
 test("upload dialog keeps keyboard focus and returns it when dismissed", async ({ page, service, browserName }) => {
   await page.goto(service.url);
   const trigger = page.locator("#select-sbom-btn");
-  // 「新增版本」 stays disabled until the version list has loaded; focus it once it can act.
+  // 「匯入 SBOM」 stays disabled until the version list has loaded; focus it once it can act.
   await expect(trigger).toBeEnabled();
   await trigger.focus();
   await page.keyboard.press("Enter");
@@ -277,7 +277,7 @@ test("@smoke creates a project, uploads and previews an SBOM, saves it and downl
   await expect(reportStatus).toContainText("請在瀏覽器的下載清單查找");
   await expect(reportStatus).toContainText(download.suggestedFilename());
   await showHistory(page);
-  await expect(versionRow(page, "First release").locator(".version-load-btn")).toHaveAccessibleName(/開啟/);
+  await expect(versionRow(page, "First release").locator(".version-load-btn")).toHaveAccessibleName("查看「First release」的元件");
   await page.locator("#search-clear-btn").focus();
   await page.keyboard.press("Space");
   await expect(page.locator("#search-input")).toBeFocused();
@@ -682,8 +682,8 @@ test("keeps selected version visible and Chinese open label in its accessible na
   await page.locator("#lang-zh").click();
   await showHistory(page);
   const open = versionRow(page, "Before").locator(".version-load-btn");
-  await expect(open).toHaveText("開啟分析");
-  await expect(open).toHaveAccessibleName(/^開啟分析.*Before/);
+  await expect(open).toHaveText("查看元件");
+  await expect(open).toHaveAccessibleName("查看「Before」的元件");
 });
 
 test("preserves the comparison filter and horizontal scroll when translating", async ({ page, service }) => {
@@ -1095,10 +1095,10 @@ test("announces comparison errors and clears them before retry", async ({ page, 
   await page.locator("#diff-select-a").selectOption("Before");
   await page.locator("#diff-select-b").selectOption("Before");
   await compare.press("Enter");
-  await expect(error).toHaveText("Please select two different SBOMs.");
+  await expect(error).toHaveText("Please select two different versions.");
   await expect(compare).toBeFocused();
   await page.locator("#lang-zh").click();
-  await expect(error).toHaveText("請選擇兩個不同的 SBOM。");
+  await expect(error).toHaveText("請選擇兩個不同的版本。");
 
   await page.locator("#diff-select-b").selectOption("After");
   await expect(error).toHaveCount(0);
@@ -1128,7 +1128,7 @@ test("provides a labelled and keyboard-scrollable version history region", async
   await upload(page, sbom("history-fixture", "1.0.0"), "First release");
   await showHistory(page);
   await page.addStyleTag({ content: "#version-history-list table { min-width: 600px; }" });
-  const tableRegion = page.getByRole("region", { name: "Version History", exact: true });
+  const tableRegion = page.getByRole("region", { name: "Imported SBOMs", exact: true });
   await expect(tableRegion.getByRole("table")).toBeVisible();
   const actions = tableRegion.getByRole("button");
   await expect(actions).toHaveCount(2);
@@ -1149,7 +1149,7 @@ test("provides a labelled and keyboard-scrollable version history region", async
   await openNavDrawer(page);
   await page.locator("#lang-zh").click();
   await closeNavDrawer(page);
-  const translatedRegion = page.getByRole("region", { name: "版本歷程", exact: true });
+  const translatedRegion = page.getByRole("region", { name: "已匯入的 SBOM", exact: true });
   await expect(translatedRegion.getByRole("table")).toBeVisible();
   await expect.poll(() => translatedRegion.evaluate(el => el.scrollLeft)).toBe(position);
   await openNavDrawer(page);
@@ -1200,12 +1200,15 @@ test("retries a failed version history and shows the empty card", async ({ page,
   await expect(retry).toBeVisible();
   await expect(count).toBeHidden();
   await retry.click();
-  await expect(page.getByRole("heading", { name: "Version History", level: 2 })).toBeFocused();
-  await expect(history).toHaveText("No versions yet. Add a version to start analysis.");
+  await expect(page.getByRole("heading", { name: "Imported SBOMs", level: 2 })).toBeFocused();
+  await expect(history).toHaveText("No versions yet. Import an SBOM to start.");
   await expect(count).toBeHidden();
   await expect(page.locator("#select-sbom-btn")).toBeEnabled();
+  await expect(page.locator("#select-sbom-btn")).toHaveText("Import SBOM");
   await page.locator("#lang-zh").click();
-  await expect(history).toHaveText("尚無版本，請先新增版本。");
+  await expect(history).toHaveText("尚無版本，請先匯入 SBOM。");
+  await expect(page.locator("#select-sbom-btn")).toHaveText("匯入 SBOM");
+  await expect(page.getByRole("heading", { level: 2, name: "已匯入的 SBOM" })).toBeVisible();
 });
 
 test("opens versions in one tab bar and keeps the breadcrumb in step", async ({ page, service, browserName }) => {
@@ -1215,19 +1218,19 @@ test("opens versions in one tab bar and keeps the breadcrumb in step", async ({ 
   await upload(page, sbom("beta-library", "1.0.0"), "Beta");
   const crumb = page.getByRole("navigation", { name: "Breadcrumb" });
   const tabs = page.getByRole("tablist", { name: "SBOM Analysis" });
-  const historyTab = tabs.getByRole("tab", { name: "Version History" });
+  const historyTab = tabs.getByRole("tab", { name: "Imported SBOMs" });
   const alpha = tabs.getByRole("tab", { name: "Alpha", exact: true });
   const beta = tabs.getByRole("tab", { name: "Beta", exact: true });
   const content = page.locator("#tab-content");
   await expect(crumb).toHaveText(/Tab fixtures\s*›?\s*SBOM Analysis\s*›?\s*Beta/);
   await expect(crumb.locator("[aria-current='page']")).toHaveText("Beta");
 
-  // Mouse: the history tab, then 「開啟分析」 re-selects an open version.
+  // Mouse: the history tab, then 「查看元件」 re-selects an open version.
   await historyTab.click();
-  await expect(page.getByRole("tabpanel", { name: "Version History" })).toBeVisible();
+  await expect(page.getByRole("tabpanel", { name: "Imported SBOMs" })).toBeVisible();
   await expect(content).toBeHidden();
   await expect(page.locator("#version-history-count")).toHaveText("2 versions");
-  await expect(crumb.locator("[aria-current='page']")).toHaveText("Version History");
+  await expect(crumb.locator("[aria-current='page']")).toHaveText("Imported SBOMs");
   await versionRow(page, "Alpha").locator(".version-load-btn").click();
   await expect(alpha).toHaveAttribute("aria-selected", "true");
   await expect(alpha).toBeFocused();
@@ -1266,12 +1269,12 @@ test("opens versions in one tab bar and keeps the breadcrumb in step", async ({ 
   await expect(alpha).toHaveCount(0);
   await expect(historyTab).toHaveAttribute("aria-selected", "true");
   await expect(historyTab).toBeFocused();
-  await expect(crumb.locator("[aria-current='page']")).toHaveText("Version History");
+  await expect(crumb.locator("[aria-current='page']")).toHaveText("Imported SBOMs");
 
   // Language: breadcrumb, tab list name and count follow.
   await page.locator("#lang-zh").click();
   const zhCrumb = page.getByRole("navigation", { name: "目前位置" });
-  await expect(zhCrumb).toHaveText(/Tab fixtures\s*›?\s*SBOM 分析\s*›?\s*版本歷程/);
+  await expect(zhCrumb).toHaveText(/Tab fixtures\s*›?\s*SBOM 分析\s*›?\s*已匯入的 SBOM/);
   await expect(page.getByRole("tablist", { name: "SBOM 分析" })).toBeVisible();
   await expect(page.locator("#version-history-count")).toHaveText("共 2 個版本");
 
@@ -1287,7 +1290,7 @@ test("opens versions in one tab bar and keeps the breadcrumb in step", async ({ 
   await expect(crumb).toHaveText(/Tab fixtures\s*›?\s*Compare Versions\s*›?\s*Alpha → Beta/);
   await page.locator("#main-tab-analysis").click();
   await expect(page.locator("#analysis-tabbar")).toBeVisible();
-  await expect(crumb.locator("[aria-current='page']")).toHaveText("Version History");
+  await expect(crumb.locator("[aria-current='page']")).toHaveText("Imported SBOMs");
 
   // Switching project closes the version tabs and returns to the history tab.
   await versionRow(page, "Beta").locator(".version-load-btn").click();
@@ -1295,8 +1298,8 @@ test("opens versions in one tab bar and keeps the breadcrumb in step", async ({ 
   await createProject(page, "Empty fixtures");
   await expect(tabs.getByRole("tab")).toHaveCount(1);
   await expect(historyTab).toHaveAttribute("aria-selected", "true");
-  await expect(crumb).toHaveText(/Empty fixtures\s*›?\s*SBOM Analysis\s*›?\s*Version History/);
-  await expect(page.locator("#version-history-list")).toHaveText("No versions yet. Add a version to start analysis.");
+  await expect(crumb).toHaveText(/Empty fixtures\s*›?\s*SBOM Analysis\s*›?\s*Imported SBOMs/);
+  await expect(page.locator("#version-history-list")).toHaveText("No versions yet. Import an SBOM to start.");
   await expect(page.locator("#version-history-count")).toBeHidden();
 });
 
@@ -1395,7 +1398,7 @@ test("version rows open a menu to download the report, rename and delete through
   await expect(notice.getByRole("alert")).toHaveText("SBOM <b>not</b> found");
   await notice.getByRole("button", { name: "Reload" }).click();
   await expect(notice).toBeEmpty();
-  await expect(page.getByRole("heading", { name: "Version History", level: 2 })).toBeFocused();
+  await expect(page.getByRole("heading", { name: "Imported SBOMs", level: 2 })).toBeFocused();
 
   // Delete with the version open in a tab: the row, the tab and one from the count go.
   await expect(count).toHaveText("2 versions");
@@ -1407,7 +1410,7 @@ test("version rows open a menu to download the report, rename and delete through
   await expect(versionRow(page, "Alpha").locator(".version-load-btn")).toBeFocused();
   await rowMenuAction(page, "Alpha", "Delete");
   await page.locator("#version-delete-submit").click();
-  await expect(page.locator("#version-history-list")).toHaveText("No versions yet. Add a version to start analysis.");
+  await expect(page.locator("#version-history-list")).toHaveText("No versions yet. Import an SBOM to start.");
   await expect(count).toBeHidden();
   await expect(page.locator("#select-sbom-btn")).toBeFocused();
 });
@@ -1578,7 +1581,7 @@ test("shows the no-project state after deleting every project and creates one fr
   await expect(loadedProject(page)).toHaveText("第一個專案");
   await expect(empty).toBeHidden();
   await expect(page.locator("#analysis-tabbar")).toBeVisible();
-  await expect(page.locator("#version-history-list")).toHaveText("尚無版本，請先新增版本。");
+  await expect(page.locator("#version-history-list")).toHaveText("尚無版本，請先匯入 SBOM。");
   await expect(page.locator("#project-menu-btn")).toBeFocused();
 });
 
@@ -2076,9 +2079,12 @@ test("compares versions in one table with filter pills, per-side values and its 
   await expect(region).toHaveAttribute("tabindex", "0");
   const table = region.getByRole("table");
   await expect(table.getByRole("columnheader")).toHaveText(["Change", "Component", "Version", "Vulnerabilities", "Max CVSS", "Max EPSS", "Max LEV"]);
+  await expect(page.locator("#diff-label-a")).toHaveText("Older version");
+  await expect(page.locator("#diff-label-b")).toHaveText("Newer version");
+  await expect(page.getByRole("button", { name: "Swap versions", exact: true })).toHaveAttribute("title", "Swap versions");
   const rows = table.locator("tbody tr");
   await expect(rows).toHaveText([
-    /Level 0\s*Vulnerabilities: 4 → 5/,
+    /Root Level\s*Vulnerabilities: 4 → 5/,
     /Changed\s*axios\s*Vulnerable dependency\s*1\.5\.1→1\.6\.0\s*4 → 0\s*7\.5 → —\s*8\.40% → —\s*12\.00% → —\s*$/,
     /Added\s*lodash\s*Known vulnerability\s*4\.17\.20\s*4\s*9\.1\s*Critical\s*No data\s*No data/,
     /Level 1\s*Vulnerabilities: 4 → 2/,
@@ -2093,18 +2099,26 @@ test("compares versions in one table with filter pills, per-side values and its 
   await all.focus();
   await page.keyboard.press("ArrowRight");
   await expect(page.getByRole("radio", { name: "Added (2)" })).toBeChecked();
-  await expect(rows).toHaveText([/Level 0/, /lodash/, /Level 1/, /minimist/]);
+  await expect(rows).toHaveText([/Root Level/, /lodash/, /Level 1/, /minimist/]);
   await page.keyboard.press("ArrowRight");
   await expect(rows).toHaveText([/Level 1/, /moment/]);
   await page.keyboard.press("ArrowRight");
-  await expect(rows).toHaveText([/Level 0/, /axios/]);
+  await expect(rows).toHaveText([/Root Level/, /axios/]);
   expect(requests).toHaveLength(1);
 
   // Translation keeps the filter; the details open from a version link.
   await page.locator("#lang-zh").click();
   await expect(page.getByRole("radio", { name: "變更 (1 項)" })).toBeChecked();
   const regionZh = page.getByRole("region", { name: "版本比對：Before → After" });
-  await expect(regionZh.locator("tbody tr")).toHaveText([/層級 0\s*漏洞：4 → 5/, /變更\s*axios/]);
+  await expect(regionZh.locator("tbody tr")).toHaveText([/直接使用之元件\s*漏洞：4 → 5/, /變更\s*axios/]);
+  await expect(page.locator("#diff-compare-btn")).toHaveText("比對版本");
+  // The swap button shows its icon only; its name is read out and shown as a tooltip.
+  await expect(page.locator("#diff-label-a")).toHaveText("舊版本");
+  await expect(page.locator("#diff-label-b")).toHaveText("新版本");
+  const swapZh = page.getByRole("button", { name: "交換新舊版本", exact: true });
+  await expect(swapZh).toHaveText("");
+  await expect(swapZh).toHaveAttribute("title", "交換新舊版本");
+  expect(Math.round((await swapZh.boundingBox()).width)).toBe(36);
   const link = regionZh.getByRole("button", { name: /^1\.6\.0 — SBOM After 的元件 axios$/ });
   await link.focus();
   await page.keyboard.press("Enter");
@@ -2184,7 +2198,7 @@ test("compare shows the whole-SBOM summary, side-B markers, change reasons, unde
 
   const rows = page.locator("#diff-table tbody tr");
   await expect(rows).toHaveText([
-    /^\s*Level 0\s*Vulnerabilities: 6 → 7\s*$/,
+    /^\s*Root Level\s*Vulnerabilities: 6 → 7\s*$/,
     /^\s*~ Changed\s*axios\s*Known vulnerability\s*1\.5\.1→1\.6\.0\s*4 → 1\s*7\.5 → 5\.3\s*Medium\s*8\.40% → 1\.20%\s*Undetermined\s*$/,
     /^\s*~ Changed\s*qs\s*Known vulnerability\s*Why changed: dependency level changed\s*6\.11\.0→6\.11\.0\s*2\s*7\.5\s*High\s*0\.42%\s*Undetermined\s*$/,
     /^\s*\+ Added\s*lodash\s*Known vulnerability\s*4\.17\.20\s*4\s*9\.1\s*Critical\s*Undetermined\s*Undetermined\s*$/,
@@ -2672,7 +2686,7 @@ test("an unknown code shows the service's text; a code without meaning or no bod
   const historyFailure = page.locator("#version-history-list").getByRole("alert");
   await expect(historyFailure).toHaveText("無法載入版本，請再試一次。");
   await page.locator("#version-history-list").getByRole("button", { name: "重試" }).click();
-  await expect(page.locator("#version-history-list")).toHaveText("尚無版本，請先新增版本。");
+  await expect(page.locator("#version-history-list")).toHaveText("尚無版本，請先匯入 SBOM。");
 
   await page.locator("#select-sbom-btn").click();
   await page.locator("#sbom-file-input").setInputFiles(sbom("codes-lib", "1.0.0"));
@@ -3087,8 +3101,8 @@ test("the tutorial opens as a view, keeps the other views' state and follows its
   await expect(crumb.locator("li")).toHaveText(["Tutorial"]);
   await page.locator("#main-tab-analysis").click();
   await expect(page.locator("#history-tab")).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByText("No versions yet. Add a version to start analysis.")).toBeVisible();
-  await expect(crumb.locator("li")).toHaveText(["Second project", "SBOM Analysis", "Version History"]);
+  await expect(page.getByText("No versions yet. Import an SBOM to start.")).toBeVisible();
+  await expect(crumb.locator("li")).toHaveText(["Second project", "SBOM Analysis", "Imported SBOMs"]);
 });
 
 test("the tutorial link works in the rail and in the phone drawer, and On this page shows only beside a wide column", async ({ page, service, browserName }) => {
@@ -3103,9 +3117,9 @@ test("the tutorial link works in the rail and in the phone drawer, and On this p
   // A link moves focus to its heading and leaves the address alone.
   await toc.getByRole("link", { name: "Things to know" }).click();
   await expect(page.getByRole("heading", { level: 3, name: "Things to know" })).toBeFocused();
-  await toc.getByRole("link", { name: "5. Open the analysis and inspect components" }).focus();
+  await toc.getByRole("link", { name: "5. View components" }).focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { level: 4, name: "Open the analysis and inspect components" })).toBeFocused();
+  await expect(page.getByRole("heading", { level: 4, name: "View components" })).toBeFocused();
   await expect(page).toHaveURL(new URL("/#tutorial", service.url).href);
   await expect(page.locator("#panel-tutorial")).toBeVisible();
   // From the heading, Tab passes over the illustrations to the list.
@@ -3238,7 +3252,10 @@ test("every tutorial text follows the language, illustrations included, and the 
   await expect(panel.getByRole("heading", { level: 2 })).toHaveText(["ex-sbom 操作教學"]);
   await expect(panel.getByRole("heading", { level: 3 })).toHaveText(["為什麼要做這個工具？", "使用步驟", "弱點指標：CVSS、EPSS 與 LEV", "使用須知"]);
   await expect(page.locator("#breadcrumb-list li")).toHaveText(["操作教學"]);
-  await expect(panel.locator("[data-shell-i18n]")).toHaveText(["ex-sbom 操作教學", "專案範圍", "清除搜尋", "版本比對"]);
+  await expect(panel.locator("[data-shell-i18n]")).toHaveText(["ex-sbom 操作教學", "專案範圍", "已匯入的 SBOM", "清除搜尋", "版本比對"]);
+  // The introduction: one sentence, then three points with their lead words in bold.
+  await expect(panel.locator(".tutorial-points > li")).toHaveCount(3);
+  await expect(panel.locator(".tutorial-points strong")).toHaveText(["匯入並保存", "查看", "比對與匯出"]);
   await expect(panel.locator(".tutorial-caption").first()).toHaveText("畫面示意 · 側欄的專案切換器與專案選單（節錄）", { useInnerText: true });
   await expect(panel.locator("#tutorial-step-1 + .tutorial-step-body strong")).toHaveText(["「專案範圍」", "「新增專案」", "「建立專案」"]);
   await page.locator("#lang-en").click();
@@ -3252,7 +3269,7 @@ test("every tutorial text follows the language, illustrations included, and the 
     await expect(replicas.getByRole(role), role).toHaveCount(0);
   }
   // Only the real controls answer to their names while the tutorial is shown.
-  await expect(page.getByRole("button", { name: "Add Version" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Import SBOM" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Download PDF Report" })).toHaveCount(0);
   await page.locator(".tutorial-replica .control-primary").first().click({ force: true });
   await expect(page.locator("#sbom-modal")).toBeHidden();
@@ -3381,7 +3398,7 @@ test("a press that does not move focus still leaves focus where the flows expect
   await uploadTree(page, "R1");
   const press = locator => locator.evaluate(element => element.click());
 
-  // The import dialog gives focus back to 「新增版本」 when it is dismissed.
+  // The import dialog gives focus back to 「匯入 SBOM」 when it is dismissed.
   await showHistory(page);
   const trigger = page.locator("#select-sbom-btn");
   const dialog = page.locator("#sbom-modal");
