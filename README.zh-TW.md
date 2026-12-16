@@ -21,9 +21,9 @@ ex-sbom 封裝為單一執行檔，內嵌應用程式頁面、本地 JavaScript 
 1. 從 [Releases](https://github.com/nics-tw/ex-sbom/releases) 下載對應平台的執行檔。
 2. 執行它，瀏覽器會自動開啟本地網頁介面 `http://localhost:8080`。
 3. 建立或選擇一個專案。專案可用來彙整同一產品或系統的多個 SBOM 版本。
-4. 在 **SBOM 分析** 分頁新增版本，上傳 CycloneDX JSON 或 SPDX JSON 檔案。
+4. 在 **SBOM 分析** 的 **已匯入的 SBOM** 分頁點擊 **匯入 SBOM**，上傳 CycloneDX JSON 或 SPDX JSON 檔案。
 5. 預覽解析結果，輸入版本名稱並儲存。
-6. 探索相依性圖、跨版本搜尋，或在 **Diff 比對** 分頁比較兩個版本。要匯出報告，選好已儲存的版本後點 **下載 PDF 報告**。
+6. 探索相依元件清單、跨版本搜尋，或在側欄的 **版本比對** 比較兩個版本。開啟已儲存的版本後，可點擊 **下載 PDF 報告** 匯出報告。
 
 ## 功能特色
 

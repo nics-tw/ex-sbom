@@ -423,7 +423,7 @@
                 }
               ]
             },
-            "description": "Return components grouped by dependency depth (sorted by level), including which components have vulnerabilities or vulnerable dependencies. Supports optional `kev` and `severity` filters."
+            "description": "Return components grouped by dependency depth (sorted by level), including which components have vulnerabilities, vulnerable dependencies, or were unqueried (`components_unqueried`). Supports optional `kev` and `severity` filters."
           },
           "response": []
         },

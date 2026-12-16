@@ -136,8 +136,8 @@ import { levelShown, matchingComponents } from "./topology-filter.js";
     }
 
     // The rows of a level; the import preview uses them too. A component in
-    // level.components_unqueried (only the preview knows them) carries the mark
-    // 「未查詢」, after 「相依元件具有漏洞」 when it has both.
+    // level.components_unqueried (provided by both the preview and topology
+    // API) carries the mark 「未查詢」, after 「相依元件具有漏洞」 when it has both.
     export function buildRows(level, components, row) {
       const list = document.createElement("ul");
       list.setAttribute("role", "list");
