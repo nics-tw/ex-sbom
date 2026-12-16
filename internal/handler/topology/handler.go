@@ -35,6 +35,7 @@ type levelInfo struct {
 	Components            []string `json:"components"`
 	ComponentsWithVuln    []string `json:"components_with_vuln"`
 	ComponentsWithVulnDep []string `json:"components_with_vuln_dep"`
+	ComponentsUnqueried   []string `json:"components_unqueried,omitempty"`
 	TotalComponents       int      `json:"total_components"`
 	TotalVulns            int      `json:"total_vulns"`
 }
@@ -66,6 +67,8 @@ func (h *Handler) ListComponents(c *gin.Context) {
 		return
 	}
 
+	reportNotRun := bom.ReportSource != nil && bom.ReportSource.Status == ssbom.QueryNotRun
+
 	// Initialize as an empty slice (not nil) so the JSON response is always a
 	// [] array rather than null; the frontend treats data as an array and a
 	// null would push valid SBOMs without dependency levels into an error path.
@@ -85,9 +88,10 @@ func (h *Handler) ListComponents(c *gin.Context) {
 		}
 
 		var totalVulns int
-		var withVuln, withVulnDep []string
+		var withVuln, withVulnDep, unqueried []string
 		for _, comp := range matched {
-			if info, ok := bom.ComponentInfo[comp]; ok {
+			info, ok := bom.ComponentInfo[comp]
+			if ok {
 				totalVulns += info.VulnNumber
 				if info.VulnNumber > 0 {
 					withVuln = append(withVuln, comp)
@@ -96,12 +100,16 @@ func (h *Handler) ListComponents(c *gin.Context) {
 					withVulnDep = append(withVulnDep, comp)
 				}
 			}
+			if reportNotRun || (ok && (info.QueryStatus == ssbom.QueryNotRun || info.QueryStatus == ssbom.QueryFailed)) {
+				unqueried = append(unqueried, comp)
+			}
 		}
 		levels = append(levels, levelInfo{
 			Level:                 level,
 			Components:            matched,
 			ComponentsWithVuln:    withVuln,
 			ComponentsWithVulnDep: withVulnDep,
+			ComponentsUnqueried:   unqueried,
 			TotalComponents:       len(matched),
 			TotalVulns:            totalVulns,
 		})
