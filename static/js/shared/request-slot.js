@@ -2,7 +2,7 @@
 
 // Each view owns one slot per replaceable request. A completed request can
 // release only its own slot, even if its transport ignored cancellation.
-class RequestSlot {
+export class RequestSlot {
   current = null;
 
   begin(identity) {

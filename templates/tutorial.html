@@ -3,171 +3,18 @@
 <!-- Licensed under the MIT License. See LICENSE file in the project root for license information. -->
 
 <!DOCTYPE html>
-
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- The tutorial is a view of the main page; this address opens it there. -->
+    <meta http-equiv="refresh" content="0; url=/#tutorial" />
     <title>ex-sbom · Tutorial</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://unpkg.com/htmx.org@2.0.0"></script>
     <link rel="stylesheet" href="/static/css/site.css" />
   </head>
-
-  <body data-shell-title="tutorialTitle">
-    <a class="site-skip" href="#main-content" data-shell-i18n="skipToMain">Skip to main content</a>
-    <header class="site-header">
-      <div class="site-container site-header-inner">
-        <div class="site-brand">
-          <svg
-          xmlns="http://www.w3.org/2000/svg"
-          class="site-mark"
-          viewBox="0 0 20 20"
-          fill="currentColor"
-          >
-          <path
-          fill-rule="evenodd"
-          d="M2 5a2 2 0 012-2h12a2 2 0 012 2v10a2 2 0 01-2 2H4a2 2 0 01-2-2V5zm3.293 1.293a1 1 0 011.414 0l3 3a1 1 0 010 1.414l-3 3a1 1 0 01-1.414-1.414L7.586 10 5.293 7.707a1 1 0 010-1.414zM11 12a1 1 0 100 2h3a1 1 0 100-2h-3z"
-          clip-rule="evenodd"
-          />
-          </svg>
-          <span class="site-brand-title">ex-sbom</span>
-        </div>
-        <nav class="site-navigation" aria-label="Site navigation" data-shell-aria-label="siteNavigation">
-          <a id="back-btn" class="site-navigation-link" href="/" data-shell-i18n="backToMain">Back to Explorer</a>
-        </nav>
-        <div class="site-language" role="group" aria-label="Display language" data-shell-aria-label="displayLanguage">
-          <button type="button" id="lang-en" class="language-btn active-language" aria-pressed="true" lang="en">English</button>
-          <button type="button" id="lang-zh" class="language-btn" aria-pressed="false" lang="zh-Hant">正體中文</button>
-        </div>
-        <div class="site-description" id="app-description" data-shell-i18n="appDescription">SBOM Explorer, designed by NICS-ra</div>
-      </div>
-    </header>
-
-    <main id="main-content" class="site-container site-main tutorial-content" tabindex="-1">
-      <h1 class="site-page-title" data-shell-i18n="tutorialHeading">How to use ex-sbom</h1>
-      <div class="tutorial-section">
-        <h2 class="site-section-title" data-i18n="whyMakeThisTool"></h2>
-        <p class="text-gray-700 preserve-whitespace" data-i18n="reasonParagraph"></p>
-      </div>
-      <div class="tutorial-section">
-        <h2 class="site-section-title" data-i18n="StepsTitle"></h2>
-        <ol class="list-decimal pl-6 space-y-2">
-          <li class="text-gray-700" data-i18n="Step1"></li>
-          <li class="text-gray-700" data-i18n="Step2"></li>
-          <li class="text-gray-700" data-i18n="Step3"></li>
-          <li class="text-gray-700" data-i18n="Step4"></li>
-          <li class="text-gray-700" data-i18n="Step5"></li>
-          <li class="text-gray-700" data-i18n="Step6"></li>
-          <li class="text-gray-700" data-i18n="Step7"></li>
-          <li class="text-gray-700" data-i18n="Step8"></li>
-        </ol>
-        <ul class="mt-4 list-disc space-y-2 rounded bg-gray-100 py-4 pl-8 pr-4">
-          <li class="text-gray-700" data-i18n="Step5Additional1"></li>
-          <li class="text-gray-700" data-i18n="Step5Additional2"></li>
-          <li class="text-gray-700" data-i18n="Step5Additional3"></li>
-        </ul>
-      </div>
-      <div class="tutorial-section">
-        <h2 class="site-section-title">CVSS</h2>
-        <p class="text-gray-700 preserve-whitespace" data-i18n="CVSSExplain"></p>
-        <h2 class="site-section-title tutorial-subsection">EPSS</h2>
-        <p class="text-gray-700 preserve-whitespace" data-i18n="EPSSExplain"></p>
-        <h2 class="site-section-title tutorial-subsection">LEV</h2>
-        <p class="text-gray-700 preserve-whitespace" data-i18n="LEVExplain"></p>
-      </div>
-      <div class="tutorial-section">
-        <h2 class="site-section-title" data-i18n="ThingsYouNeedToKnow"></h2>
-        <p class="text-gray-700 preserve-whitespace" data-i18n="SBOMEffectiveness"></p>
-      </div>
+  <body>
+    <main>
+      <p><a href="/#tutorial">Open the tutorial</a> · <a href="/#tutorial" lang="zh-Hant">開啟操作教學</a></p>
     </main>
-
-    <script src="/static/js/language.js"></script>
-    <script>
-      // Language translations
-      const translations = {
-        en: {
-
-          // tutorial contents
-          whyMakeThisTool: "Why we made this tool?",
-          reasonParagraph:
-            "SBOMs (Software Bill of Materials) are essential for understanding the components and dependencies of software systems. " +
-            "They help identify vulnerabilities, support compliance work, and manage software supply chain risk with a more precise view of what is actually included in a product. " +
-            "However, SBOM data can be difficult to interpret, especially when multiple scan results must be compared over time. " +
-            "ex-sbom provides a visual, project-based workflow for importing SBOMs, saving each scan as a version, exploring dependency and vulnerability impact paths, searching across versions, comparing changes, and exporting reports.",
-          StepsTitle: "Steps to use this tool",
-          Step1: "Create or select a project. Type a name in the 'New project name' field and click 'Switch' to create a new one, or pick an existing project from the dropdown. A project groups related SBOM versions for the same product or system.",
-          Step2: "In the 'SBOM Analysis' tab, click the 'Add Version' button to open the upload dialog.",
-          Step3: "Choose the SBOM file you want to upload (CycloneDX or SPDX, JSON format only) and click 'Preview'. The tool parses the file and scans its components for known vulnerabilities.",
-          Step4: "Give the parsed result a version name and click 'Create Version' to save it. If a file with the same content already exists, you will be notified. All saved versions appear under 'Version History'.",
-          Step5: "Open a saved version and click any component in the dependency graph or list to view detailed information, including dependencies, vulnerability information, licenses, and suggested fix versions.",
-          Step6: "Use the search bar to find a component or CVE across all versions of the project, and quickly locate which versions are affected.",
-          Step7: "Switch to the 'Compare Versions' tab to compare two versions of the project and see which components were added, removed, or changed, along with a vulnerability summary.",
-          Step8: "For any version, you can export a PDF report of its vulnerability findings for sharing or record keeping.",
-          Step5Additional1: "The dependency list shows vulnerability status next to the component name when the scan finds a match.",
-          Step5Additional2: "Known vulnerability: the scan found a known vulnerability in this component.",
-          Step5Additional3: "Vulnerable dependency: the scan found a vulnerability in one of this component’s dependencies.",
-          CVSSExplain: "CVSS (Common Vulnerability Scoring System) is a standardized framework for assessing the severity of information security vulnerabilities." +
-            " It provides a numerical range (from 0 to 10) to represent the severity of a vulnerability, considering multiple factors including exploitability, impact, and potential effects on systems." +
-            " CVSS scores help organizations prioritize vulnerability remediation efforts and develop effective security strategies.",
-          EPSSExplain: "EPSS (Exploit Prediction Scoring System) is a scoring system used to predict the likelihood of information security vulnerabilities being exploited." +
-            " It evaluates the probability of a specific vulnerability being exploited in the future based on historical data and machine learning models." +
-            " EPSS scores help organizations identify high-risk vulnerabilities, prioritize remediation efforts, and strengthen defense measures.",
-          LEVExplain: "LEV (Likely Exploited Vulnerabilities, NIST CSWP 41) estimates the probability (from 0 to 1) that a vulnerability has been exploited up to the assessment date, calculated from historical EPSS scores using Eq. 10." +
-            " Without a local EPSS archive (EPSS_ARCHIVE_DIR), ex-sbom requests recent 30-day EPSS history from FIRST and reports a conservative lower bound; with a verified local archive, it can compute a lifetime estimate.",
-          ThingsYouNeedToKnow: "Some things you might need to know",
-          SBOMEffectiveness: "The effectiveness of an SBOM depends on its timeliness, completeness of supply chain information, and its correspondence to the actual software version." +
-            " An outdated or incomplete SBOM may not accurately reflect the true state of the software, thereby affecting its utility in vulnerability management and compliance." +
-            " Therefore, regularly updating and maintaining the SBOM is key to ensuring its effectiveness."+
-            " Additionally, it is important to ensure that the components you use disclose the components they depend on, otherwise it may lead to concerns about broken supply chain information."+
-            " For shared components that cannot be made public within an organization, we sincerely recommend conducting independent scans for such components to ensure their security.",
-        },
-        zh: {
-
-          // tutorial contents
-          whyMakeThisTool: "為什麼我們要做這個工具？",
-          reasonParagraph:
-            "SBOM（軟體物料清單）對於理解軟體系統中的元件與相依關係相當重要。" +
-            "它能以更精確的方式協助開發與資安人員識別漏洞、支援合規作業，並管理軟體供應鏈風險。" +
-            "然而，SBOM 資料往往不容易閱讀，尤其當需要比較多次掃描結果、追蹤元件與弱點變化時更是如此。"+
-            "因此，ex-sbom 提供以專案為核心的視覺化流程，協助使用者匯入 SBOM、將每次掃描儲存為版本、探索相依性與弱點影響路徑、跨版本搜尋與比對，並匯出報告。",
-          StepsTitle: "使用此工具的步驟",
-          Step1: "建立或選擇一個專案。在「新專案名稱」欄位輸入名稱並選擇「切換」即可建立新專案，或從下拉選單中選擇既有專案。專案可用來彙整同一產品或系統的多個 SBOM 版本。",
-          Step2: "在「SBOM 分析」分頁中，點擊「新增版本」按鈕以開啟上傳視窗。",
-          Step3: "選擇您想要上傳的 SBOM 檔案（支援 CycloneDX 與 SPDX，僅限 JSON 格式），並點擊「預覽」。工具會解析檔案並掃描其中元件是否存在已知漏洞。",
-          Step4: "為解析後的結果命名一個版本名稱，並點擊「建立版本」以儲存。若上傳的檔案內容與既有版本相同，系統會提示您。所有已儲存的版本都會顯示在「版本歷史」中。",
-          Step5: "開啟已儲存的版本後，點擊相依性圖或列表中的任一元件，即可查看該元件的詳細資訊，包括其依賴關係、漏洞資訊、授權（License）以及建議修復版本等。",
-          Step6: "使用搜尋列即可在專案的所有版本中搜尋特定元件或 CVE，並快速定位其出現於哪些版本。",
-          Step7: "切換到「版本比對」分頁，即可比較專案中的兩個版本，查看新增、移除或變更的元件，以及漏洞的彙總資訊。",
-          Step8: "針對任一版本，您都可以匯出其漏洞發現的 PDF 報告，方便分享或留存記錄。",
-          Step5Additional1: "掃描比對到漏洞時，相依元件清單會在元件名稱旁顯示狀態。",
-          Step5Additional2: "具有已知漏洞：掃描比對到此元件的已知漏洞。",
-          Step5Additional3: "相依元件具有漏洞：掃描比對到此元件所依賴的其他元件有已知漏洞。",
-          CVSSExplain: "CVSS (Common Vulnerability Scoring System) 是一個用於評估資訊安全漏洞嚴重性的標準化框架。" +
-            "它提供了一個數值範圍（從 0 到 10），用於表示漏洞的嚴重程度，並且考慮了多個因素，包括漏洞的可利用性、影響範圍以及對系統的潛在影響。" +
-            "CVSS 分數有助於組織優先處理漏洞修復工作，並制定有效的安全策略。",
-          EPSSExplain: "EPSS (Exploit Prediction Scoring System) 是一個用於預測資訊安全漏洞被利用可能性的評分系統。" +
-            "它基於歷史數據和機器學習模型，評估特定漏洞在未來被攻擊者利用的概率。" +
-            "EPSS 分數有助於組織識別高風險漏洞，從而優先考慮修復工作並加強防禦措施。",
-          LEVExplain: "LEV（Likely Exploited Vulnerabilities，可能曾遭利用漏洞，依 NIST CSWP 41 式 10）利用歷史 EPSS 分數估算漏洞截至目前曾被利用的機率（數值範圍 0 到 1）。" +
-            "未設定本機 EPSS 封存（EPSS_ARCHIVE_DIR）時，ex-sbom 會向 FIRST 取得近 30 天 EPSS 歷史並推算保守下限；設定並驗證本機封存後，則可計算完整歷史估計值。",
-          ThingsYouNeedToKnow: "一些你可能需要知道的資訊",
-          SBOMEffectiveness: "SBOM 的有效性取決於其時效性、供應鏈資訊完整性，以及與實際軟體版本的對應關係。" +
-            "過時或不完整的 SBOM 可能無法準確反映軟體的真實狀態，從而影響其在漏洞管理和合規性方面的效用。" +
-            "因此，定期更新和維護 SBOM 是確保其有效性的關鍵。"+
-            "此外，需要確保你使用的元件是否有揭露其使用到的元件，否則可能會造成元件供應鏈資訊斷鏈的疑慮。"+
-            "針對單位內部無法公開之共用元件，我們誠摯建議針對該類型元件獨立進行掃描，以確保其安全性。",
-        },
-      };
-
-      function changeLanguage(lang) {
-        document.querySelectorAll("[data-i18n]").forEach((el) => {
-          const key = el.getAttribute("data-i18n");
-          el.textContent = translations[lang][key] || key;
-        });
-      }
-
-      document.addEventListener("DOMContentLoaded", () => bindLanguageSwitcher(changeLanguage));
-    </script>
   </body>
 </html>

@@ -3,12 +3,14 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import vm from "node:vm";
+import { moduleScript } from "./load-modules.mjs";
 
-const appJs = ["api.js", "request-slot.js", "result-view.js", "app.js"]
-  .map(file => readFileSync(new URL(`../../static/js/${file}`, import.meta.url), "utf8"))
-  .join("\n");
+const appJs = moduleScript();
+
+// The menu of each row's 「⋯」 button is written next to it; a new list gets new
+// menu elements, as innerHTML gives the browser.
+let rowMenus = new Map();
 
 function deferred() {
   let resolve;
@@ -28,6 +30,8 @@ function makeElement(tag = "div") {
     showModal() { this.open = true; },
     close() { this.open = false; },
     setAttribute(name, value) { this[name] = String(value); },
+    getAttribute(name) { return this[name] ?? null; },
+    removeAttribute(name) { delete this[name]; },
     focus() {},
     classList: {
       add(...names) { names.forEach(name => classes.add(name)); },
@@ -72,6 +76,12 @@ function makeElement(tag = "div") {
         .map(([, attrs]) => {
           const button = makeElement("button");
           button.dataset.version = attrs.match(/data-version="([^"]*)"/)?.[1] ?? "";
+          const menu = attrs.match(/data-menu="([^"]*)"/)?.[1];
+          if (menu) {
+            button.dataset.menu = menu;
+            button.menu = makeElement();
+            rowMenus.set(menu, button.menu);
+          }
           return button;
         });
       this.buttons.set(selector, buttons);
@@ -83,18 +93,34 @@ function makeElement(tag = "div") {
 
 function makeApp() {
   const elements = new Map();
+  rowMenus = new Map();
   const getElementById = id => {
-    if (!elements.has(id)) elements.set(id, makeElement(id === "project-select" ? "select" : "div"));
+    if (rowMenus.has(id)) return rowMenus.get(id);
+    if (!elements.has(id)) elements.set(id, makeElement());
     return elements.get(id);
   };
   const sandbox = {
     document: { addEventListener() {}, getElementById, createElement: makeElement, body: makeElement() },
     navigator: { language: "en" }, window: {}, console, AbortController,
-    prompt: () => "renamed", confirm: () => true, alert() {},
   };
   vm.createContext(sandbox);
   vm.runInContext(appJs + "\n;globalThis.__test = { Project, State, Api, VersionHistory, Sbom, SbomModal, MainTab, ComponentModal };", sandbox);
+  sandbox.__test.VersionHistory.bind();
   return { ...sandbox.__test, getElementById };
+}
+
+// Renames or deletes a version the way the user does: the row's 「⋯」, the menu
+// item, then the dialog's submit. Resolves when the dialog has finished.
+function rowAction(getElementById, button, action, name = "renamed") {
+  button.fire("click");
+  button.menu.fire("click", {
+    target: { closest: () => ({ dataset: { action }, getAttribute: () => null }) },
+  });
+  if (action === "rename") {
+    getElementById("version-rename-input").value = name;
+    return getElementById("version-rename-form").fire("submit", { preventDefault() {} });
+  }
+  return getElementById("version-delete-submit").fire("click");
 }
 
 const version = name => ({ version: name, created_at: "2026-01-01T00:00:00Z" });
@@ -128,9 +154,8 @@ test("save sends the preview token and ignores completion after switching projec
 
 for (const action of ["rename", "delete"]) {
   test(`late project ${action} preserves the currently selected project`, async () => {
-    const { Project, State, Api, getElementById } = makeApp();
+    const { Project, State, Api } = makeApp();
     const pending = deferred();
-    const select = getElementById("project-select");
     const projects = [{ ID: "A", Name: "renamed" }, { ID: "B", Name: "Project B" }];
     Api.getProjects = async () => ({
       data: { current: "renamed", projects: action === "delete" ? projects.slice(1) : projects },
@@ -138,13 +163,13 @@ for (const action of ["rename", "delete"]) {
     Api.getProject = async id => ({ data: { project_id: id } });
     Api.listVersions = async () => ({ data: [] });
     Api.renameProject = Api.deleteProject = () => pending.promise;
-    select.value = State.projectID = "A";
+    State.projectID = "A";
+    Project._select("A");
     const mutation = Project[action]("A", "renamed");
-    select.value = "B";
     await Project.get("B");
     pending.resolve({});
     await mutation;
-    assert.equal(select.value, "B");
+    assert.equal(Project.selectedID(), "B");
     assert.equal(State.projectID, "B");
   });
 }
@@ -155,13 +180,10 @@ test("switch clears A's actions while B is still loading", async () => {
   Api.getProject = id => id === "A"
     ? Promise.resolve({ data: { project_id: id } }) : pendingB.promise;
   Api.listVersions = () => Promise.resolve({ data: [version("shared")] });
-  const select = getElementById("project-select");
-  select.value = "A";
   await Project.get("A");
   await flush();
   Sbom.addTab("shared", false);
 
-  select.value = "B";
   const loadingB = Project.get("B");
   assert.equal(State.projectID, null);
   assert.equal(State.uploadedFiles.size, 0);
@@ -178,11 +200,7 @@ test("delayed A history cannot replace B's same-named versions", async () => {
   const pending = { A: deferred(), B: deferred() };
   Api.getProject = id => Promise.resolve({ data: { project_id: id } });
   Api.listVersions = id => pending[id].promise;
-  const select = getElementById("project-select");
-
-  select.value = "A";
   await Project.get("A");
-  select.value = "B";
   await Project.get("B");
   pending.B.resolve({ data: [version("shared"), version("only-B")] });
   await flush();
@@ -202,13 +220,11 @@ for (const action of ["rename", "delete"]) {
     const { Project, Api, VersionHistory, Sbom, getElementById } = makeApp();
     Api.getProject = id => Promise.resolve({ data: { project_id: id } });
     Api.listVersions = id => Promise.resolve({ data: [version("shared"), version(`only-${id}`)] });
-    const select = getElementById("project-select");
     const history = getElementById("version-history-list");
-    select.value = "A";
     await Project.get("A");
     await flush();
 
-    const button = history.buttons.get(`.version-${action}-btn`)[0];
+    const button = history.buttons.get(".version-menu-btn")[0];
     const pending = deferred();
     const calls = [];
     const apiMethod = action === "rename" ? "renameSBOM" : "deleteSBOM";
@@ -217,11 +233,10 @@ for (const action of ["rename", "delete"]) {
     Sbom.renameTab = () => { tabChanges++; };
     Sbom.removeTab = () => { tabChanges++; };
 
-    const mutation = button.fire("click");
-    select.value = "B";
+    const mutation = rowAction(getElementById, button, action);
     await Project.get("B");
     await flush();
-    await button.fire("click"); // A's detached row must no longer start another mutation.
+    await rowAction(getElementById, button, action); // A's detached row must no longer start another mutation.
     pending.resolve(action === "rename" ? { data: { version: "renamed" } } : { data: {} });
     await mutation;
 
@@ -240,16 +255,14 @@ test("rename completion refreshes a newer load of the same project", async () =>
   Api.getProject = id => Promise.resolve({ data: { project_id: id } });
   const names = ["shared", "shared", "renamed"];
   Api.listVersions = () => Promise.resolve({ data: [version(names.shift())] });
-  const select = getElementById("project-select");
   const history = getElementById("version-history-list");
-  select.value = "A";
   await Project.get("A");
   await flush();
 
-  const button = history.buttons.get(".version-rename-btn")[0];
+  const button = history.buttons.get(".version-menu-btn")[0];
   const pending = deferred();
   Api.renameSBOM = () => pending.promise;
-  const mutation = button.fire("click");
+  const mutation = rowAction(getElementById, button, "rename");
   await VersionHistory.load(); // This response still predates the rename.
   pending.resolve({ data: { version: "renamed" } });
   await mutation;
@@ -283,7 +296,7 @@ test("renamed tab keeps its icon and can be closed and reopened", async () => {
 test("deleting the last project clears its tabs and version history", async () => {
   const { Project, State, Api, Sbom, getElementById } = makeApp();
   State.projectID = "A";
-  getElementById("project-select").value = "A";
+  Project._select("A");
   Sbom.addTab("shared", false);
   Api.deleteProject = () => Promise.resolve({ data: {} });
   Api.getProjects = () => Promise.resolve({ data: { projects: [] } });
@@ -291,11 +304,13 @@ test("deleting the last project clears its tabs and version history", async () =
   await Project.delete("A");
 
   assert.equal(State.projectID, null);
-  assert.equal(getElementById("project-select").value, "");
+  assert.equal(Project.selectedID(), "");
   assert.equal(State.uploadedFiles.size, 0);
   assert.equal(getElementById("file-tabs").children.length, 0);
   assert.match(getElementById("version-history-list").innerHTML, /Select a project to view versions/);
-  assert.equal(getElementById("project-current").textContent, "");
+  assert.equal(getElementById("project-menu-btn-text").textContent, "Select project");
+  assert.equal(State.noProjects, true);
+  assert.equal(getElementById("project-empty").hidden, false);
 });
 
 test("changing the selected file cancels an in-flight preview and ignores its result", async () => {
@@ -375,7 +390,6 @@ for (const action of ["rename", "delete"]) {
     const { Project, Api, MainTab, Sbom, getElementById } = makeApp();
     Api.getProject = async id => ({ data: { project_id: id } });
     Api.listVersions = async () => ({ data: [version("old")] });
-    getElementById("project-select").value = "A";
     await Project.get("A");
     await flush();
     Sbom.addTab("old", false);
@@ -383,7 +397,7 @@ for (const action of ["rename", "delete"]) {
     const mutation = deferred();
     Api[action === "rename" ? "renameSBOM" : "deleteSBOM"] = () => mutation.promise;
     const history = getElementById("version-history-list");
-    const changed = history.buttons.get(`.version-${action}-btn`)[0].fire("click");
+    const changed = rowAction(getElementById, history.buttons.get(".version-menu-btn")[0], action);
     MainTab.show("diff");
     mutation.resolve(action === "rename" ? { data: { version: "renamed" } } : {});
     await changed;
@@ -402,20 +416,20 @@ test("component details show one LEV note for disabled scans and retain individu
 
   ComponentModal._renderDetails({ vulns, lev_archive_status: "disabled" });
   assert.equal((content.innerHTML.match(/LEV was disabled at scan time/g) || []).length, 1);
-  assert.doesNotMatch(content.innerHTML, /Unavailable or unverified/);
+  assert.doesNotMatch(content.innerHTML, />LEV</);
 
   ComponentModal._renderDetails({
     vulns: [vulns[0], { ...vulns[1], epss: "0.5", epss_partial: true, lev: "0.37", lev_partial: true }],
     lev_archive_status: "configured",
   });
   assert.doesNotMatch(content.innerHTML, /LEV was disabled/);
-  assert.match(content.innerHTML, /Unavailable or unverified/);
-  assert.match(content.innerHTML, /At least 0\.5 \(missing alias scores\)/);
-  assert.match(content.innerHTML, /LEV: At least 0\.37<\/span>/);
+  assert.match(content.innerHTML, /LEV<\/span> <span class="cd-score-value cd-missing">Unavailable<\/span>/);
+  assert.match(content.innerHTML, /EPSS<\/span> <span class="cd-score-value"><span class="cd-score-word">At least<\/span> 50\.00%<\/span>/);
+  assert.match(content.innerHTML, /LEV<\/span> <span class="cd-score-value"><span class="cd-score-word">At least<\/span> 37\.00%<\/span>/);
 
   ComponentModal._renderDetails({ vulns });
   assert.doesNotMatch(content.innerHTML, /LEV was disabled/);
-  assert.match(content.innerHTML, /Unavailable or unverified/);
+  assert.match(content.innerHTML, /LEV<\/span> <span class="cd-score-value cd-missing">Unavailable<\/span>/);
 });
 
 test("component remediation separates the verified target from individual advisory candidates", () => {
@@ -441,7 +455,7 @@ test("component remediation separates the verified target from individual adviso
   assert.match(action, /Expected coverage: 1\/2 findings/);
   assert.match(action, /without confirmed coverage: CVE-B/);
   assert.ok(action.indexOf("import the updated SBOM") < action.indexOf("GHSA-example"));
-  assert.match(action, /EPSS: 0% · LEV: At least 9.99%/);
+  assert.match(action, /EPSS: 0\.00% · LEV: At least 9\.99%/);
   assert.match(action, /Component KEV status · Listed by CISA KEV · CVE-A · CVE-B/);
   assert.doesNotMatch(action, /9\.9<|9\.9 /);
   assert.match(details, /Advisory fix candidate<\/h4><p[^>]*>9\.9<\/p>/);
@@ -452,7 +466,7 @@ test("component remediation separates the verified target from individual adviso
   ComponentModal._renderDetails(comp);
   [action] = content.innerHTML.split("</section>");
   assert.match(action, /已知遭利用（CISA KEV）/);
-  assert.match(action, /EPSS: 0% · LEV: 至少 9.99%/);
+  assert.match(action, /EPSS: 0\.00% · LEV: 至少 9\.99%/);
   assert.doesNotMatch(action, /100%/);
   assert.match(action, /example \(module-b\) · 1.0 → 1.1/);
   assert.match(action, /確認上游相依元件/);
@@ -466,7 +480,7 @@ test("component remediation separates the verified target from individual adviso
   assert.match(action, /無已驗證版本/);
   assert.match(action, /參閱各筆公告的修補或緩解措施/);
   assert.match(action, /KEV 未知/);
-  assert.match(action, /已啟用來源最大值（LEV 停用）: 至少 0%/);
+  assert.match(action, /已啟用來源最大值（LEV 停用）: 至少 0\.00%/);
   assert.match(action, /決定順位的弱點：&lt;example&gt;/);
   assert.doesNotMatch(action, /→|預計涵蓋|<example>/);
   assert.match(details, /公告所列的候選修補版本<\/h4><p[^>]*>9\.9<\/p>/);

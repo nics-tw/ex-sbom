@@ -2,20 +2,18 @@
 // SPDX-License-Identifier: MIT
 // Licensed under the MIT License. See LICENSE file in the project root for license information.
 
-// DOM XSS regression tests for the safe-output helpers in app.js.
+// DOM XSS regression tests for the safe-output helpers in static/js/shared.
 // Zero-dependency: run with `node --test "tests/js/*.test.mjs"`.
 //
-// app.js is a plain browser script, so we evaluate it in a vm sandbox with a
-// stub document/navigator and pull out the top-level function declarations.
+// The modules are joined into one script (see load-modules.mjs) and evaluated in a
+// vm sandbox with a stub document/navigator; we pull out the top-level function declarations.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import vm from "node:vm";
+import { moduleScript } from "./load-modules.mjs";
 
-const appJs = ["api.js", "request-slot.js", "result-view.js", "app.js"]
-  .map(file => readFileSync(new URL(`../../static/js/${file}`, import.meta.url), "utf8"))
-  .join("\n");
+const appJs = moduleScript();
 
 const sandbox = {
   document: { addEventListener() {}, getElementById: () => null },
@@ -28,7 +26,7 @@ vm.runInContext(appJs, sandbox);
 
 const { esc, _renderMarkdown } = sandbox;
 
-test("esc and _renderMarkdown are exposed by app.js", () => {
+test("esc and _renderMarkdown are exposed by the modules", () => {
   assert.equal(typeof esc, "function");
   assert.equal(typeof _renderMarkdown, "function");
 });

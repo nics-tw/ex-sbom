@@ -8,152 +8,616 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>ex-sbom</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://unpkg.com/htmx.org@2.0.0"></script>
     <link rel="stylesheet" href="/static/css/site.css" />
+    <link rel="stylesheet" href="/static/css/ui.css" />
+    <link rel="stylesheet" href="/static/css/shell.css" />
+    <link rel="stylesheet" href="/static/css/sidebar.css" />
+    <link rel="stylesheet" href="/static/css/project.css" />
+    <link rel="stylesheet" href="/static/css/version-history.css" />
+    <link rel="stylesheet" href="/static/css/topology.css" />
+    <link rel="stylesheet" href="/static/css/import-dialog.css" />
+    <link rel="stylesheet" href="/static/css/component-dialog.css" />
+    <link rel="stylesheet" href="/static/css/diff.css" />
+    <link rel="stylesheet" href="/static/css/search.css" />
+    <link rel="stylesheet" href="/static/css/tutorial.css" />
   </head>
   <body>
     <a class="site-skip" href="#main-content" data-shell-i18n="skipToMain">Skip to main content</a>
-    <header class="site-header">
-      <div class="site-container site-header-inner">
-        <div class="site-brand">
-          <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" class="site-mark" viewBox="0 0 20 20" fill="currentColor">
-          <path fill-rule="evenodd" d="M2 5a2 2 0 012-2h12a2 2 0 012 2v10a2 2 0 01-2 2H4a2 2 0 01-2-2V5zm3.293 1.293a1 1 0 011.414 0l3 3a1 1 0 010 1.414l-3 3a1 1 0 01-1.414-1.414L7.586 10 5.293 7.707a1 1 0 010-1.414zM11 12a1 1 0 100 2h3a1 1 0 100-2h-3z" clip-rule="evenodd" />
-          </svg>
-          <h1 class="site-brand-title">ex-sbom</h1>
-        </div>
-        <nav class="site-navigation" aria-label="Site navigation" data-shell-aria-label="siteNavigation">
-          <a id="tutorial-btn" class="site-navigation-link" href="/tutorial" data-shell-i18n="tutorialBtn">Tutorial</a>
-        </nav>
-        <div class="site-language" role="group" aria-label="Display language" data-shell-aria-label="displayLanguage">
-          <button type="button" id="lang-en" class="language-btn active-language" aria-pressed="true" lang="en">English</button>
-          <button type="button" id="lang-zh" class="language-btn" aria-pressed="false" lang="zh-Hant">正體中文</button>
-        </div>
-        <div class="site-description" id="app-description" data-shell-i18n="appDescription">SBOM Explorer, designed by NICS-ra</div>
-      </div>
-    </header>
-
-    <main id="main-content" class="site-container site-main" tabindex="-1">
-      <!-- Project selector -->
-      <div class="project-controls mb-6 p-3 bg-gray-50 rounded-lg border border-gray-200">
-        <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-gray-500 flex-shrink-0" viewBox="0 0 20 20" fill="currentColor">
-          <path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" />
-        </svg>
-        <label for="project-select" class="text-sm font-medium text-gray-600" data-i18n="project">Project</label>
-        <select id="project-select" class="project-field border rounded-md py-1.5 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#009999]"></select>
-        <button id="project-rename-btn" class="control-secondary inline-flex items-center gap-1 border text-xs font-medium py-1 px-2 rounded transition-colors duration-150">
-          <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
-            <path d="M13.586 3.586a2 2 0 112.828 2.828l-.793.793-2.828-2.828.793-.793zM11.379 5.793L3 14.172V17h2.828l8.38-8.379-2.83-2.828z" />
-          </svg>
-          <span data-i18n="projectRename">Rename</span>
-        </button>
-        <button id="project-delete-btn" class="control-danger inline-flex items-center gap-1 border text-xs font-medium py-1 px-2 rounded transition-colors duration-150">
-          <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
-            <path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clip-rule="evenodd" />
-          </svg>
-          <span data-i18n="projectDelete">Delete</span>
-        </button>
-        <label for="project-input" class="text-sm font-medium text-gray-600" data-shell-i18n="newProject">New project name</label>
-        <input id="project-input" type="text" placeholder="New project name" class="project-field border rounded-md py-1.5 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#009999]" data-i18n-placeholder="newProject" />
-        <button id="project-switch-btn" class="control-primary text-sm font-medium py-1.5 px-4 rounded-md shadow transition duration-200">
-          <span data-i18n="projectSwitch">Switch</span>
-        </button>
-        <p id="project-name-error" class="text-sm text-red-700" data-i18n="projectNameRequired" hidden>Enter a new project name.</p>
-        <span id="project-current" class="project-current text-sm text-gray-600"></span>
-      </div>
-
-      <!-- Main tab bar -->
-      <div class="analysis-controls border-b border-gray-200 mb-6">
-        <button id="main-tab-analysis" aria-pressed="true" aria-controls="panel-analysis" class="main-tab px-5 py-2.5 text-sm font-medium -mb-px" data-shell-i18n="analysisTab">SBOM Analysis</button>
-        <button id="main-tab-diff" aria-pressed="false" aria-controls="panel-diff" class="main-tab px-5 py-2.5 text-sm font-medium -mb-px" data-shell-i18n="diffTab">Compare Versions</button>
-        <div class="ml-auto pb-1">
-          <button id="select-sbom-btn" class="control-primary text-sm font-medium py-1.5 px-4 rounded-md shadow transition duration-200 flex items-center gap-2">
-            <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-              <path fill-rule="evenodd" d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z" clip-rule="evenodd" />
+    <div class="app-shell">
+      <header id="app-sidebar" class="app-sidebar">
+        <!-- Expanded column (240px), rail (80px) or, at phone width, a top bar
+             whose menu button opens the same content as a drawer. -->
+        <div class="app-sidebar-inner">
+          <div class="app-brand">
+            <div class="app-brand-row">
+              <button type="button" id="sidebar-toggle" class="sidebar-toggle" aria-controls="sidebar-panel" aria-label="Collapse sidebar">
+              <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" class="sidebar-toggle-icon" viewBox="0 0 16 16" fill="currentColor">
+                <rect x="2" y="3" width="12" height="2" rx="1" />
+                <rect x="2" y="7" width="12" height="2" rx="1" />
+                <rect x="2" y="12" width="12" height="2" rx="1" />
+              </svg>
+              </button>
+              <div class="site-brand">
+                <span class="app-mark" aria-hidden="true">ex</span>
+                <h1 class="site-brand-title">ex-sbom</h1>
+              </div>
+            </div>
+            <p class="site-description" id="app-description" data-shell-i18n="appDescription">SBOM Explorer, designed by NICS-ra</p>
+          </div>
+          <!-- Phone width only: shows the search field as a full-width row -->
+          <button type="button" id="search-toggle" class="search-toggle" aria-controls="search-area" aria-expanded="false" aria-label="Search" data-i18n-aria-label="searchToggle">
+            <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" class="search-toggle-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+              <circle cx="7" cy="7" r="4.25" />
+              <path d="M10.25 10.25L13.5 13.5" />
             </svg>
-            <span data-i18n="selectFiles">新增版本</span>
           </button>
+
+          <div id="sidebar-panel" class="app-sidebar-panel">
+            <section class="app-scope" aria-labelledby="project-scope-heading">
+              <h2 id="project-scope-heading" class="app-sidebar-label" data-shell-i18n="projectScope">Project scope</h2>
+              <!-- Project switcher: opens the project menu -->
+              <button type="button" id="project-menu-btn" class="project-switcher rail-tip" aria-controls="project-menu" aria-label="Project: Select project">
+                <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" class="project-switcher-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round">
+                  <path d="M2.5 4.5a1 1 0 011-1h2.75l1.25 1.5h5a1 1 0 011 1v5.5a1 1 0 01-1 1h-9a1 1 0 01-1-1v-7z" />
+                </svg>
+                <span id="project-menu-btn-text" class="project-switcher-text">Select project</span>
+                <span class="rail-label" aria-hidden="true" data-i18n="railProject">Project</span>
+                <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" class="project-switcher-chevron" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M2.5 4.5L6 8l3.5-3.5" />
+                </svg>
+              </button>
+            </section>
+
+            <nav class="app-nav" aria-label="Site navigation" data-shell-aria-label="siteNavigation">
+              <div class="app-nav-group">
+                <button id="main-tab-analysis" aria-pressed="true" aria-controls="panel-analysis" class="main-tab rail-tip">
+                  <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" class="app-nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2">
+                    <rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1" />
+                    <rect x="9" y="2.5" width="4.5" height="4.5" rx="1" />
+                    <rect x="2.5" y="9" width="4.5" height="4.5" rx="1" />
+                    <rect x="9" y="9" width="4.5" height="4.5" rx="1" />
+                  </svg>
+                  <span class="app-nav-label" data-shell-i18n="analysisTab">SBOM Analysis</span>
+                  <span class="rail-label" aria-hidden="true" data-i18n="railAnalysis">Analysis</span>
+                </button>
+                <button id="main-tab-diff" aria-pressed="false" aria-controls="panel-diff" class="main-tab rail-tip">
+                  <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" class="app-nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3 5.5h9.5M10 3l2.5 2.5L10 8M13 10.5H3.5M6 8l-2.5 2.5L6 13" />
+                  </svg>
+                  <span class="app-nav-label" data-shell-i18n="diffTab">Compare Versions</span>
+                  <span class="rail-label" aria-hidden="true" data-i18n="railDiff">Compare</span>
+                </button>
+              </div>
+              <a id="tutorial-btn" class="app-nav-link rail-tip" href="#tutorial" aria-controls="panel-tutorial">
+                <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" class="app-nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round">
+                  <path d="M3.5 2.5h7.5a1 1 0 011 1v10H4.5a1 1 0 01-1-1v-10zM3.5 12.5a1 1 0 011-1H12" />
+                </svg>
+                <span class="app-nav-label" data-shell-i18n="tutorialBtn">Tutorial</span>
+                <span class="rail-label" aria-hidden="true" data-i18n="railTutorial">Tutorial</span>
+              </a>
+            </nav>
+            <div class="site-language" role="group" aria-label="Display language" data-shell-aria-label="displayLanguage">
+              <button type="button" id="lang-zh" class="language-btn" aria-pressed="false" lang="zh-Hant">正體中文</button>
+              <button type="button" id="lang-en" class="language-btn active-language" aria-pressed="true" lang="en">English</button>
+            </div>
+            <!-- Rail only: the language switch becomes a menu -->
+            <button type="button" id="language-menu-btn" class="rail-language rail-tip" aria-controls="language-menu">
+              <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" class="app-nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round">
+                <circle cx="8" cy="8" r="5.75" />
+                <path d="M2.25 8h11.5M8 2.25c1.6 1.6 2.4 3.5 2.4 5.75S9.6 12.15 8 13.75M8 2.25C6.4 3.85 5.6 5.75 5.6 8s.8 4.15 2.4 5.75" />
+              </svg>
+              <span class="app-nav-label" data-shell-i18n="displayLanguage">Display language</span>
+              <span class="rail-label" aria-hidden="true" data-i18n="railLanguage">Language</span>
+            </button>
+          </div>
         </div>
-      </div>
+        <!-- Overlays of the sidebar, kept outside its scrolling column -->
+        <div id="project-menu" class="menu" role="menu" aria-labelledby="project-menu-btn" hidden></div>
+        <div id="language-menu" class="menu language-menu" role="menu" aria-labelledby="language-menu-btn" hidden></div>
+        <div id="rail-tooltip" class="rail-tooltip" aria-hidden="true" hidden></div>
+      </header>
+      <div id="sidebar-scrim" class="sidebar-scrim" hidden></div>
 
-      <!-- Diff 比對 panel -->
-      <div id="panel-diff" class="hidden"></div>
+      <main id="main-content" class="app-main" tabindex="-1">
+        <div class="app-topbar">
+          <div class="app-topbar-start">
+            <nav id="breadcrumb" aria-label="Breadcrumb">
+              <ol id="breadcrumb-list" class="breadcrumb-list"></ol>
+            </nav>
+          </div>
+          <div class="app-topbar-actions">
+            <!-- Search bar -->
+            <div id="search-area" class="search-controls">
+              <div class="search-field">
+                <label for="search-input" class="site-visually-hidden" data-shell-i18n="searchLabel">Search components or CVEs</label>
+                <input id="search-input" type="search" placeholder="Search components or CVEs" data-shell-placeholder="searchLabel" class="control-field" />
+                <svg aria-hidden="true" focusable="false" class="search-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+                  <path fill-rule="evenodd" d="M8 4a4 4 0 100 8 4 4 0 000-8zM2 8a6 6 0 1110.89 3.476l4.817 4.817a1 1 0 01-1.414 1.414l-4.816-4.816A6 6 0 012 8z" clip-rule="evenodd" />
+                </svg>
+                <button type="button" id="search-clear-btn" class="hidden search-clear" data-shell-i18n="clearSearch">Clear search</button>
+              </div>
+              <div id="search-popover" class="search-popover" data-state="idle">
+                <div class="search-head">
+                  <div id="search-filter" class="search-filter-slot"></div>
+                  <div id="search-status-box" class="search-status-box">
+                    <p id="search-status" role="status" class="search-status"></p>
+                    <button type="button" id="search-retry-btn" class="hidden control-secondary search-retry" data-i18n="retry">Retry</button>
+                  </div>
+                </div>
+                <div id="search-results" class="hidden search-results"></div>
+              </div>
+            </div>
+          </div>
+        </div>
 
-      <!-- SBOM 分析 panel -->
-      <div id="panel-analysis">
-        <!-- Search bar -->
-        <div class="search-controls mb-4">
-          <div class="relative flex-1 max-w-md">
-            <label for="search-input" class="site-visually-hidden" data-shell-i18n="searchLabel">Search components or CVEs</label>
-            <input id="search-input" type="search" placeholder="Search components or CVEs" data-shell-placeholder="searchLabel"
-              class="w-full border border-gray-300 rounded-md py-2 pl-9 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#009999]" />
-            <svg aria-hidden="true" focusable="false" class="absolute left-2.5 top-2.5 h-4 w-4 text-gray-400" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
-              <path fill-rule="evenodd" d="M8 4a4 4 0 100 8 4 4 0 000-8zM2 8a6 6 0 1110.89 3.476l4.817 4.817a1 1 0 01-1.414 1.414l-4.816-4.816A6 6 0 012 8z" clip-rule="evenodd" />
+        <!-- SBOM 分析 tab bar: the version history tab, then one tab per opened version -->
+        <div id="analysis-tabbar" class="analysis-tabbar">
+          <button type="button" id="analysis-tabs-prev" class="analysis-tabs-scroll" tabindex="-1" aria-hidden="true" hidden>
+            <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" class="analysis-tabs-scroll-icon" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M7.5 2.5L4 6l3.5 3.5" />
             </svg>
+          </button>
+          <div id="analysis-tabs" class="analysis-tabs" role="tablist" aria-label="SBOM Analysis" data-shell-aria-label="analysisTab">
+            <button type="button" id="history-tab" class="history-tab" role="tab" aria-selected="true" aria-controls="history-panel" tabindex="0" data-shell-i18n="versionHistory">Imported SBOMs</button>
+            <div id="file-tabs" class="file-tabs" role="none"></div>
           </div>
-          <button id="search-clear-btn" class="hidden text-sm text-gray-700 underline" data-shell-i18n="clearSearch">Clear search</button>
+          <button type="button" id="analysis-tabs-next" class="analysis-tabs-scroll" tabindex="-1" aria-hidden="true" hidden>
+            <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" class="analysis-tabs-scroll-icon" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4.5 2.5L8 6l-3.5 3.5" />
+            </svg>
+          </button>
+          <p id="analysis-tab-close-hint" data-i18n="tabCloseHint" hidden>Press Delete to close this tab.</p>
         </div>
-        <p id="search-status" role="status" class="text-sm text-gray-700"></p>
-        <div id="search-results" class="hidden mb-4 border border-gray-200 rounded-md bg-white shadow-sm max-h-80 overflow-y-auto"></div>
-        <div id="upload-status"></div>
-        <!-- 版本歷史 -->
-        <div class="mt-6">
-          <h2 id="version-history-heading" class="site-section-title" data-shell-i18n="versionHistory">Version History</h2>
-          <div id="version-history-list" class="mt-2">
-            <p class="text-gray-600 italic text-sm" data-shell-i18n="loading">Loading…</p>
+
+        <div class="app-content">
+          <!-- Diff 比對 panel -->
+          <div id="panel-diff" class="hidden"></div>
+
+          <!-- SBOM 分析 panel -->
+          <div id="panel-analysis">
+            <div id="upload-status"></div>
+            <!-- No project created yet -->
+            <section id="project-empty" class="project-empty" aria-labelledby="project-empty-text" hidden>
+              <p id="project-empty-text" class="project-empty-text" data-i18n="projectNone">No projects yet. Create a project to get started.</p>
+              <button type="button" id="project-empty-create" class="control-primary" data-i18n="projectNew">New project</button>
+            </section>
+            <!-- 版本歷程 -->
+            <section id="history-panel" class="app-card history-card" role="tabpanel" aria-labelledby="history-tab">
+              <div class="history-header">
+                <div class="history-heading">
+                  <h2 id="version-history-heading" class="history-title" tabindex="-1" data-shell-i18n="versionHistory">Imported SBOMs</h2>
+                  <span id="version-history-count" class="history-count" hidden></span>
+                </div>
+                <button id="select-sbom-btn" class="control-primary" disabled>
+                  <span data-i18n="selectFiles">新增版本</span>
+                </button>
+              </div>
+              <!-- Row report download and failed delete: one message line above the table -->
+              <div id="version-history-notice" class="history-notice" role="status" aria-atomic="true"></div>
+              <div id="version-history-list" class="version-history-list">
+                <p class="status-msg status-msg-loading" role="status" data-shell-i18n="loading">Loading…</p>
+              </div>
+            </section>
+            <div id="tab-content" role="tabpanel" hidden></div>
           </div>
+
+            <!-- 操作教學: the tutorial, a view like the two above. Illustrations are
+                 inert copies of the real controls (same classes and string keys). -->
+            <div id="panel-tutorial" class="tutorial hidden">
+              <div class="tutorial-layout">
+                <article class="tutorial-article" aria-labelledby="tutorial-title">
+                  <h2 id="tutorial-title" class="tutorial-title" data-shell-i18n="tutorialHeading">How to use ex-sbom</h2>
+                  <section class="tutorial-section" aria-labelledby="tutorial-why">
+                    <h3 class="tutorial-heading" id="tutorial-why" tabindex="-1" data-i18n="tutorialWhyHeading">Why we made this tool</h3>
+                    <p class="tutorial-text" data-i18n="tutorialWhy">SBOM (software bill of materials) lists the components a piece of software uses and how they depend on each other. ex-sbom lets you import an SBOM and see which components are used, which have known vulnerabilities, and what changed between versions.</p>
+                    <ul class="tutorial-points">
+                      <li class="tutorial-text" data-i18n="tutorialWhyPoint1" data-i18n-bold><strong>Import and keep</strong>: each scanned SBOM is saved as a version.</li>
+                      <li class="tutorial-text" data-i18n="tutorialWhyPoint2" data-i18n-bold><strong>Inspect</strong>: how components depend on each other, and the path a vulnerability comes in by.</li>
+                      <li class="tutorial-text" data-i18n="tutorialWhyPoint3" data-i18n-bold><strong>Compare and export</strong>: compare two versions and download a PDF report.</li>
+                    </ul>
+                  </section>
+                  <section class="tutorial-section tutorial-section-steps" aria-labelledby="tutorial-steps">
+                    <h3 class="tutorial-heading" id="tutorial-steps" tabindex="-1" data-i18n="tutorialStepsHeading">Steps</h3>
+                    <ol class="tutorial-steps" role="list">
+                      <li class="tutorial-step">
+                        <h4 id="tutorial-step-1" class="tutorial-step-title" tabindex="-1"><span class="tutorial-step-number" aria-hidden="true">1</span><span data-i18n="tutorialStep1Title">Create or pick a project</span></h4>
+                        <div class="tutorial-step-body">
+                          <p class="tutorial-text" data-i18n="tutorialStep1" data-i18n-bold>Open the project menu under <strong>Project scope</strong> in the sidebar and pick an existing project, or choose <strong>New project</strong>, type a name and click <strong>Create project</strong>. A project groups the SBOM versions of one product or system.</p>
+                          <figure class="tutorial-figure">
+                            <figcaption class="tutorial-caption"><span data-i18n="tutorialIllustration">Illustration</span> · <span class="tutorial-when-expanded" data-i18n="tutorialStep1Caption">Project switcher and project menu in the sidebar (excerpt)</span><span class="tutorial-when-rail" data-i18n="tutorialStep1CaptionRail">Project item in the collapsed sidebar and project menu (excerpt)</span></figcaption>
+                            <div class="tutorial-replica tutorial-replica-project" inert aria-hidden="true">
+                              <div class="tutorial-sidebar-crop tutorial-when-expanded">
+                                <p class="app-sidebar-label" data-shell-i18n="projectScope">Project scope</p>
+                                <span class="project-switcher" aria-expanded="true"><svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" class="project-switcher-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"><path d="M2.5 4.5a1 1 0 011-1h2.75l1.25 1.5h5a1 1 0 011 1v5.5a1 1 0 01-1 1h-9a1 1 0 01-1-1v-7z" /></svg><span class="project-switcher-text" data-i18n="tutorialSampleProject">Security Portal</span><svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" class="project-switcher-chevron" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5L6 8l3.5-3.5" /></svg></span>
+                              </div>
+                              <span class="tutorial-rail-item tutorial-when-rail"><svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" class="app-nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"><path d="M2.5 4.5a1 1 0 011-1h2.75l1.25 1.5h5a1 1 0 011 1v5.5a1 1 0 01-1 1h-9a1 1 0 01-1-1v-7z" /></svg><span data-i18n="railProject">Project</span></span>
+                              <div class="menu">
+                                <span class="menu-item" aria-checked="true"><svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" class="menu-item-icon" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.25l2.75 2.75L11 4.25" stroke-width="1.75" /></svg><span class="menu-item-text" data-i18n="tutorialSampleProject">Security Portal</span></span>
+                                <span class="menu-separator"></span>
+                                <span class="menu-item"><svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" class="menu-item-icon" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M7 2.75v8.5M2.75 7h8.5" stroke-width="1.75" /></svg><span class="menu-item-text" data-i18n="projectNew">New project</span></span>
+                              </div>
+                            </div>
+                          </figure>
+                        </div>
+                      </li>
+                      <li class="tutorial-step">
+                        <h4 id="tutorial-step-2" class="tutorial-step-title" tabindex="-1"><span class="tutorial-step-number" aria-hidden="true">2</span><span data-i18n="tutorialStep2Title">Import an SBOM</span></h4>
+                        <div class="tutorial-step-body">
+                          <p class="tutorial-text" data-i18n="tutorialStep2" data-i18n-bold>In <strong>SBOM Analysis</strong>, on the <strong>Imported SBOMs</strong> tab, click <strong>Import SBOM</strong> to open the upload dialog.</p>
+                          <figure class="tutorial-figure">
+                            <figcaption class="tutorial-caption"><span data-i18n="tutorialIllustration">Illustration</span> · <span data-i18n="tutorialStep2Caption">Header of the Imported SBOMs tab</span></figcaption>
+                            <div class="tutorial-replica" inert aria-hidden="true">
+                              <div class="history-header">
+                                <div class="history-heading"><span class="history-title" data-shell-i18n="versionHistory">Imported SBOMs</span><span class="history-count" data-i18n="historyCount" data-i18n-args='["12"]'>12 versions</span></div>
+                                <span class="control-primary" data-i18n="selectFiles">Import SBOM</span>
+                              </div>
+                            </div>
+                          </figure>
+                        </div>
+                      </li>
+                      <li class="tutorial-step">
+                        <h4 id="tutorial-step-3" class="tutorial-step-title" tabindex="-1"><span class="tutorial-step-number" aria-hidden="true">3</span><span data-i18n="tutorialStep3Title">Choose an SBOM file and preview it</span></h4>
+                        <div class="tutorial-step-body">
+                          <p class="tutorial-text" data-i18n="tutorialStep3" data-i18n-bold>Click <strong>Choose file</strong> and select an SBOM file (CycloneDX or SPDX, JSON format only), then click <strong>Preview</strong>. The tool parses the file and scans its components for known vulnerabilities.</p>
+                          <figure class="tutorial-figure">
+                            <figcaption class="tutorial-caption"><span data-i18n="tutorialIllustration">Illustration</span> · <span data-i18n="tutorialStep3Caption">The Select SBOM file dialog</span></figcaption>
+                            <div class="tutorial-replica" inert aria-hidden="true">
+                              <div class="sbom-file-row"><span class="control-secondary" data-i18n="uploadPick">Choose file</span><span class="sbom-filename">cyclonedx-1.7.cdx.json</span></div>
+                              <div class="tutorial-replica-end"><p class="sbom-formats-hint" data-i18n="uploadFormats">Supports CycloneDX and SPDX JSON.</p><span class="control-primary" data-i18n="uploadPreview">Preview</span></div>
+                            </div>
+                          </figure>
+                        </div>
+                      </li>
+                      <li class="tutorial-step">
+                        <h4 id="tutorial-step-4" class="tutorial-step-title" tabindex="-1"><span class="tutorial-step-number" aria-hidden="true">4</span><span data-i18n="tutorialStep4Title">Name and save the version</span></h4>
+                        <div class="tutorial-step-body">
+                          <p class="tutorial-text" data-i18n="tutorialStep4" data-i18n-bold>Enter a <strong>Version name</strong> and click <strong>Save version</strong>. If a file with the same content already exists, you will be notified. All saved versions appear under <strong>Imported SBOMs</strong>.</p>
+                          <figure class="tutorial-figure">
+                            <figcaption class="tutorial-caption"><span data-i18n="tutorialIllustration">Illustration</span> · <span data-i18n="tutorialStep4Caption">Version name and save button below the preview results</span></figcaption>
+                            <div class="tutorial-replica tutorial-replica-version" inert aria-hidden="true">
+                              <div class="sbom-version-field">
+                                <span class="control-label" data-i18n="uploadVersion">Version name</span>
+                                <span class="control-field sbom-version-input">v1.2.1</span>
+                                <span class="sbom-field-hint" data-i18n="uploadVersionHint">Enter a version name, for example v1.0.0.</span>
+                              </div>
+                              <span class="control-primary" data-i18n="uploadCommit">Save version</span>
+                            </div>
+                          </figure>
+                        </div>
+                      </li>
+                      <li class="tutorial-step">
+                        <h4 id="tutorial-step-5" class="tutorial-step-title" tabindex="-1"><span class="tutorial-step-number" aria-hidden="true">5</span><span data-i18n="tutorialStep5Title">View components</span></h4>
+                        <div class="tutorial-step-body">
+                          <p class="tutorial-text" data-i18n="tutorialStep5" data-i18n-bold>In <strong>Imported SBOMs</strong>, click <strong>View components</strong> on a saved version, then click any component in the dependency list to view its details, including dependencies, vulnerability information, licenses and suggested fix versions.</p>
+                          <p class="tutorial-text" data-i18n="tutorialStep5Levels">The list is grouped by level: “Root Level” holds the components the project uses directly, “Level 1” the ones those bring in, and so on.</p>
+                          <figure class="tutorial-figure">
+                            <figcaption class="tutorial-caption"><span data-i18n="tutorialIllustration">Illustration</span> · <span data-i18n="tutorialStep5Caption">A row in Imported SBOMs</span></figcaption>
+                            <div class="tutorial-replica" inert aria-hidden="true">
+                              <table class="history-table">
+                                <tbody>
+                                  <tr class="history-row">
+                                    <td class="history-version">v1.1.0</td>
+                                    <td class="history-created">2026/11/20 16:15:02</td>
+                                    <td class="history-actions"><span class="history-actions-group"><span class="control-secondary control-sm" data-i18n="historyOpen">View components</span><span class="control-secondary history-more"><svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" class="history-more-icon" viewBox="0 0 16 16" fill="currentColor"><circle cx="4" cy="8" r="1.2" /><circle cx="8" cy="8" r="1.2" /><circle cx="12" cy="8" r="1.2" /></svg></span></span></td>
+                                  </tr>
+                                </tbody>
+                              </table>
+                            </div>
+                          </figure>
+                          <figure class="tutorial-figure">
+                            <figcaption class="tutorial-caption"><span data-i18n="tutorialIllustration">Illustration</span> · <span data-i18n="tutorialStep5CaptionList">Two rows of the dependency list</span></figcaption>
+                            <div class="tutorial-replica" inert aria-hidden="true">
+                              <ul class="topology-list tutorial-list">
+                                <li class="topology-item"><span class="topology-row">axios<span class="topology-status topology-status-direct" data-i18n="topologyVulnerableComponent">Known vulnerability</span></span></li>
+                                <li class="topology-item"><span class="topology-row">express<span class="topology-status topology-status-dependency" data-i18n="topologyVulnerableDependency">Vulnerable dependency</span></span></li>
+                              </ul>
+                            </div>
+                          </figure>
+                          <p class="tutorial-text" data-i18n="tutorialMarkersIntro">When the scan finds a match, the dependency list shows one of these markers next to the component name:</p>
+                          <dl class="tutorial-legend">
+                            <div class="tutorial-legend-row"><dt><span class="topology-status topology-status-direct" data-i18n="topologyVulnerableComponent">Known vulnerability</span></dt><dd class="tutorial-text" data-i18n="tutorialMarkerDirect">The scan found a known vulnerability in this component.</dd></div>
+                            <div class="tutorial-legend-row"><dt><span class="topology-status topology-status-dependency" data-i18n="topologyVulnerableDependency">Vulnerable dependency</span></dt><dd class="tutorial-text" data-i18n="tutorialMarkerDependency">The scan found a vulnerability in one of this component's dependencies.</dd></div>
+                          </dl>
+                        </div>
+                      </li>
+                      <li class="tutorial-step">
+                        <h4 id="tutorial-step-6" class="tutorial-step-title" tabindex="-1"><span class="tutorial-step-number" aria-hidden="true">6</span><span data-i18n="tutorialStep6Title">Search across versions</span></h4>
+                        <div class="tutorial-step-body">
+                          <p class="tutorial-text" data-i18n="tutorialStep6" data-i18n-bold>Type a component name or CVE ID in <strong>Search components or CVEs</strong> in the page header to search all versions of the project and see which versions are affected.</p>
+                          <figure class="tutorial-figure">
+                            <figcaption class="tutorial-caption"><span data-i18n="tutorialIllustration">Illustration</span> · <span data-i18n="tutorialStep6Caption">Search field in the page header with one result</span></figcaption>
+                            <div class="tutorial-replica tutorial-replica-search" inert aria-hidden="true">
+                              <div class="search-field"><svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" class="search-icon" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M8 4a4 4 0 100 8 4 4 0 000-8zM2 8a6 6 0 1110.89 3.476l4.817 4.817a1 1 0 01-1.414 1.414l-4.816-4.816A6 6 0 012 8z" clip-rule="evenodd" /></svg><span class="control-field">CVE-2021</span><span class="search-clear" data-shell-i18n="clearSearch">Clear search</span></div>
+                              <div class="search-row">
+                                <span class="search-row-top">
+                                  <span class="search-row-meta">
+                                    <span class="search-type">[<span data-i18n="searchVulnMatch">Vulnerability</span>]</span>
+                                    <span class="search-name">lodash 4.17.20</span>
+                                    <span class="search-level" data-i18n="rootLevel">Root Level</span>
+                                    <span class="search-sbom" data-i18n="searchInVersion" data-i18n-args='["v1.2.0"]'>Version: v1.2.0</span>
+                                  </span>
+                                  <span class="result-status" data-i18n="topologyVulnerableComponent">Known vulnerability</span>
+                                </span>
+                                <span class="search-detail">CVE-2021-23337 · CVSS 7.2 · Command Injection via template()</span>
+                              </div>
+                            </div>
+                          </figure>
+                        </div>
+                      </li>
+                      <li class="tutorial-step">
+                        <h4 id="tutorial-step-7" class="tutorial-step-title" tabindex="-1"><span class="tutorial-step-number" aria-hidden="true">7</span><span data-i18n="tutorialStep7Title">Compare two versions</span></h4>
+                        <div class="tutorial-step-body">
+                          <p class="tutorial-text" data-i18n="tutorialStep7" data-i18n-bold>Choose <strong>Compare Versions</strong> in the sidebar, select <strong>Older version</strong> and <strong>Newer version</strong>, then click <strong>Compare</strong> to see which components were added, removed or changed, along with a vulnerability summary.</p>
+                          <figure class="tutorial-figure">
+                            <figcaption class="tutorial-caption"><span data-i18n="tutorialIllustration">Illustration</span> · <span data-i18n="tutorialStep7Caption">Compare Versions in the sidebar and the version selects</span></figcaption>
+                            <div class="tutorial-replica" inert aria-hidden="true">
+                              <span class="main-tab tutorial-nav-item tutorial-when-expanded" aria-pressed="true"><svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" class="app-nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5.5h9.5M10 3l2.5 2.5L10 8M13 10.5H3.5M6 8l-2.5 2.5L6 13" /></svg><span data-shell-i18n="diffTab">Compare Versions</span></span>
+                              <span class="tutorial-rail-item tutorial-rail-item-selected tutorial-when-rail"><svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" class="app-nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5.5h9.5M10 3l2.5 2.5L10 8M13 10.5H3.5M6 8l-2.5 2.5L6 13" /></svg><span data-i18n="railDiff">Compare</span></span>
+                              <div class="diff-controls">
+                                <div class="diff-field"><span class="control-label" data-i18n="diffSbomA">Older version</span><select class="control-field diff-select"><option>v1.1.0</option></select></div>
+                                <span class="control-secondary diff-swap"><svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" class="control-icon" fill="none" viewBox="0 0 14 14" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h9M9.5 2.5l2 2-2 2M11.5 9.5h-9M4.5 7.5l-2 2 2 2" /></svg></span>
+                                <div class="diff-field"><span class="control-label" data-i18n="diffSbomB">Newer version</span><select class="control-field diff-select"><option>v1.2.0</option></select></div>
+                                <span class="control-primary diff-compare" data-i18n="diffCompare">Compare</span>
+                              </div>
+                            </div>
+                          </figure>
+                        </div>
+                      </li>
+                      <li class="tutorial-step">
+                        <h4 id="tutorial-step-8" class="tutorial-step-title" tabindex="-1"><span class="tutorial-step-number" aria-hidden="true">8</span><span data-i18n="tutorialStep8Title">Download a PDF report</span></h4>
+                        <div class="tutorial-step-body">
+                          <p class="tutorial-text" data-i18n="tutorialStep8" data-i18n-bold>In an open analysis, click <strong>Download PDF Report</strong>; or in <strong>Imported SBOMs</strong>, click <strong>⋯</strong> on the version's row and choose <strong>Download PDF Report</strong>. The report lists the version's vulnerability findings for sharing or record keeping.</p>
+                          <figure class="tutorial-figure">
+                            <figcaption class="tutorial-caption"><span data-i18n="tutorialIllustration">Illustration</span> · <span data-i18n="tutorialStep8Caption">Header of a version tab and the version row menu</span></figcaption>
+                            <div class="tutorial-replica tutorial-replica-report" inert aria-hidden="true">
+                              <div class="version-bar"><span class="version-title">v1.2.0</span><span class="version-bar-actions"><span class="control-primary" data-i18n="downloadReport">Download PDF Report</span></span></div>
+                              <div class="tutorial-row-menu">
+                                <span class="control-secondary history-more" aria-expanded="true"><svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" class="history-more-icon" viewBox="0 0 16 16" fill="currentColor"><circle cx="4" cy="8" r="1.2" /><circle cx="8" cy="8" r="1.2" /><circle cx="12" cy="8" r="1.2" /></svg></span>
+                                <div class="menu history-menu">
+                                  <span class="menu-item"><span class="menu-item-text" data-i18n="downloadReport">Download PDF Report</span></span>
+                                  <span class="menu-item"><span class="menu-item-text" data-i18n="historyRename">Rename</span></span>
+                                  <span class="menu-separator"></span>
+                                  <span class="menu-item menu-item-danger"><span class="menu-item-text" data-i18n="historyDelete">Delete</span></span>
+                                </div>
+                              </div>
+                            </div>
+                          </figure>
+                        </div>
+                      </li>
+                    </ol>
+                  </section>
+                  <section class="tutorial-section tutorial-section-indicators" aria-labelledby="tutorial-indicators">
+                    <h3 class="tutorial-heading" id="tutorial-indicators" tabindex="-1" data-i18n="tutorialIndicatorsHeading">Indicators: CVSS, EPSS and LEV</h3>
+                    <div class="tutorial-indicator">
+                      <h4 class="tutorial-subheading">CVSS</h4>
+                      <p class="tutorial-text" data-i18n="tutorialCvss">CVSS (Common Vulnerability Scoring System) is a standardized framework for assessing the severity of information security vulnerabilities. It gives a score from 0 to 10 that takes into account exploitability, impact and potential effects on systems. CVSS scores help organizations prioritize remediation and develop effective security strategies.</p>
+                    </div>
+                    <div class="tutorial-indicator">
+                      <h4 class="tutorial-subheading">EPSS</h4>
+                      <p class="tutorial-text" data-i18n="tutorialEpss">EPSS (Exploit Prediction Scoring System) predicts the likelihood that an information security vulnerability will be exploited. It estimates the probability of exploitation in the future based on historical data and machine learning models. EPSS scores help organizations identify high-risk vulnerabilities, prioritize remediation and strengthen defenses.</p>
+                    </div>
+                    <div class="tutorial-indicator">
+                      <h4 class="tutorial-subheading">LEV</h4>
+                      <p class="tutorial-text" data-i18n="tutorialLev">LEV (Likely Exploited Vulnerabilities, NIST CSWP 41) estimates the probability (from 0 to 1) that a vulnerability has been exploited up to the assessment date, calculated from historical EPSS scores using Eq. 10. Without a local EPSS archive (EPSS_ARCHIVE_DIR), ex-sbom requests recent 30-day EPSS history from FIRST and reports a conservative lower bound; with a verified local archive, it can compute a lifetime estimate.</p>
+                    </div>
+                    <div class="tutorial-indicator tutorial-severity">
+                      <h4 class="tutorial-subheading" data-i18n="tutorialSeverityHeading">Severity</h4>
+                      <p class="tutorial-text" data-i18n="tutorialSeverity">Each vulnerability falls into one of six levels by its CVSS score.</p>
+                      <ul class="tutorial-levels" role="list">
+                        <li class="tutorial-level"><span class="severity-marker severity-critical" data-i18n="severityCritical">Critical</span><span class="tutorial-level-range">9.0–10.0</span></li>
+                        <li class="tutorial-level"><span class="severity-marker severity-high" data-i18n="severityHigh">High</span><span class="tutorial-level-range">7.0–8.9</span></li>
+                        <li class="tutorial-level"><span class="severity-marker severity-medium" data-i18n="severityMedium">Medium</span><span class="tutorial-level-range">4.0–6.9</span></li>
+                        <li class="tutorial-level"><span class="severity-marker severity-low" data-i18n="severityLow">Low</span><span class="tutorial-level-range">0.1–3.9</span></li>
+                        <li class="tutorial-level"><span class="severity-marker severity-none" data-i18n="severityNone">None</span><span class="tutorial-level-range">0.0</span></li>
+                        <li class="tutorial-level"><span class="severity-marker severity-unknown" data-i18n="severityUnknown">Unknown</span><span class="tutorial-level-range" data-i18n="tutorialNoCvss">No CVSS score</span></li>
+                      </ul>
+                    </div>
+                    <figure class="tutorial-figure">
+                      <figcaption class="tutorial-caption"><span data-i18n="tutorialIllustration">Illustration</span> · <span data-i18n="tutorialFindingCaption">A vulnerability in the component details</span></figcaption>
+                      <div class="tutorial-replica tutorial-replica-finding" inert aria-hidden="true">
+                        <div class="cd-vuln">
+                          <span class="cd-vuln-header">
+                            <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" class="cd-vuln-chevron" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 2.5L8 6l-3.5 3.5" /></svg>
+                            <span class="cd-vuln-main">
+                              <span class="cd-vuln-line"><span class="cd-vuln-id">CVE-2026-4800</span> <span class="severity-marker severity-critical" data-i18n="severityCritical">Critical</span></span>
+                              <span class="cd-scores"><span class="cd-score"><span class="cd-score-label">CVSS</span> <span class="cd-score-value">9.1</span></span> <span class="cd-score"><span class="cd-score-label">EPSS</span> <span class="cd-score-value">0.35%</span></span> <span class="cd-score"><span class="cd-score-label">LEV</span> <span class="cd-score-value">1.20%</span></span></span>
+                            </span>
+                          </span>
+                        </div>
+                      </div>
+                    </figure>
+                  </section>
+                  <section class="tutorial-section" aria-labelledby="tutorial-know">
+                    <h3 class="tutorial-heading" id="tutorial-know" tabindex="-1" data-i18n="tutorialKnowHeading">Things to know</h3>
+                    <p class="tutorial-text" data-i18n="tutorialKnow">The effectiveness of an SBOM depends on its timeliness, the completeness of its supply chain information, and its correspondence to the actual software version. An outdated or incomplete SBOM may not reflect the true state of the software, which limits its use in vulnerability management and compliance, so update and maintain your SBOMs regularly. Also make sure that the components you use disclose the components they depend on; otherwise the supply chain information may be broken. For shared components that cannot be made public within an organization, we recommend scanning them separately to ensure their security.</p>
+                  </section>
+                </article>
+                <!-- Wide main area only (tutorial.css) -->
+                <nav class="tutorial-toc" aria-labelledby="tutorial-toc-label">
+                  <p class="tutorial-toc-label" id="tutorial-toc-label" data-i18n="tutorialToc">On this page</p>
+                  <ul class="tutorial-toc-list" role="list">
+                    <li><a class="tutorial-toc-link" href="#tutorial-why" data-i18n="tutorialWhyHeading">Why we made this tool</a></li>
+                    <li><a class="tutorial-toc-link" href="#tutorial-steps" data-i18n="tutorialStepsHeading">Steps</a>
+                      <ul class="tutorial-toc-list tutorial-toc-steps" role="list">
+                        <li><a class="tutorial-toc-link" href="#tutorial-step-1">1. <span data-i18n="tutorialStep1Title">Create or pick a project</span></a></li>
+                        <li><a class="tutorial-toc-link" href="#tutorial-step-2">2. <span data-i18n="tutorialStep2Title">Import an SBOM</span></a></li>
+                        <li><a class="tutorial-toc-link" href="#tutorial-step-3">3. <span data-i18n="tutorialStep3Title">Choose an SBOM file and preview it</span></a></li>
+                        <li><a class="tutorial-toc-link" href="#tutorial-step-4">4. <span data-i18n="tutorialStep4Title">Name and save the version</span></a></li>
+                        <li><a class="tutorial-toc-link" href="#tutorial-step-5">5. <span data-i18n="tutorialStep5Title">View components</span></a></li>
+                        <li><a class="tutorial-toc-link" href="#tutorial-step-6">6. <span data-i18n="tutorialStep6Title">Search across versions</span></a></li>
+                        <li><a class="tutorial-toc-link" href="#tutorial-step-7">7. <span data-i18n="tutorialStep7Title">Compare two versions</span></a></li>
+                        <li><a class="tutorial-toc-link" href="#tutorial-step-8">8. <span data-i18n="tutorialStep8Title">Download a PDF report</span></a></li>
+                      </ul>
+                    </li>
+                    <li><a class="tutorial-toc-link" href="#tutorial-indicators" data-i18n="tutorialIndicatorsHeading">Indicators: CVSS, EPSS and LEV</a></li>
+                    <li><a class="tutorial-toc-link" href="#tutorial-know" data-i18n="tutorialKnowHeading">Things to know</a></li>
+                  </ul>
+                </nav>
+              </div>
+            </div>
         </div>
-        <div class="mt-4 border-b border-gray-200">
-          <h2 class="site-section-title" data-i18n="uploadedFiles">Uploaded SBOM Files</h2>
-          <div id="file-tabs" class="flex flex-wrap"></div>
-        </div>
-        <div id="tab-content" class="py-4">
-          <div id="no-tabs-message" class="text-gray-500 italic" data-i18n="noFilesUploaded">No files processed yet</div>
-        </div>
-      </div>
-    </main>
+      </main>
+    </div>
 
     <!-- SBOM Modal (two-state: pick file → preview result) -->
     <dialog id="sbom-modal" aria-labelledby="sbom-pick-title" class="sbom-dialog">
-      <div class="bg-white rounded-xl shadow-xl w-full max-w-4xl p-6">
+      <div class="sbom-dialog-frame">
 
         <!-- Step 1: pick file -->
-        <div id="sbom-modal-step1">
-          <h2 id="sbom-pick-title" class="text-lg font-semibold text-gray-800 mb-4" data-i18n="uploadSelectTitle">Select SBOM file</h2>
-          <input type="file" id="sbom-file-input" class="hidden" accept=".json,.xml,.spdx" />
-          <div class="flex items-center gap-3 mb-6">
-            <button id="sbom-pick-file-btn" class="control-secondary px-3 py-1.5 text-sm rounded-md border transition-colors" data-i18n="uploadPick" autofocus>Choose file</button>
-            <span id="sbom-filename-display" class="text-sm text-gray-500 sbom-filename">尚未選擇檔案</span>
+        <div id="sbom-modal-step1" class="sbom-step">
+          <div class="sbom-dialog-header">
+            <h2 id="sbom-pick-title" class="sbom-dialog-title" data-i18n="uploadSelectTitle">Select SBOM file</h2>
+            <button type="button" class="dialog-close" data-sbom-close>
+              <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" class="dialog-close-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+                <path d="M4 4l8 8M12 4l-8 8" />
+              </svg>
+              <span class="site-visually-hidden" data-i18n="close">Close</span>
+            </button>
           </div>
-          <p id="sbom-modal-step1-error" role="alert" class="inline-error text-sm text-red-700"></p>
-          <div class="flex flex-wrap justify-end gap-3">
-            <button id="sbom-modal-cancel" class="px-4 py-2 text-sm rounded-md border border-gray-300 text-gray-600 hover:bg-gray-50" data-i18n="uploadCancel">Cancel</button>
-            <button id="sbom-modal-preview-btn" class="px-4 py-2 text-sm rounded-md control-primary font-medium" data-i18n="uploadPreview">Preview</button>
+          <div class="sbom-dialog-body">
+            <input type="file" id="sbom-file-input" class="hidden" accept=".json,.xml,.spdx" />
+            <div class="sbom-file-row">
+              <button id="sbom-pick-file-btn" class="control-secondary" data-i18n="uploadPick" aria-describedby="sbom-formats-hint" autofocus>Choose file</button>
+              <span id="sbom-filename-display" class="sbom-filename sbom-filename-empty">尚未選擇檔案</span>
+            </div>
+            <p id="sbom-formats-hint" class="sbom-formats-hint" data-i18n="uploadFormats">Supports CycloneDX and SPDX JSON.</p>
+            <p id="sbom-modal-step1-error" role="alert" class="inline-error status-msg status-msg-error"></p>
+          </div>
+          <div class="sbom-dialog-footer">
+            <button id="sbom-modal-cancel" class="control-secondary" data-i18n="uploadCancel">Cancel</button>
+            <button id="sbom-modal-preview-btn" class="control-primary" data-i18n="uploadPreview">Preview</button>
           </div>
         </div>
 
         <!-- Step 2: preview result + create version -->
-        <div id="sbom-modal-step2" class="hidden">
-          <h2 id="sbom-preview-title" class="text-lg font-semibold text-gray-800 mb-4">預覽結果</h2>
-          <div id="sbom-preview-summary" class="mb-4 text-sm"></div>
-          <label for="sbom-version-input" class="block text-sm font-medium text-gray-700 mb-1" data-i18n="uploadVersion">Version name</label>
-          <input id="sbom-version-input" aria-describedby="sbom-version-hint sbom-modal-step2-error" type="text"
-            class="w-full border border-gray-300 rounded-md py-2 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#009999] mb-1" />
-          <p id="sbom-version-hint" class="text-xs text-gray-600 mb-2"></p>
-          <p id="sbom-modal-step2-error" role="alert" class="inline-error text-sm text-red-700"></p>
-          <div class="flex flex-wrap justify-end gap-3 mt-4">
-            <button id="sbom-modal-back-btn" class="px-4 py-2 text-sm rounded-md border border-gray-300 text-gray-600 hover:bg-gray-50" data-i18n="uploadBack">Back</button>
-            <button id="sbom-modal-commit-btn" class="px-4 py-2 text-sm rounded-md control-primary font-medium disabled:bg-gray-300 disabled:cursor-not-allowed" data-i18n="uploadCommit">Save version</button>
+        <div id="sbom-modal-step2" class="sbom-step hidden">
+          <div class="sbom-dialog-header">
+            <h2 id="sbom-preview-title" class="sbom-dialog-title">預覽結果</h2>
+            <button type="button" class="dialog-close" data-sbom-close>
+              <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" class="dialog-close-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+                <path d="M4 4l8 8M12 4l-8 8" />
+              </svg>
+              <span class="site-visually-hidden" data-i18n="close">Close</span>
+            </button>
+          </div>
+          <div class="sbom-dialog-body">
+            <div id="sbom-preview-summary" class="sbom-preview"></div>
+            <div class="sbom-version-field">
+              <label for="sbom-version-input" class="control-label" data-i18n="uploadVersion">Version name</label>
+              <input id="sbom-version-input" aria-describedby="sbom-version-hint sbom-duplicate-warning sbom-modal-step2-error" type="text"
+                class="control-field sbom-version-input" />
+              <p id="sbom-version-hint" class="sbom-field-hint"></p>
+              <p id="sbom-duplicate-warning" class="inline-error status-msg status-msg-warning"></p>
+              <p id="sbom-modal-step2-error" role="alert" class="inline-error status-msg status-msg-error"></p>
+            </div>
+          </div>
+          <div class="sbom-dialog-footer">
+            <button id="sbom-modal-back-btn" class="control-secondary" data-i18n="uploadBack">Back</button>
+            <button id="sbom-modal-commit-btn" class="control-primary" data-i18n="uploadCommit">Save version</button>
           </div>
         </div>
 
       </div>
     </dialog>
 
+    <!-- New project and rename project: one name field -->
+    <dialog id="project-name-dialog" class="app-dialog" aria-labelledby="project-name-title">
+      <form id="project-name-form" class="app-dialog-frame" novalidate>
+        <div class="app-dialog-header">
+          <h2 id="project-name-title" class="app-dialog-title" data-i18n="projectNew">New project</h2>
+          <button type="button" class="dialog-close" data-dialog-close>
+              <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" class="dialog-close-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+                <path d="M4 4l8 8M12 4l-8 8" />
+              </svg>
+              <span class="site-visually-hidden" data-i18n="close">Close</span>
+            </button>
+        </div>
+        <div class="app-dialog-body">
+          <div class="dialog-field">
+            <label for="project-name-input" class="control-label" data-i18n="projectNameLabel">Project name</label>
+            <input id="project-name-input" type="text" class="control-field" autocomplete="off" />
+            <p id="project-name-error" class="control-error field-error" role="alert" hidden></p>
+          </div>
+        </div>
+        <div class="app-dialog-footer">
+          <button type="button" id="project-name-cancel" class="control-secondary" data-dialog-close data-i18n="dialogCancel">Cancel</button>
+          <button type="submit" id="project-name-submit" class="control-primary" data-i18n="projectCreate">Create project</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- Delete project confirmation -->
+    <dialog id="project-delete-dialog" class="app-dialog" aria-labelledby="project-delete-title" aria-describedby="project-delete-text">
+      <div class="app-dialog-frame">
+        <div class="app-dialog-header">
+          <h2 id="project-delete-title" class="app-dialog-title" data-i18n="projectDeleteTitle">Delete project</h2>
+          <button type="button" class="dialog-close" data-dialog-close>
+              <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" class="dialog-close-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+                <path d="M4 4l8 8M12 4l-8 8" />
+              </svg>
+              <span class="site-visually-hidden" data-i18n="close">Close</span>
+            </button>
+        </div>
+        <div class="app-dialog-body">
+          <p id="project-delete-text" class="dialog-text"></p>
+          <p id="project-delete-error" class="control-error field-error" role="alert" hidden></p>
+        </div>
+        <div class="app-dialog-footer">
+          <button type="button" id="project-delete-cancel" class="control-secondary" data-dialog-close data-i18n="dialogCancel">Cancel</button>
+          <button type="button" id="project-delete-submit" class="control-danger-filled" data-i18n="projectDelete">Delete</button>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- Rename a version: one name field -->
+    <dialog id="version-rename-dialog" class="app-dialog" aria-labelledby="version-rename-title">
+      <form id="version-rename-form" class="app-dialog-frame" novalidate>
+        <div class="app-dialog-header">
+          <h2 id="version-rename-title" class="app-dialog-title" data-i18n="versionRenameTitle">Rename version</h2>
+          <button type="button" class="dialog-close" data-dialog-close>
+              <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" class="dialog-close-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+                <path d="M4 4l8 8M12 4l-8 8" />
+              </svg>
+              <span class="site-visually-hidden" data-i18n="close">Close</span>
+            </button>
+        </div>
+        <div class="app-dialog-body">
+          <div class="dialog-field">
+            <label for="version-rename-input" class="control-label" data-i18n="uploadVersion">Version name</label>
+            <input id="version-rename-input" type="text" class="control-field" autocomplete="off" />
+            <p id="version-rename-error" class="control-error field-error" role="alert" hidden></p>
+          </div>
+        </div>
+        <div class="app-dialog-footer">
+          <button type="button" id="version-rename-cancel" class="control-secondary" data-dialog-close data-i18n="dialogCancel">Cancel</button>
+          <button type="submit" id="version-rename-submit" class="control-primary" data-i18n="historyRename">Rename</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- Delete version confirmation -->
+    <dialog id="version-delete-dialog" class="app-dialog" aria-labelledby="version-delete-title" aria-describedby="version-delete-text">
+      <div class="app-dialog-frame">
+        <div class="app-dialog-header">
+          <h2 id="version-delete-title" class="app-dialog-title" data-i18n="versionDeleteTitle">Delete version</h2>
+          <button type="button" class="dialog-close" data-dialog-close>
+              <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" class="dialog-close-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+                <path d="M4 4l8 8M12 4l-8 8" />
+              </svg>
+              <span class="site-visually-hidden" data-i18n="close">Close</span>
+            </button>
+        </div>
+        <div class="app-dialog-body">
+          <p id="version-delete-text" class="dialog-text"></p>
+        </div>
+        <div class="app-dialog-footer">
+          <button type="button" id="version-delete-cancel" class="control-secondary" data-dialog-close data-i18n="dialogCancel">Cancel</button>
+          <button type="button" id="version-delete-submit" class="control-danger-filled" data-i18n="historyDelete">Delete</button>
+        </div>
+      </div>
+    </dialog>
+
     <script src="/static/js/language.js"></script>
-    <script src="/static/js/api.js"></script>
-    <script src="/static/js/request-slot.js"></script>
-    <script src="/static/js/result-view.js"></script>
-    <script src="/static/js/app.js"></script>
+    <script type="module" src="/static/js/main.js"></script>
   </body>
 </html>

@@ -1,0 +1,543 @@
+/* SPDX-License-Identifier: MIT */
+
+/* Compare view: control card (selects, swap, compare, whole-SBOM summary,
+   pills, summary, messages) and one comparison table with level rows. */
+
+/* ── Control card ───────────────────────────────────────────────────────── */
+
+.diff-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  padding: var(--space-16) var(--space-20);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-8);
+  background-color: var(--color-surface);
+  container-type: inline-size;
+}
+
+.diff-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--space-12);
+}
+
+.diff-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-inline-size: 0;
+}
+
+.diff-select {
+  inline-size: 100%;
+  font-family: var(--font-mono);
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+
+/* Swap: a 36px square with the icon only; its name is the aria-label and the
+   tooltip. */
+.diff-swap {
+  inline-size: 36px;
+  padding: 0;
+}
+
+/* Message row: pills and summary, or one message; nothing before a comparison. */
+.diff-result:empty {
+  display: none;
+}
+
+.diff-result > .status-msg {
+  align-items: center;
+  padding-block: var(--space-12);
+}
+
+.diff-result > .status-msg-loading {
+  display: flex;
+}
+
+.diff-retry {
+  margin-inline-start: var(--space-8);
+}
+
+/* Whole-SBOM summary: totals of both versions (A → B) above the pills; one
+   line that wraps when narrow, stacked with two columns on a phone. */
+.diff-whole {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-16);
+  margin-block-end: var(--space-12);
+}
+
+.diff-whole-total {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-8);
+  margin: 0;
+  color: var(--color-text-main);
+  font-size: var(--text-md);
+  font-weight: 500;
+  line-height: var(--line-md);
+}
+
+.diff-whole-label {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  line-height: var(--line-sm);
+}
+
+.diff-whole-levels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-16);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.diff-whole-level {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-block-size: 24px;
+  white-space: nowrap;
+}
+
+.diff-whole-count {
+  color: var(--color-text-main);
+  font-family: var(--font-mono);
+  font-size: var(--text-md);
+  font-weight: 500;
+  line-height: var(--line-md);
+}
+
+.diff-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8) var(--space-16);
+}
+
+/* Filter pills: radios styled as buttons; the selected one has a check. */
+.diff-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.diff-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  box-sizing: border-box;
+  min-block-size: 32px;
+  padding: 0 var(--space-12);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-6);
+  background-color: var(--color-surface);
+  color: var(--color-text-main);
+  font-size: var(--text-md);
+  font-weight: 500;
+  line-height: var(--line-md);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.diff-pill:hover {
+  background-color: var(--color-surface-muted);
+}
+
+.diff-pill:has(:checked) {
+  border-color: var(--color-brand-primary);
+  background-color: var(--color-brand-surface);
+}
+
+.diff-pill:has(:focus-visible) {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.diff-pill-check {
+  display: none;
+  flex: none;
+  inline-size: 14px;
+  block-size: 14px;
+}
+
+.diff-pill:has(:checked) .diff-pill-check {
+  display: block;
+}
+
+.diff-summary {
+  margin: 0;
+  color: var(--color-text-main);
+  font-size: var(--text-md);
+  font-weight: 500;
+  line-height: var(--line-md);
+}
+
+/* Narrower card (the 1024 frame, 862px inside): the summary line goes under
+   the pills. */
+@container (max-width: 1000px) {
+  .diff-toolbar {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+/* ── Comparison table ───────────────────────────────────────────────────── */
+
+.diff-table-card {
+  margin-block-start: var(--space-16);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-8);
+  background-color: var(--color-surface);
+  container-type: inline-size;
+}
+
+.diff-table-card > .diff-no-match {
+  margin: var(--space-16);
+}
+
+.diff-scroll {
+  max-inline-size: 100%;
+  overflow-x: auto;
+  border-radius: 7px;
+}
+
+/* Column widths of the design (1440: 82 220 180 110 174 144 144, 8 between
+   columns and 16 at the ends); each column carries its share of the gaps. */
+.diff-table {
+  inline-size: 100%;
+  min-inline-size: 902px;
+  table-layout: fixed;
+  border-collapse: collapse;
+  color: var(--color-text-main);
+  font-size: var(--text-md);
+  line-height: var(--line-md);
+  text-align: start;
+}
+
+.diff-col-change    { inline-size: 102px; }
+.diff-col-component { inline-size: 228px; }
+.diff-col-version   { inline-size: 188px; }
+.diff-col-vulns     { inline-size: 118px; }
+.diff-col-cvss      { inline-size: 182px; }
+.diff-col-epss      { inline-size: 152px; }
+.diff-col-lev       { inline-size: 164px; }
+
+/* Narrower card (the 1024 frame: 64 140 134 86 118 140 140). */
+@container (max-width: 1133px) {
+  .diff-col-change    { inline-size: 84px; }
+  .diff-col-component { inline-size: 148px; }
+  .diff-col-version   { inline-size: 142px; }
+  .diff-col-vulns     { inline-size: 94px; }
+  .diff-col-cvss      { inline-size: 126px; }
+  .diff-col-epss      { inline-size: 148px; }
+  .diff-col-lev       { inline-size: 160px; }
+
+  .diff-version {
+    font-size: var(--text-sm);
+    line-height: var(--line-sm);
+  }
+
+  /* English labels are longer than the Chinese ones the frame was measured
+     with (「~ Changed」, 「Vulnerable dependency」): the change and component
+     columns take the width from the version and probability columns, so the
+     table keeps its 902px minimum. */
+  html:lang(en) .diff-col-change    { inline-size: 100px; }
+  html:lang(en) .diff-col-component { inline-size: 188px; }
+  html:lang(en) .diff-col-version   { inline-size: 126px; }
+  html:lang(en) .diff-col-epss      { inline-size: 128px; }
+  html:lang(en) .diff-col-lev       { inline-size: 140px; }
+}
+
+.diff-table :is(th, td) {
+  padding: var(--space-12) var(--space-4);
+  text-align: start;
+  vertical-align: middle;
+}
+
+.diff-table :is(th, td):first-child {
+  padding-inline-start: var(--space-16);
+}
+
+.diff-table :is(th, td):last-child {
+  padding-inline-end: var(--space-16);
+}
+
+.diff-table thead th {
+  padding-block: var(--space-8);
+  border-block-end: 1px solid var(--color-border-subtle);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  line-height: var(--line-sm);
+  white-space: nowrap;
+}
+
+/* Level row: name left, the level's vulnerability change right. */
+.diff-level-row th {
+  padding: var(--space-8) var(--space-16);
+  background-color: var(--color-surface-muted);
+  font-weight: 400;
+}
+
+.diff-level-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-16);
+}
+
+.diff-level-title {
+  color: var(--color-text-main);
+  font-weight: 700;
+}
+
+.diff-level-vulns {
+  color: var(--color-text-muted);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.diff-row td {
+  border-block-end: 1px solid var(--color-border-subtle);
+  white-space: nowrap;
+}
+
+.diff-table tbody:last-child .diff-row:last-child td {
+  border-block-end: 0;
+}
+
+.diff-change {
+  font-weight: 500;
+}
+
+/* No label leaves its cell: with a wider font than measured, the sign and
+   label wrap instead of running into the next column. */
+.diff-row td.diff-change {
+  white-space: normal;
+}
+
+.diff-row td.diff-component {
+  white-space: normal;
+}
+
+.diff-name {
+  display: block;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+/* 「具有已知漏洞」 / 「相依元件具有漏洞」 below the name. A label longer than
+   the column wraps; the icon stays beside its first line. */
+.diff-marker {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+  min-block-size: 22px;
+  margin-block-start: var(--space-4);
+  font-weight: 500;
+  white-space: normal;
+}
+
+.diff-marker + .diff-marker {
+  margin-block-start: 0;
+}
+
+.diff-marker::before {
+  content: "";
+  flex: none;
+  inline-size: 14px;
+  block-size: 22px;
+  background-color: var(--color-status-error);
+  -webkit-mask: var(--icon-warning) center / 14px 14px no-repeat;
+  mask: var(--icon-warning) center / 14px 14px no-repeat;
+}
+
+.diff-marker-dependency::before {
+  background-color: var(--color-status-warning);
+  -webkit-mask-image: var(--icon-link);
+  mask-image: var(--icon-link);
+}
+
+/* Muted 12/16 lines in a cell: why a row with the same version changed (under
+   the name) and the declared version (under the version actually used). */
+.diff-reasons,
+.diff-declared {
+  display: block;
+  margin-block-start: var(--space-4);
+  color: var(--color-text-muted);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  line-height: var(--line-sm);
+  white-space: normal;
+}
+
+html:lang(en) :is(.diff-reasons, .diff-declared) {
+  font-family: var(--font-sans-latin);
+}
+
+.diff-versions {
+  font-family: var(--font-mono);
+}
+
+/* Long versions (build metadata) wrap inside their column. */
+.diff-row td.diff-versions {
+  white-space: normal;
+}
+
+.diff-arrow {
+  margin-inline: var(--space-4);
+  color: var(--color-text-muted);
+  font-family: var(--font-sans);
+}
+
+.diff-version {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-link);
+  font-family: var(--font-mono);
+  font-size: var(--text-md);
+  font-weight: 500;
+  line-height: var(--line-md);
+  text-decoration: underline;
+  text-align: start;
+  text-underline-offset: 0.15em;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+
+.diff-version:hover {
+  color: var(--color-brand-primary-hover);
+}
+
+.diff-number {
+  font-family: var(--font-mono);
+  font-weight: 500;
+}
+
+.diff-sides {
+  white-space: normal;
+}
+
+/* Cells do not wrap; a long "a → b" may break at the arrow rather than run
+   into the next column. */
+.diff-value-missing,
+.diff-value-words {
+  white-space: nowrap;
+}
+
+.diff-cvss .severity-marker {
+  font-family: var(--font-sans);
+}
+
+html:lang(en) .diff-cvss .severity-marker {
+  font-family: var(--font-sans-latin);
+}
+
+.diff-cvss {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  vertical-align: middle;
+}
+
+.diff-probability {
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+}
+
+/* Missing values (also the side without findings) and removed rows. */
+.diff-value-missing,
+.diff-row-removed :is(.diff-number, .diff-probability) {
+  color: var(--color-text-muted);
+}
+
+.diff-value-words {
+  font-family: var(--font-sans);
+}
+
+html:lang(en) .diff-value-words {
+  font-family: var(--font-sans-latin);
+}
+
+/* A card too narrow for two selects of about 96px beside the buttons (the
+   sidebar expanded in a small window): the controls stack as at phone width.
+   At 640px beside the rail the card's content is 478px wide. */
+@container (max-width: 459px) {
+  .diff-controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .diff-swap {
+    justify-self: start;
+  }
+}
+
+@media (max-width: 639px) {
+  .diff-card {
+    padding: var(--space-16);
+  }
+
+  .diff-controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .diff-swap {
+    justify-self: start;
+  }
+
+  .diff-whole {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .diff-whole-levels {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 128px));
+  }
+
+  .diff-swap,
+  .diff-compare,
+  .diff-pill {
+    min-block-size: 40px;
+  }
+
+  .diff-swap {
+    inline-size: 40px;
+  }
+
+  .diff-version {
+    min-block-size: 36px;
+  }
+}
+
+@media (forced-colors: active) {
+  .diff-pill:has(:checked) {
+    outline: 1px solid CanvasText;
+  }
+
+  .diff-marker::before {
+    background-color: CanvasText;
+    forced-color-adjust: none;
+  }
+}

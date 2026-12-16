@@ -1,0 +1,385 @@
+/* SPDX-License-Identifier: MIT */
+
+/* Import SBOM dialog: file step, preview and version name. */
+
+/* ── Upload dialog ──────────────────────────────────────────────────────── */
+
+/* Same chrome as the component-details dialog: fixed header and footer,
+   the body scrolls. The file step is 640 wide, the preview step 780. */
+.sbom-dialog {
+  box-sizing: border-box;
+  inline-size: min(640px, calc(100% - 2 * var(--space-32)));
+  max-inline-size: none;
+  max-block-size: calc(100% - 112px);
+  margin: 56px auto auto;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-12);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-overlay);
+  color: var(--color-text-main);
+}
+
+.sbom-dialog:has(#sbom-modal-step2:not(.hidden)) {
+  inline-size: min(780px, calc(100% - 2 * var(--space-32)));
+}
+
+.sbom-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.sbom-dialog::backdrop {
+  background: var(--color-backdrop);
+}
+
+/* Hidden while component details opened from the preview are shown; it comes
+   back unchanged (scroll position, typed version name) when they close. */
+.sbom-dialog.sbom-dialog-covered {
+  visibility: hidden;
+}
+
+.sbom-dialog.sbom-dialog-covered::backdrop {
+  background: transparent;
+}
+
+.sbom-dialog-frame {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-block-size: 0;
+}
+
+.sbom-step:not(.hidden) {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-block-size: 0;
+}
+
+.sbom-dialog-header {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: var(--space-12);
+  padding: var(--space-16) var(--space-20) var(--space-16) var(--space-24);
+  border-block-end: 1px solid var(--color-border-subtle);
+}
+
+.sbom-dialog-title {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  margin: 0;
+  padding-block: var(--space-4);
+  color: var(--color-text-main);
+  font-size: var(--text-lg);
+  font-weight: 700;
+  line-height: var(--line-lg);
+  overflow-wrap: anywhere;
+}
+
+.sbom-preview-file {
+  font-weight: inherit;
+}
+
+.sbom-dialog-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-16);
+  min-block-size: 0;
+  padding: var(--space-20) var(--space-24);
+  overflow-y: auto;
+  font-size: var(--text-md);
+  line-height: var(--line-md);
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+}
+
+.sbom-dialog-body p {
+  margin: 0;
+}
+
+.sbom-dialog-footer {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-8);
+  padding: var(--space-16) var(--space-24);
+  border-block-start: 1px solid var(--color-border-subtle);
+}
+
+/* Step 1: file picker row */
+.sbom-file-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  padding: var(--space-16) var(--space-20);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-8);
+  background-color: var(--color-bg);
+}
+
+.sbom-file-row > button {
+  flex: none;
+}
+
+.sbom-filename {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  color: var(--color-text-main);
+  font-family: var(--font-mono);
+  font-size: var(--text-md);
+  font-weight: 500;
+  line-height: var(--line-md);
+  overflow-wrap: anywhere;
+}
+
+.sbom-filename.sbom-filename-empty {
+  color: var(--color-text-muted);
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  font-weight: 400;
+  line-height: var(--line-md);
+}
+
+html:lang(en) .sbom-filename.sbom-filename-empty {
+  font-family: var(--font-sans-latin);
+}
+
+/* Supported formats, under the file row. */
+.sbom-formats-hint {
+  color: var(--color-text-muted);
+  font-size: var(--text-md);
+  line-height: var(--line-md);
+}
+
+/* Error and warning texts are hidden while empty; role="alert" stays. */
+.inline-error:empty {
+  display: none;
+}
+
+/* Step 2: preview summary, topology and version name. The preview gives up
+   height first, so the version name, its messages and the footer stay in
+   view; the list keeps its own scroll. Its height is the content's (no gap
+   under a short list), and it shrinks no further than the summary plus about
+   four rows: the block size below is only that floor. Below the floor the
+   dialog body scrolls. */
+.sbom-preview {
+  display: flex;
+  flex: 0 1 content;
+  flex-direction: column;
+  gap: var(--space-12);
+  block-size: calc(78px + var(--space-12) + 36px + 4 * 42px + 2px);
+}
+
+.sbom-preview:empty {
+  display: none;
+}
+
+/* Notices under the counts card (query, older CycloneDX version, no
+   dependency relations; up to three): the list keeps its four rows. */
+.sbom-preview:has(> :is(.sbom-query-notice, .sbom-source-notice)) {
+  block-size: calc(78px + var(--space-12) + 44px + var(--space-12) + 36px + 4 * 42px + 2px);
+}
+
+.sbom-preview:has(> :is(.sbom-query-notice, .sbom-source-notice) ~ :is(.sbom-query-notice, .sbom-source-notice)) {
+  block-size: calc(78px + 2 * (var(--space-12) + 44px) + var(--space-12) + 36px + 4 * 42px + 2px);
+}
+
+.sbom-preview:has(> :is(.sbom-query-notice, .sbom-source-notice) ~ :is(.sbom-query-notice, .sbom-source-notice) ~ :is(.sbom-query-notice, .sbom-source-notice)) {
+  block-size: calc(78px + 3 * (var(--space-12) + 44px) + var(--space-12) + 36px + 4 * 42px + 2px);
+}
+
+.sbom-query-notice,
+.sbom-source-notice {
+  flex: none;
+}
+
+/* Counts card: components and findings, then one marker per severity level. */
+.sbom-summary {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding: var(--space-12) var(--space-16);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-8);
+  background-color: var(--color-bg);
+  color: var(--color-text-main);
+  font-size: var(--text-md);
+  line-height: var(--line-md);
+}
+
+.sbom-summary-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-20);
+  font-weight: 700;
+}
+
+.sbom-severity-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-12);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sbom-severity {
+  font-weight: 400;
+}
+
+/* Preview levels share one frame; same rows as the topology view. The list
+   keeps its own scroll bound so the summary and the version name stay close. */
+.sbom-preview-topology {
+  flex: 0 1 auto;
+  min-block-size: 0;
+  max-block-size: 50vh;
+  overflow-y: auto;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-6);
+  background-color: var(--color-surface);
+  scrollbar-width: thin;
+}
+
+/* Rows span the scrolling frame, so their focus ring is drawn inside. */
+body .sbom-preview-topology .topology-row:focus-visible {
+  outline-offset: -2px;
+}
+
+.sbom-preview-topology > .sbom-preview-group {
+  border: 0;
+  border-radius: 0;
+}
+
+.sbom-preview-group + .sbom-preview-group {
+  border-block-start: 1px solid var(--color-border-subtle);
+}
+
+.sbom-preview-group-header {
+  align-items: center;
+  min-block-size: 32px;
+  padding: var(--space-8) var(--space-12);
+  border-radius: 0;
+  font-size: var(--text-md);
+  line-height: var(--line-md);
+}
+
+.sbom-preview-group:first-child > .sbom-preview-group-header {
+  border-start-start-radius: 5px;
+  border-start-end-radius: 5px;
+}
+
+/* The preview shows the root level's name only (A4b); the description is read out. */
+.sbom-preview-group-header .topology-group-desc-root {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.sbom-preview-group .topology-row {
+  padding-inline: var(--space-12);
+  font-size: var(--text-md);
+  line-height: var(--line-md);
+}
+
+.sbom-preview-topology .topology-group-body > :last-child .topology-item:last-child .topology-row {
+  border-radius: 0;
+}
+
+.sbom-preview-topology > .sbom-preview-group:last-child .topology-group-body > :last-child .topology-item:last-child .topology-row {
+  border-end-start-radius: 5px;
+  border-end-end-radius: 5px;
+}
+
+.sbom-version-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.sbom-version-input {
+  inline-size: 100%;
+  min-block-size: 38px;
+  font-family: var(--font-mono);
+  font-weight: 500;
+}
+
+.sbom-field-hint {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: var(--line-sm);
+}
+
+.sbom-field-hint:empty {
+  display: none;
+}
+
+/* Duplicate file content and save errors: message boxes under the hint. */
+.sbom-version-field > .status-msg-warning,
+.sbom-version-field > .status-msg-error {
+  margin-block-start: var(--space-8);
+}
+
+/* A blank version name is reported under the field, which turns red;
+   the error then takes the place of the hint. */
+.sbom-version-field > .status-msg-error.sbom-field-error {
+  margin-block-start: 0;
+  padding: 0;
+  border: 0;
+  background-color: transparent;
+}
+
+.sbom-version-field:has(.sbom-field-error:not(:empty)) .sbom-version-input {
+  border-color: var(--color-status-error);
+}
+
+.sbom-version-field:has(.sbom-field-error:not(:empty)) .sbom-field-hint {
+  display: none;
+}
+
+@media (max-width: 639px) {
+  .sbom-dialog,
+  .sbom-dialog:has(#sbom-modal-step2:not(.hidden)) {
+    inline-size: calc(100% - 2 * var(--space-16));
+    max-block-size: calc(100% - 2 * var(--space-16));
+    margin-block-start: var(--space-16);
+  }
+
+  .sbom-dialog-header {
+    padding-inline: var(--space-16);
+  }
+
+  .sbom-dialog-body {
+    padding: var(--space-16);
+  }
+
+  .sbom-dialog-footer {
+    padding-inline: var(--space-16);
+  }
+
+  .sbom-dialog-footer > button {
+    flex: 1 1 auto;
+    min-block-size: 40px;
+  }
+
+  .sbom-file-row {
+    flex-wrap: wrap;
+    padding: var(--space-12);
+  }
+
+  .sbom-file-row > button {
+    min-block-size: 40px;
+  }
+
+  .sbom-version-input {
+    min-block-size: 40px;
+  }
+}

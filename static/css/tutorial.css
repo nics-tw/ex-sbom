@@ -1,0 +1,525 @@
+/* SPDX-License-Identifier: MIT */
+
+/* Tutorial view (T1): one 720px column of text and numbered steps; each step
+   has an illustration made of inert copies of the real controls, drawn by the
+   controls' own classes; an "On this page" list sits beside the column when
+   the main area is wide enough for both. */
+
+/* The main area is white while the tutorial is shown. */
+.app-main:has(#panel-tutorial:not(.hidden)) {
+  background-color: var(--color-surface);
+}
+
+.tutorial {
+  container: tutorial / inline-size;
+  /* With the content padding above it: 40px below the column. */
+  padding-block-end: var(--space-16);
+}
+
+/* The column (with the list beside it when shown) is centred in the main area. */
+.tutorial-layout {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: var(--space-40);
+}
+
+.tutorial-article {
+  display: flex;
+  flex: 0 1 720px;
+  flex-direction: column;
+  gap: var(--space-40);
+  min-inline-size: 0;
+  color: var(--color-text-main);
+  overflow-wrap: break-word;
+}
+
+.tutorial-title {
+  font-size: var(--text-xl);
+  font-weight: 700;
+  line-height: var(--line-xl);
+}
+
+.tutorial-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
+.tutorial-section-steps,
+.tutorial-section-indicators {
+  gap: var(--space-24);
+}
+
+/* Targets of the "On this page" links stop a little below the window's top. */
+.tutorial-heading,
+.tutorial-step-title {
+  scroll-margin-block-start: var(--space-24);
+}
+
+.tutorial-heading {
+  font-size: var(--text-lg);
+  font-weight: 700;
+  line-height: var(--line-lg);
+}
+
+.tutorial-text,
+.tutorial-subheading {
+  font-size: var(--text-md);
+  line-height: var(--line-md);
+}
+
+.tutorial-subheading {
+  font-weight: 700;
+}
+
+/* The three points under the introduction. */
+.tutorial-points {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: 0;
+  padding-inline-start: var(--space-20);
+}
+
+/* ── Numbered steps ─────────────────────────────────────────────────────── */
+
+.tutorial-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-32);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tutorial-step {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.tutorial-step-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  font-size: var(--text-md);
+  font-weight: 700;
+  line-height: var(--line-md);
+}
+
+/* The number: a 24px brand-tinted circle. */
+.tutorial-step-number {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: 24px;
+  block-size: 24px;
+  border-radius: var(--radius-999);
+  background-color: var(--color-brand-surface);
+  color: var(--color-brand-primary);
+  font-size: var(--text-md);
+  font-weight: 700;
+  line-height: var(--line-md);
+}
+
+/* Text and illustrations line up with the step title, after the number. */
+.tutorial-step-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  padding-inline-start: var(--space-32);
+}
+
+/* Marker legend of step 5: the real marker, then what it means. */
+.tutorial-legend {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  margin: 0;
+}
+
+.tutorial-legend-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+}
+
+.tutorial-legend dt {
+  flex: none;
+  min-inline-size: 136px;
+}
+
+html:lang(en) .tutorial-legend dt {
+  min-inline-size: 176px;
+}
+
+.tutorial-legend dd {
+  margin: 0;
+}
+
+/* ── Illustrations ──────────────────────────────────────────────────────── */
+
+.tutorial-figure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  min-inline-size: 0;
+  margin: 0;
+  padding: var(--space-12) var(--space-16) var(--space-16);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-8);
+  background-color: var(--color-bg);
+}
+
+.tutorial-caption {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: var(--line-sm);
+}
+
+/* The copy of the interface: never focused, clicked or announced (inert,
+   aria-hidden); the caption and the step text carry the meaning. */
+.tutorial-replica {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  min-inline-size: 0;
+  /* The copied classes keep their own z-index (a menu floats above the page);
+     inside the copy they must not rise above the page's real floating parts. */
+  isolation: isolate;
+}
+
+.tutorial-replica-search {
+  gap: var(--space-8);
+}
+
+.tutorial-replica-project,
+.tutorial-replica-report {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: var(--space-24);
+}
+
+.tutorial-replica-version {
+  flex-direction: row;
+  align-items: flex-start;
+}
+
+/* Fields drawn as text: the value centred in the control's height. */
+.tutorial-replica .control-field {
+  display: flex;
+  align-items: center;
+}
+
+/* Menus shown in place instead of floating. */
+.tutorial-replica .menu {
+  position: static;
+  flex: none;
+}
+
+/* Step 1: the top of the expanded sidebar, or the rail's project item. */
+.tutorial-sidebar-crop {
+  flex: none;
+  inline-size: 191px;
+  background-color: var(--color-surface);
+}
+
+.tutorial-rail-item {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+  inline-size: 64px;
+  min-block-size: 52px;
+  border-radius: var(--radius-8);
+  background-color: var(--color-surface);
+  color: var(--color-text-main);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: var(--line-sm);
+}
+
+.tutorial-rail-item .app-nav-icon {
+  inline-size: 18px;
+  block-size: 18px;
+}
+
+.tutorial-rail-item-selected {
+  background-color: var(--color-brand-surface);
+  box-shadow: inset 3px 0 0 var(--color-brand-primary);
+  font-weight: 700;
+}
+
+/* Step 3: the file row and the formats line with 「預覽」. */
+.tutorial-replica .sbom-file-row > .control-secondary {
+  flex: none;
+}
+
+.tutorial-replica-end {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-16);
+}
+
+/* Step 4: the button lines up with the field, below its label. */
+.tutorial-replica-version .sbom-version-field {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.tutorial-replica-version > .control-primary {
+  flex: none;
+  margin-block-start: var(--space-24);
+}
+
+/* Step 5: one row without its rule lines, and two rows of the list. */
+.tutorial-replica .history-table td {
+  border-block-end: 0;
+}
+
+.tutorial-list {
+  overflow: hidden;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-8);
+  background-color: var(--color-surface);
+}
+
+.tutorial-list > .topology-item:first-child {
+  border-block-start: 0;
+}
+
+/* Step 7: the navigation item at its width in the sidebar. */
+.tutorial-replica .tutorial-nav-item {
+  inline-size: 191px;
+}
+
+/* Step 8: the version tab's header, then 「⋯」 with its menu open. */
+.tutorial-replica-report .version-bar {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  margin-block-end: 0;
+}
+
+.tutorial-row-menu {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: var(--space-8);
+}
+
+/* Severity scale and the finding row. */
+.tutorial-indicator {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.tutorial-severity {
+  gap: var(--space-8);
+}
+
+.tutorial-levels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-12) var(--space-16);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tutorial-level {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  inline-size: 104px;
+}
+
+.tutorial-level-range {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: var(--line-sm);
+}
+
+/* The details body's own breakpoint applies to the copied finding. */
+.tutorial-replica-finding {
+  container: cd-body / inline-size;
+}
+
+/* The rail's copies replace the expanded sidebar's while the sidebar is a rail
+   (640–1099px unless expanded with its button, or collapsed on a wide screen). */
+@media (max-width: 639px) {
+  .tutorial .tutorial-when-rail {
+    display: none;
+  }
+}
+
+@media (min-width: 640px) and (max-width: 1099px) {
+  .app-shell[data-sidebar="expanded"] .tutorial-when-rail,
+  .app-shell:not([data-sidebar="expanded"]) .tutorial-when-expanded {
+    display: none;
+  }
+}
+
+@media (min-width: 1100px) {
+  .app-shell:not([data-sidebar="rail"]) .tutorial-when-rail,
+  .app-shell[data-sidebar="rail"] .tutorial-when-expanded {
+    display: none;
+  }
+}
+
+/* ── On this page ───────────────────────────────────────────────────────── */
+
+.tutorial-toc {
+  display: none;
+  position: sticky;
+  inset-block-start: var(--space-24);
+  flex: none;
+  box-sizing: border-box;
+  inline-size: 240px;
+  padding-inline-start: var(--space-16);
+  border-inline-start: 1px solid var(--color-border-subtle);
+}
+
+/* Shown when the 720px column, the 40px gap and the list all fit. */
+@container tutorial (min-width: 1000px) {
+  .tutorial-toc {
+    display: block;
+  }
+}
+
+.tutorial-toc-label {
+  margin-block-end: var(--space-8);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  line-height: var(--line-sm);
+}
+
+.tutorial-toc-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tutorial-toc-steps {
+  margin-block-start: var(--space-8);
+  padding-inline-start: var(--space-12);
+}
+
+.tutorial-toc-link {
+  display: block;
+  color: var(--color-link);
+  font-size: var(--text-md);
+  line-height: var(--line-md);
+  text-decoration: none;
+}
+
+.tutorial-toc-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+/* A column narrower than at 640px beside the rail, where it is 520px (the
+   sidebar expanded in a small window): the copies that need the width reflow
+   as at phone width. */
+@container tutorial (max-width: 519px) {
+  .tutorial-replica-project {
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+  .tutorial-replica .history-table,
+  .tutorial-replica .history-table tbody {
+    display: block;
+  }
+  .tutorial-replica .history-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-8) var(--space-12);
+  }
+  .tutorial-replica .history-table .history-row > td {
+    display: block;
+    inline-size: auto;
+    padding: 0;
+  }
+  .tutorial-replica .history-table .history-version {
+    flex: 1 1 100%;
+  }
+  .tutorial-replica .history-table .history-actions {
+    margin-inline-start: auto;
+  }
+  .tutorial-replica .history-actions-group {
+    flex-wrap: wrap;
+  }
+}
+
+/* ── Phone width (T1-320) ───────────────────────────────────────────────── */
+
+@media (max-width: 639px) {
+  .tutorial {
+    padding-block-end: 0;
+  }
+  .tutorial-step-body {
+    padding-inline-start: 0;
+  }
+  .tutorial-figure {
+    padding: var(--space-12);
+  }
+  .tutorial-legend-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-4);
+  }
+  .tutorial-legend dt,
+  html:lang(en) .tutorial-legend dt {
+    min-inline-size: 0;
+  }
+  /* Copies reflow: switcher above its menu, the file row and the field
+     wrap, the swap button is left out, menus end on the right. */
+  .tutorial-replica-project {
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+  .tutorial-replica .sbom-file-row {
+    flex-wrap: wrap;
+    gap: var(--space-8) var(--space-12);
+    padding: var(--space-12);
+  }
+  .tutorial-replica-end {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .tutorial-replica-end > .sbom-formats-hint {
+    flex: 1 1 100%;
+  }
+  .tutorial-replica-version {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .tutorial-replica-version > .control-primary {
+    align-self: flex-end;
+    margin-block-start: 0;
+  }
+  .tutorial-replica .diff-swap {
+    display: none;
+  }
+  .tutorial-replica-report {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: var(--space-12);
+  }
+  .tutorial-replica-report .version-bar {
+    align-self: stretch;
+  }
+  .tutorial-level {
+    inline-size: 88px;
+  }
+}

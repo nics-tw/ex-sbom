@@ -67,6 +67,10 @@ When you're ready to submit your changes, please create a pull request (PR) agai
 
 We follow the Go code style guidelines. Please ensure your code adheres to these standards before submitting a PR. You can use `go fmt` to format your code automatically.
 
+Styles are plain CSS in `static/css`, one file per feature (`site.css` holds the design tokens, base styles and shared controls), with no CSS framework or build step. `tests/js/css-rules.test.mjs` checks them together with the frontend tests: colours come only from the `--color-*` tokens in `site.css`, spacing uses the `--space-*` scale, every `var(--…)` is defined, every class used in the templates or scripts has a rule (and every rule is used), font sizes and line heights use the paired type-scale tokens `var(--text-*)` and `var(--line-*)` (four steps, defined once in `site.css`), and every stylesheet is linked. Raw spacing values, off-scale font sizes and line heights, and unstyled classes that are allowed are listed at the top of that test file with a reason; prefer moving a value onto the scale over adding an entry.
+
+Scripts are native ES modules in `static/js`, with no framework or build step. `main.js` is the entry point: it imports the features, wires them together and starts the page. Each feature has its own folder under `static/js/features` (for example `topology`, `search` or `import-dialog`), and code that more than one feature needs and that knows nothing about any feature lives in `static/js/shared` (state, strings, API calls, formatting). Four rules keep the files independent: split by feature, not by technical layer, and never import from `features/` in `shared/`; every feature folder has one entry file named after the folder, which exports what others may use, and the rest of the folder is private; a feature uses another feature only through `import` of that entry file, never through globals or the other feature's DOM; and features change the shared `State` through functions and render from it. `tests/js/modules.test.mjs` checks the first two rules mechanically. `language.js` stays a classic script; modules reach it through `shared/language-switcher.js`.
+
 ### Testing
 
 We encourage you to write tests for your code. If you're adding new features or fixing bugs, please include relevant tests to ensure the functionality works as expected.
@@ -77,7 +81,7 @@ While creating new unit tests or integration test, please remember to at corresp
 
 Run unit tests with `go test -tags unit ./...` and integration tests with `go test -tags integration ./...` (or both at once with `go test -tags "unit integration" ./...`). Note that a bare `go test ./...` runs no tests at all, because every test file carries a build tag.
 
-Frontend tests for `static/js/app.js` live in `tests/js` and need no dependencies: run them with `node --test "tests/js/*.test.mjs"` (Node.js 22+).
+Frontend tests for the scripts and styles in `static` live in `tests/js` and need no dependencies: run them with `node --test "tests/js/*.test.mjs"` (Node.js 22+).
 
 (Note that for your pilot run of the test, make sure you have add the build tag to your local config to ensure the test can be run as expected.)
 

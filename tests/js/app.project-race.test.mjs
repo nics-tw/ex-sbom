@@ -8,12 +8,10 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import vm from "node:vm";
+import { moduleScript } from "./load-modules.mjs";
 
-const appJs = ["api.js", "request-slot.js", "result-view.js", "app.js"]
-  .map(file => readFileSync(new URL(`../../static/js/${file}`, import.meta.url), "utf8"))
-  .join("\n");
+const appJs = moduleScript();
 
 function makeApp() {
   // Minimal DOM stub: one memoized element object per id
@@ -57,12 +55,12 @@ function makeApp() {
   };
   vm.createContext(sandbox);
   // Expose script-scope state and actions for the test.
-  vm.runInContext(appJs + "\n;globalThis.__test = { Project, State, Api, Diff, ComponentModal, Sbom, ResultView };", sandbox);
+  vm.runInContext(appJs + "\n;globalThis.__test = { Project, State, Api, Diff, ComponentModal, Sbom, Search };", sandbox);
 
-  const { Project, State, Api, Diff, ComponentModal, Sbom, ResultView } = sandbox.__test;
+  const { Project, State, Api, Diff, ComponentModal, Sbom, Search } = sandbox.__test;
   // Triggered indirectly via _apply -> MainTab.show("analysis")
   Api.listVersions = () => Promise.resolve({ data: [] });
-  return { Project, State, Api, Diff, ComponentModal, Sbom, ResultView, getElementById, start, pendingTimers };
+  return { Project, State, Api, Diff, ComponentModal, Sbom, Search, getElementById, start, pendingTimers };
 }
 
 function deferred() {
@@ -72,7 +70,7 @@ function deferred() {
 }
 
 test("stale A response does not override newer B selection", async () => {
-  const { Project, State, Api, getElementById } = makeApp();
+  const { Project, State, Api } = makeApp();
 
   const pending = new Map();
   Api.getProject = (id, signal) => {
@@ -81,12 +79,8 @@ test("stale A response does not override newer B selection", async () => {
     return d.promise;
   };
 
-  const sel = getElementById("project-select");
-
   // User selects A, then quickly selects B
-  sel.value = "A";
   const getA = Project.get("A");
-  sel.value = "B";
   const getB = Project.get("B");
   assert.equal(pending.get("A").signal?.aborted, true);
 
@@ -101,18 +95,16 @@ test("stale A response does not override newer B selection", async () => {
   assert.equal(State.projectID, "B");
 });
 
-test("response is ignored when selector moved before it arrived", async () => {
-  const { Project, State, Api, getElementById } = makeApp();
+test("response is ignored when the selection moved before it arrived", async () => {
+  const { Project, State, Api } = makeApp();
 
   const d = deferred();
   Api.getProject = () => d.promise;
 
-  const sel = getElementById("project-select");
-  sel.value = "A";
   const getA = Project.get("A");
 
-  // Selector moved on (e.g. options rebuilt after create/delete)
-  sel.value = "B";
+  // Selection moved on (e.g. the list was rebuilt after create/delete)
+  Project._select("B");
   d.resolve({ data: { project_id: "A" } });
   await getA;
 
@@ -120,12 +112,10 @@ test("response is ignored when selector moved before it arrived", async () => {
 });
 
 test("matching response for the current selection still applies", async () => {
-  const { Project, State, Api, getElementById } = makeApp();
+  const { Project, State, Api } = makeApp();
 
   Api.getProject = id => Promise.resolve({ data: { project_id: id } });
 
-  const sel = getElementById("project-select");
-  sel.value = "A";
   await Project.get("A");
 
   assert.equal(State.projectID, "A");
@@ -175,21 +165,20 @@ test("duplicate in-flight diff comparison makes one request", async () => {
 });
 
 test("diff shows vulnerability totals for a destination level without duplicate rows", () => {
-  const { ResultView, getElementById } = makeApp();
-  ResultView._diffRow = row => `<tr><td>${row.name}</td></tr>`;
-  ResultView.diff(getElementById("diff-result"), { by_level: {
+  const { Diff, getElementById } = makeApp();
+  Diff._render({ data: { by_level: {
     0: { changed: [{ name: "moved-package" }], total_vulns_a: 6, total_vulns_b: 5 },
     1: { total_vulns_a: 0, total_vulns_b: 2 },
-  } }, "v1", "v2");
+  } }, a: "v1", b: "v2" });
 
-  const html = getElementById("diff-result").innerHTML;
-  assert.match(html, /Level 1[\s\S]*?>0<\/span> → 2/);
-  assert.equal((html.match(/moved-package/g) || []).length, 1);
+  const html = getElementById("diff-table").innerHTML;
+  assert.match(html, /Level 1<\/span>\s*<span class="diff-level-vulns">Vulnerabilities: 0 → 2</);
+  assert.equal((html.match(/class="diff-name">moved-package</g) || []).length, 1);
   assert.equal((html.match(/<table/g) || []).length, 1);
 });
 
 test("leaving a project cancels its pending component details even when returning to it", async () => {
-  const { Project, State, Api, ComponentModal, getElementById } = makeApp();
+  const { Project, State, Api, ComponentModal } = makeApp();
   const old = deferred();
   let signal;
   let rendered = false;
@@ -202,10 +191,7 @@ test("leaving a project cancels its pending component details even when returnin
   ComponentModal._renderDetails = () => { rendered = true; };
   State.projectID = "A";
   const request = ComponentModal.show("v1", "old component");
-  const select = getElementById("project-select");
-  select.value = "B";
   await Project.get("B");
-  select.value = "A";
   await Project.get("A");
   old.resolve({ data: { name: "old component" } });
   await request;
@@ -231,7 +217,7 @@ test("late topology does not render for a replaced tab of the same version", asy
 });
 
 test("changing the diff selection cancels pending results, even if switched back", async () => {
-  const { Diff, State, Api, ResultView, getElementById } = makeApp();
+  const { Diff, State, Api, getElementById } = makeApp();
   State.projectID = "A";
   const first = getElementById("diff-select-a");
   const second = getElementById("diff-select-b");
@@ -244,7 +230,7 @@ test("changing the diff selection cancels pending results, even if switched back
     signal = activeSignal;
     return pending.promise;
   };
-  ResultView.diff = () => { rendered = true; };
+  Diff._render = () => { rendered = true; };
   const request = Diff._run();
   Diff._swap();
   Diff._swap();
@@ -270,9 +256,11 @@ test("search input drops the old project's queued query after switching projects
   input.listeners.get("input")({ target: input });
   assert.equal(pendingTimers.size, 1);
 
-  const selector = getElementById("project-select");
-  selector.value = "B";
-  await selector.listeners.get("change")({ target: selector });
+  // Choosing project B in the project menu.
+  const menu = getElementById("project-menu");
+  const item = { dataset: { action: "select", projectId: "B" }, getAttribute: () => null };
+  menu.listeners.get("click")({ target: { closest: () => item } });
+  await new Promise(resolve => setImmediate(resolve));
   for (const callback of pendingTimers) callback();
   assert.equal(State.projectID, "B");
   assert.deepEqual(queries, []);

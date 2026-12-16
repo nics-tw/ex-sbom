@@ -1,0 +1,638 @@
+/* SPDX-License-Identifier: MIT */
+
+/* Pieces used by several features: status messages, chips, vulnerability status lines. */
+
+/* ── Messages and states (analysis panel) ───────────────────────────────── */
+
+.status-msg {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+  box-sizing: border-box;
+  margin: 0;
+  padding: var(--space-8) var(--space-12);
+  border: 1px solid transparent;
+  border-radius: var(--radius-6);
+  font-size: var(--text-md);
+  font-weight: 500;
+  line-height: var(--line-md);
+  overflow-wrap: anywhere;
+}
+
+.status-msg-error {
+  border-color: var(--color-status-error);
+  background-color: var(--color-status-error-bg);
+  color: var(--color-status-error);
+}
+
+.status-msg-warning {
+  border-color: var(--color-status-warning);
+  background-color: var(--color-status-warning-bg);
+  color: var(--color-status-warning);
+}
+
+.status-msg-error::before,
+.status-msg-warning::before {
+  content: "";
+  flex: none;
+  inline-size: 14px;
+  block-size: 14px;
+  margin-block-start: 3px;
+  background-color: currentColor;
+  -webkit-mask: var(--icon-warning) center / contain no-repeat;
+  mask: var(--icon-warning) center / contain no-repeat;
+}
+
+.status-msg-info {
+  background-color: var(--color-surface-muted);
+  color: var(--color-text-muted);
+  font-weight: 400;
+}
+
+.status-msg-loading {
+  display: inline-flex;
+  align-items: center;
+  max-inline-size: 100%;
+  padding-block: var(--space-8);
+  background-color: var(--color-brand-surface);
+  color: var(--color-text-main);
+}
+
+/* Busy spinner: an open 270° arc. */
+.status-msg-loading::before {
+  content: "";
+  flex: none;
+  box-sizing: border-box;
+  inline-size: 12px;
+  block-size: 12px;
+  border: 2px solid var(--color-brand-primary);
+  border-inline-end-color: transparent;
+  border-radius: var(--radius-999);
+  animation: status-spin 900ms linear infinite;
+}
+
+@keyframes status-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .status-msg-loading::before {
+    animation: none;
+  }
+}
+
+.status-msg-body {
+  min-inline-size: 0;
+}
+
+/* A failure's sentence with the service's own detail under it (what the parser
+   found wrong in the file). */
+.failure-sentence,
+.failure-detail {
+  display: block;
+}
+
+.failure-detail {
+  margin-block-start: var(--space-4);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: var(--line-sm);
+  overflow-wrap: anywhere;
+}
+
+@media (forced-colors: active) {
+  .status-msg-error::before,
+  .status-msg-warning::before,
+  .topology-status::before,
+  .query-mark::before,
+  .malicious-mark::before {
+    background-color: CanvasText;
+    forced-color-adjust: none;
+  }
+}
+
+/* 「未查詢」: the service did not query the component for vulnerabilities.
+   Quiet and neutral: a dashed circle and the word, never colour alone. Used in
+   the preview's component rows and in the component details' count row. */
+.query-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-4);
+  color: var(--color-text-muted);
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  font-weight: 500;
+  line-height: var(--line-md);
+  white-space: nowrap;
+}
+
+html:lang(en) .query-mark {
+  font-family: var(--font-sans-latin);
+}
+
+.query-mark::before {
+  content: "";
+  flex: none;
+  inline-size: 14px;
+  block-size: 14px;
+  background-color: currentColor;
+  -webkit-mask: var(--icon-not-queried) center / contain no-repeat;
+  mask: var(--icon-not-queried) center / contain no-repeat;
+}
+
+/* 「惡意套件」: the advisory reports the package as malicious. A filled circle
+   with a cross and the word (never colour alone); the word keeps the main
+   text colour, red is only the circle's. Used in the remediation block and in
+   the finding rows of the component details. */
+.malicious-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-4);
+  color: var(--color-text-main);
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  font-weight: 500;
+  line-height: var(--line-md);
+  white-space: nowrap;
+}
+
+html:lang(en) .malicious-mark {
+  font-family: var(--font-sans-latin);
+}
+
+.malicious-mark::before {
+  content: "";
+  flex: none;
+  inline-size: 14px;
+  block-size: 14px;
+  background-color: var(--color-status-error);
+  -webkit-mask: var(--icon-malicious) center / contain no-repeat;
+  mask: var(--icon-malicious) center / contain no-repeat;
+}
+
+/* "Known vulnerability" / "Vulnerable dependency" lines in search results */
+.result-status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-block-start: var(--space-4);
+  color: var(--color-text-muted);
+  font-size: var(--text-md);
+  font-weight: 400;
+  line-height: var(--line-md);
+}
+
+.result-status::before {
+  content: "";
+  flex: none;
+  inline-size: 12px;
+  block-size: 12px;
+  background-color: var(--color-status-error);
+  -webkit-mask: var(--icon-warning) center / contain no-repeat;
+  mask: var(--icon-warning) center / contain no-repeat;
+}
+
+.result-status-dependency::before {
+  background-color: var(--color-status-warning);
+  -webkit-mask-image: var(--icon-link);
+  mask-image: var(--icon-link);
+}
+
+/* Severity marker (component details, compare table): shape + label, never colour alone. */
+.severity-marker {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  color: var(--color-text-main);
+  font-size: var(--text-md);
+  font-weight: 500;
+  line-height: var(--line-md);
+  white-space: nowrap;
+}
+
+.severity-marker::before {
+  content: "";
+  flex: none;
+  box-sizing: border-box;
+  inline-size: 10px;
+  block-size: 10px;
+  background-color: var(--severity-colour);
+}
+
+.severity-critical { --severity-colour: var(--color-severity-critical); }
+.severity-high     { --severity-colour: var(--color-severity-high); }
+.severity-medium   { --severity-colour: var(--color-severity-medium); }
+.severity-low      { --severity-colour: var(--color-severity-low); }
+.severity-none     { --severity-colour: var(--color-severity-none); }
+.severity-unknown  { --severity-colour: var(--color-severity-unknown); }
+
+/* ◆ */
+.severity-critical::before {
+  inline-size: 8px;
+  block-size: 8px;
+  margin-inline: 1px;
+  transform: rotate(45deg);
+}
+
+/* ▲ */
+.severity-high::before {
+  clip-path: polygon(50% 5%, 100% 95%, 0 95%);
+}
+
+/* ■ */
+.severity-medium::before {
+  inline-size: 9px;
+  block-size: 9px;
+  border-radius: 1.5px;
+}
+
+/* ● */
+.severity-low::before {
+  border-radius: var(--radius-999);
+}
+
+/* ○ */
+.severity-none::before {
+  border: 2px solid var(--severity-colour);
+  border-radius: var(--radius-999);
+  background-color: transparent;
+}
+
+/* □ */
+.severity-unknown::before {
+  inline-size: 9px;
+  block-size: 9px;
+  border: 1.5px solid var(--severity-colour);
+  border-radius: 1.5px;
+  background-color: transparent;
+}
+
+@media (forced-colors: active) {
+  .severity-marker::before {
+    border-color: CanvasText;
+    background-color: CanvasText;
+    forced-color-adjust: none;
+  }
+  .severity-none::before,
+  .severity-unknown::before {
+    background-color: Canvas;
+  }
+}
+
+/* ── Busy button (import dialog, project dialogs) ──────────────────────── */
+
+/* Same colours as the secondary button, with the open-arc spinner. A busy
+   button that keeps focus (the PDF report) uses aria-disabled instead of disabled. */
+:is(.control-primary, .control-secondary, .control-danger-filled).control-busy:is(:disabled, [aria-disabled="true"]) {
+  border-color: var(--color-border-control);
+  background-color: var(--color-surface-muted);
+  color: var(--color-text-main);
+  font-weight: 500;
+  opacity: 1;
+  cursor: wait;
+}
+
+.control-busy::before {
+  content: "";
+  flex: none;
+  box-sizing: border-box;
+  inline-size: 14px;
+  block-size: 14px;
+  border: 2px solid var(--color-brand-primary);
+  border-inline-end-color: transparent;
+  border-radius: var(--radius-999);
+  animation: status-spin 900ms linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .control-busy::before {
+    animation: none;
+  }
+}
+
+/* Destructive confirm button in dialogs: filled. */
+.control-danger-filled {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+  box-sizing: border-box;
+  min-block-size: 36px;
+  padding: 0 var(--space-16);
+  border: 1px solid var(--color-status-error);
+  border-radius: var(--radius-6);
+  background-color: var(--color-status-error);
+  color: var(--color-text-inverse);
+  font-size: var(--text-md);
+  font-weight: 700;
+  line-height: var(--line-md);
+  white-space: nowrap;
+}
+
+.control-danger-filled:hover:enabled {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.control-danger-filled:disabled {
+  border-color: var(--color-border-subtle);
+  background-color: var(--color-surface-muted);
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+}
+
+/* ── Menu (opened from a menu button; placed by shared/menu.js) ─────────── */
+
+.menu {
+  position: fixed;
+  z-index: 35;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  box-sizing: border-box;
+  inline-size: 240px;
+  max-inline-size: calc(100vw - 2 * var(--space-8));
+  padding: var(--space-8);
+  overflow-y: auto;
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-8);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-overlay);
+  color: var(--color-text-main);
+  font-size: var(--text-md);
+  line-height: var(--line-md);
+  scrollbar-width: thin;
+}
+
+.menu[hidden] {
+  display: none;
+}
+
+.menu-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
+/* Section titles line up with the icon column, not with the item text. */
+.menu-label {
+  overflow: hidden;
+  padding: 0 var(--space-12);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  line-height: var(--line-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menu-item {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-8);
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: 34px;
+  padding: 0 var(--space-12);
+  border-radius: var(--radius-6);
+  color: var(--color-text-main);
+  font-weight: 500;
+  text-align: start;
+}
+
+.menu-item:hover {
+  background-color: var(--color-surface-muted);
+}
+
+.menu-item[aria-checked="true"] {
+  background-color: var(--color-brand-surface);
+  font-weight: 700;
+}
+
+.menu-item-danger {
+  color: var(--color-status-error);
+}
+
+/* An item that cannot be chosen right now (e.g. a download already running). */
+.menu-item[aria-disabled="true"] {
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+}
+
+.menu-item[aria-disabled="true"]:hover {
+  background-color: transparent;
+}
+
+.menu-item-icon {
+  flex: none;
+  inline-size: 14px;
+  block-size: 14px;
+}
+
+.menu-item-text {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menu-separator {
+  flex: none;
+  block-size: 1px;
+  background-color: var(--color-border-subtle);
+}
+
+/* ── Small dialogs (420 wide, vertically centred) ───────────────────────── */
+
+.app-dialog {
+  box-sizing: border-box;
+  inline-size: min(420px, calc(100% - 2 * var(--space-16)));
+  max-inline-size: none;
+  max-block-size: calc(100% - 112px);
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-8);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-overlay);
+  color: var(--color-text-main);
+}
+
+.app-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.app-dialog::backdrop {
+  background: var(--color-backdrop);
+}
+
+/* Header and footer stay; the body scrolls when the dialog reaches its height limit. */
+.app-dialog-frame {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-block-size: 0;
+}
+
+.app-dialog-header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-12);
+  padding: var(--space-16) var(--space-20) var(--space-16) var(--space-24);
+  border-block-end: 1px solid var(--color-border-subtle);
+}
+
+.app-dialog-title {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  font-size: var(--text-lg);
+  font-weight: 700;
+  line-height: var(--line-lg);
+  overflow-wrap: anywhere;
+}
+
+.app-dialog-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-16);
+  min-block-size: 0;
+  padding: var(--space-20) var(--space-24);
+  overflow-y: auto;
+  font-size: var(--text-md);
+  line-height: var(--line-md);
+  scrollbar-width: thin;
+}
+
+.app-dialog-footer {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-8);
+  padding: var(--space-16) var(--space-24);
+  border-block-start: 1px solid var(--color-border-subtle);
+}
+
+.dialog-close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  inline-size: 32px;
+  block-size: 32px;
+  padding: 0;
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-6);
+  background-color: var(--color-surface);
+  color: var(--color-text-main);
+}
+
+.dialog-close:hover:enabled {
+  background-color: var(--color-surface-muted);
+}
+
+.dialog-close-icon {
+  inline-size: 16px;
+  block-size: 16px;
+}
+
+.dialog-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.dialog-field .control-field {
+  inline-size: 100%;
+}
+
+/* A field with an error: a 1.5px red border (1px border + 0.5px inner line). */
+.dialog-field .control-field[aria-invalid="true"] {
+  border-color: var(--color-status-error);
+  box-shadow: inset 0 0 0 0.5px var(--color-status-error);
+}
+
+.dialog-text {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+/* Message under a field or an action: replaces the hint; icon and text in red. */
+.field-error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+  color: var(--color-status-error);
+  font-size: var(--text-md);
+  font-weight: 500;
+  line-height: var(--line-md);
+  overflow-wrap: anywhere;
+}
+
+.field-error[hidden] {
+  display: none;
+}
+
+/* The icon box is one line high, so the 14px icon sits on the first line's centre. */
+.field-error::before {
+  content: "";
+  flex: none;
+  inline-size: 14px;
+  block-size: calc(var(--line-md) * 1em);
+  background-color: currentColor;
+  -webkit-mask: var(--icon-warning) center / 14px no-repeat;
+  mask: var(--icon-warning) center / 14px no-repeat;
+}
+
+/* ── Select (board Dropdown 36): the native element with the drawn Chevron Down 12 ── */
+
+select.control-field {
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23111827' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4.25 6 7.75l3.5-3.5'/%3E%3C/svg%3E");
+  appearance: none;
+  padding-inline-end: var(--space-32);
+  background-image: var(--select-chevron);
+  background-position: right 12px center;
+  background-repeat: no-repeat;
+  background-size: 12px 12px;
+}
+
+select.control-field:disabled {
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%234b5563' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4.25 6 7.75l3.5-3.5'/%3E%3C/svg%3E");
+}
+
+@media (max-width: 639px) {
+  .menu-item {
+    min-block-size: 36px;
+  }
+  .control-danger-filled {
+    min-block-size: 40px;
+  }
+  /* 36px targets on phone-width screens (board rule), as the details dialog's close. */
+  .dialog-close {
+    inline-size: 36px;
+    block-size: 36px;
+  }
+}
+
+@media (forced-colors: active) {
+  /* System colours: back to the platform's own select arrow. */
+  select.control-field {
+    appearance: auto;
+    padding-inline-end: var(--space-12);
+    background-image: none;
+  }
+  .field-error::before {
+    background-color: CanvasText;
+    forced-color-adjust: none;
+  }
+  .menu-item[aria-checked="true"] {
+    outline: 1px solid CanvasText;
+  }
+}

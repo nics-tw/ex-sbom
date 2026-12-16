@@ -1,0 +1,90 @@
+/* SPDX-License-Identifier: MIT */
+
+/* Project switcher in the sidebar and the "no project created yet" state. */
+
+.project-switcher {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: 38px;
+  padding: 0 var(--space-12);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-6);
+  background-color: var(--color-surface);
+  color: var(--color-text-main);
+  font-size: var(--text-md);
+  font-weight: 500;
+  line-height: var(--line-md);
+  text-align: start;
+}
+
+.project-switcher:hover {
+  background-color: var(--color-surface-muted);
+}
+
+/* While its menu is open: a 1.5px brand border (1px border + 0.5px inner line). */
+.project-switcher[aria-expanded="true"] {
+  border-color: var(--color-brand-primary);
+  box-shadow: inset 0 0 0 0.5px var(--color-brand-primary);
+}
+
+.project-switcher-icon {
+  flex: none;
+  inline-size: 16px;
+  block-size: 16px;
+  color: var(--color-text-muted);
+}
+
+.project-switcher-text {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-switcher-chevron {
+  flex: none;
+  inline-size: 12px;
+  block-size: 12px;
+}
+
+/* No project created yet: no tab bar and no version history, one message and a button. */
+.app-main[data-projects="none"] :is(.analysis-tabbar, .history-card) {
+  display: none;
+}
+
+.project-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-16);
+  min-block-size: 50vh;
+  text-align: center;
+}
+
+.project-empty[hidden] {
+  display: none;
+}
+
+.project-empty-text {
+  color: var(--color-text-main);
+  font-size: var(--text-md);
+  line-height: var(--line-md);
+}
+
+@media (max-width: 1099px) {
+  .project-switcher {
+    max-inline-size: 20rem;
+  }
+}
+
+@media (max-width: 639px) {
+  .project-switcher {
+    max-inline-size: none;
+    min-block-size: 40px;
+  }
+}
