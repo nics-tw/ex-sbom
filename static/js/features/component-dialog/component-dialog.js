@@ -185,7 +185,7 @@ import { detailsHtml, detailsErrorHtml, pathsHtml, bindDetails, captureDetailsSt
         } catch (e) {
           if (!isCurrent()) return;
           const failure = failureOf(e);
-          status.textContent = failure.text || t(failure.key);
+          status.textContent = failure.text || t(failure.key, ...(failure.args ?? []));
           document.getElementById("component-modal-content").innerHTML = detailsErrorHtml(failure);
         } finally {
           this._details.finish(req);
@@ -434,7 +434,7 @@ import { detailsHtml, detailsErrorHtml, pathsHtml, bindDetails, captureDetailsSt
           if (!isCurrent()) return;
           // The message is kept for a language change (the service's text stays).
           view.failed = failureOf(e);
-          status.textContent = view.failed.text || t(view.failed.key);
+          status.textContent = view.failed.text || t(view.failed.key, ...(view.failed.args ?? []));
           body.innerHTML = this._errorHtml(view.failed);
         } finally {
           this._details.finish(req);

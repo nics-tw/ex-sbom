@@ -1937,6 +1937,14 @@ test("component details show two-line findings, long advisories, paths and retri
   await expect(rows.nth(0)).toHaveAttribute("aria-expanded", "true");
   await expect(content.getByRole("button", { name: "收合內容" })).toBeVisible();
   await expect(content.getByRole("button", { name: "顯示較少" })).toBeVisible();
+
+  // A component the version no longer has: the sentence names it, on screen
+  // and in the announcement.
+  await page.unroute("**/topology/component?*");
+  await page.route("**/topology/component?*", route => route.fulfill({ status: 404, json: { error: "component not found", code: "COMPONENT_NOT_FOUND", params: { component: "beta" } } }));
+  await page.locator("#active-topology").getByRole("button", { name: "beta", exact: true }).click();
+  await expect(content).toContainText("此版本中找不到元件「beta」。");
+  await expect(page.locator("#component-drawer-status")).toHaveText("此版本中找不到元件「beta」。");
 });
 
 // With one finding there is nothing to scan first, so it is shown open; with
@@ -2855,6 +2863,35 @@ test("the sidebar is a rail at 1024px with tooltips, a project menu and a langua
   await toggle.click();
   await expect.poll(async () => Math.round((await sidebar.boundingBox()).width)).toBe(80);
   await expect(toggle).toHaveAccessibleName("展開側欄");
+
+  // A project list longer than the window: the menu reaches the top of the
+  // window, where it stays above the top bar; it scrolls with the wheel and
+  // follows the keyboard to its last item.
+  for (let i = 1; i <= 30; i++) {
+    const created = await page.request.post(new URL("/projects", service.url).href, { data: { name: `Listed ${String(i).padStart(2, "0")}` } });
+    expect(created.ok()).toBe(true);
+  }
+  await page.setViewportSize({ width: 1024, height: 600 });
+  await page.reload();
+  await page.locator("#project-menu-btn").click();
+  await expect(projectMenu.locator("[data-project-id]")).toHaveCount(31);
+  const menuTop = await projectMenu.evaluate(menu => {
+    const box = menu.getBoundingClientRect();
+    const first = menu.querySelector("[data-project-id]").getBoundingClientRect();
+    return { top: Math.round(box.top), firstIsOnTop: menu.contains(document.elementFromPoint(first.left + first.width / 2, first.top + first.height / 2)) };
+  });
+  expect(menuTop.top).toBeLessThan(64);
+  expect(menuTop.firstIsOnTop).toBe(true);
+  const menuArea = await projectMenu.boundingBox();
+  await page.mouse.move(menuArea.x + menuArea.width / 2, menuArea.y + menuArea.height / 2);
+  await page.mouse.wheel(0, 300);
+  await expect.poll(() => projectMenu.evaluate(menu => menu.scrollTop)).toBeGreaterThan(200);
+  await page.waitForTimeout(200);
+  expect(await projectMenu.evaluate(menu => menu.scrollTop)).toBeGreaterThan(200);
+  await page.keyboard.press("End");
+  const last = projectMenu.locator("[role^='menuitem']").last();
+  await expect(last).toBeFocused();
+  await expect(last).toBeInViewport();
 });
 
 test("at phone width a top bar opens the navigation drawer, which keeps focus and closes after navigating", async ({ page, service, browserName }) => {

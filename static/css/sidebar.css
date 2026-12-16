@@ -248,6 +248,12 @@ body .main-tab[aria-pressed="true"] {
     /* The edge line is drawn inside, so the rail's items are 64px wide. */
     box-shadow: inset -1px 0 0 var(--color-border-subtle);
   }
+  /* A menu of the sidebar opens over the page beside it. While one is open
+     the sidebar is above the top bar (z-index 20), which would otherwise cover
+     the part of the menu that reaches its height. */
+  .app-sidebar:has(> .menu:not([hidden])) {
+    z-index: 35;
+  }
   .app-sidebar-inner {
     container: sidebar / inline-size;
     overflow-y: auto;

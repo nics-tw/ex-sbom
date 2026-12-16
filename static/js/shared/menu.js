@@ -92,7 +92,11 @@
         this.align = align;
         this.placement = placement;
         this.isOpen = false;
-        this._place = () => this.place();
+        // The menu's own scrolling is not a reason to place it again.
+        this._place = event => {
+          if (event?.type === "scroll" && this.menu.contains?.(event.target)) return;
+          this.place();
+        };
         this._outside = event => {
           if (!this.isOpen) return;
           const target = event.target;
@@ -167,8 +171,9 @@
 
       place() {
         if (!this.isOpen || !this.button.getBoundingClientRect) return;
+        // The height limit stays while measuring: without it the menu would
+        // grow to its full length and lose its scroll position.
         const style = this.menu.style;
-        style.maxBlockSize = "";
         const anchor = this.button.getBoundingClientRect();
         const box = this.menu.getBoundingClientRect();
         const viewport = { width: document.documentElement.clientWidth, height: document.documentElement.clientHeight };
