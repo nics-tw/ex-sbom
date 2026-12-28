@@ -48,7 +48,7 @@ function makeApp(language = "en") {
   };
   vm.createContext(sandbox);
   vm.runInContext(appJs + `
-    ;globalThis.__test = { i18n, levelBadge, buildLevelPanel };`, sandbox);
+    ;globalThis.__test = { i18n, levelBadge, buildLevelPanel, SbomModal };`, sandbox);
   const app = sandbox.__test;
   app.i18n.change(language);
   return app;
@@ -105,4 +105,31 @@ test("the level header keeps 「沒有漏洞」 and 「N 個漏洞」 otherwise"
   const some = headerBadge(zh.buildLevelPanel(level({ total_vulns: 4, components_unqueried: ["a@1", "b@2"] }), row));
   assert.equal(some.dataset.i18n, "vulnerabilities");
   assert.equal(some.dataset.i18nArgs, "[4]");
+});
+
+const previewBadges = (app, bomResult) => {
+  const container = new FakeElement("div");
+  app.SbomModal._renderPreviewTopology(container, bomResult);
+  return container.children[0].children.map(panel => {
+    const { i18n, i18nArgs } = panel.children[0].children[1].dataset;
+    return i18nArgs ? [i18n, JSON.parse(i18nArgs)] : i18n;
+  });
+};
+
+test("the import preview's level headers follow the same rule", () => {
+  const app = makeApp("zh");
+  const DependencyLevel = { 0: ["a@1"], 1: ["b@2", "c@3"], 2: ["d@4", "e@5"] };
+  const ComponentInfo = {
+    "a@1": { vuln_number: 2, query_status: "completed" },
+    "b@2": { vuln_number: 0, query_status: "not_run" },
+    "c@3": { vuln_number: 0, query_status: "not_run" },
+    "d@4": { vuln_number: 0, query_status: "not_run" },
+    "e@5": { vuln_number: 0, query_status: "completed" },
+  };
+  same(previewBadges(app, { DependencyLevel, ComponentInfo, report_source: { query_status: "partial" } }),
+    [["vulnerabilities", [2]], "queryNotQueried", "noVulnerabilities"]);
+  same(previewBadges(app, { DependencyLevel, ComponentInfo: {}, report_source: { query_status: "not_run" } }),
+    ["queryNotQueried", "queryNotQueried", "queryNotQueried"]);
+  same(previewBadges(app, { DependencyLevel, ComponentInfo, report_source: { query_status: "not_run" } }),
+    [["vulnerabilities", [2]], "queryNotQueried", "queryNotQueried"]);
 });
