@@ -363,8 +363,10 @@ html:lang(en) .topology-status {
 
 .topology-marks {
   display: inline-flex;
-  flex: none;
-  gap: var(--space-16);
+  flex-wrap: wrap;
+  flex: 0 1 auto;
+  max-inline-size: 100%;
+  gap: var(--space-4) var(--space-16);
   margin-inline-start: auto;
 }
 

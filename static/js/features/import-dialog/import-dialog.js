@@ -465,7 +465,7 @@ import { Search } from "../search/search.js";
           });
           // Nothing queried: every listed component carries the mark.
           const notQueried = notRun ? components : components.filter(comp => unqueried.has(comp));
-          return { level: parseInt(lvlStr), components, components_with_vuln: withVuln, components_with_vuln_dep: withVulnDep, components_unqueried: notQueried, total_vulns: totalVulns, not_run: notRun };
+          return { level: parseInt(lvlStr), components, components_with_vuln: withVuln, components_with_vuln_dep: withVulnDep, components_unqueried: notQueried, total_vulns: totalVulns };
         }).sort((a, b) => a.level - b.level);
 
         const wrap = document.createElement("div");
@@ -494,13 +494,7 @@ import { Search } from "../search/search.js";
         }
         const badge = document.createElement("div");
         badge.className = "topology-group-count";
-        if (level.not_run) {
-          localizeText(badge, "queryNotQueried");
-        } else if (level.total_vulns > 0) {
-          localizeText(badge, "vulnerabilities", level.total_vulns);
-        } else {
-          localizeText(badge, "noVulnerabilities");
-        }
+        localizeText(badge, ...Sbom._levelBadge(level));
         hdr.appendChild(titleEl);
         hdr.appendChild(badge);
         panel.appendChild(hdr);

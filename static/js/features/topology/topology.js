@@ -8,7 +8,7 @@ import { RequestSlot } from "../../shared/request-slot.js";
 import { ComponentDrawer } from "../component-dialog/component-dialog.js";
 import { TabBar, tabAfterClose } from "./tab-bar.js";
 import { defaultFilter, prepareLevels, isFiltering, buildFilterBar, showNoMatch } from "./topology-filter.js";
-import { buildLevelPanel, buildRows } from "./topology-list.js";
+import { buildLevelPanel, buildRows, levelBadge } from "./topology-list.js";
 
     // ═══════════════════════════════════════════════════════════════════════════
     // SBOM — version tabs, topology rendering, filters, details drawer, report download
@@ -303,6 +303,8 @@ import { buildLevelPanel, buildRows } from "./topology-list.js";
       _buildTopologyList(level, components, openComponent) {
         return buildRows(level, components, { open: openComponent, isSelected: () => false, built() {} });
       },
+
+      _levelBadge: levelBadge,
 
       renameTab(oldVersion, newVersion) {
         const tabsContainer = document.getElementById("file-tabs");

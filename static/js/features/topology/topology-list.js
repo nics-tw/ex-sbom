@@ -11,6 +11,15 @@ import { levelShown, matchingComponents } from "./topology-filter.js";
     // ═══════════════════════════════════════════════════════════════════════════
     const FIRST_ROWS = 10;
 
+    // Partly unqueried levels keep 「沒有漏洞」 on purpose: the rows carry the mark.
+    export function levelBadge(level) {
+      if (level.total_vulns > 0) return ["vulnerabilities", level.total_vulns];
+      const unqueried = new Set(level.components_unqueried ?? []);
+      const components = level.components ?? [];
+      if (components.length > 0 && components.every(component => unqueried.has(component))) return ["queryNotQueried"];
+      return ["noVulnerabilities"];
+    }
+
     // row: { open(component, button, level), isSelected(level, component), built(button) }
     export function buildLevelPanel(level, row) {
       const panel = document.createElement("div");
@@ -45,8 +54,7 @@ import { levelShown, matchingComponents } from "./topology-filter.js";
       const right = document.createElement("span");
       right.className = "topology-group-count";
       const badge = document.createElement("span");
-      if (level.total_vulns > 0) localizeText(badge, "vulnerabilities", level.total_vulns);
-      else localizeText(badge, "noVulnerabilities");
+      localizeText(badge, ...levelBadge(level));
 
       const foldIcon = document.createElement("span");
       foldIcon.className = "topology-chevron";
@@ -136,8 +144,8 @@ import { levelShown, matchingComponents } from "./topology-filter.js";
     }
 
     // The rows of a level; the import preview uses them too. A component in
-    // level.components_unqueried (only the preview knows them) carries the mark
-    // 「未查詢」, after 「相依元件具有漏洞」 when it has both.
+    // level.components_unqueried (provided by both the preview and topology
+    // API) carries the mark 「未查詢」, after 「相依元件具有漏洞」 when it has both.
     export function buildRows(level, components, row) {
       const list = document.createElement("ul");
       list.setAttribute("role", "list");

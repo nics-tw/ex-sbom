@@ -268,3 +268,64 @@ func TestListComponents_FiltersByKEVAndSeverity(t *testing.T) {
 	code, _ = call("severity=bogus")
 	require.Equal(t, http.StatusBadRequest, code)
 }
+
+func TestListComponents_ExposesUnqueriedComponents(t *testing.T) {
+	run := func(bom ssbom.FormattedSBOM) (map[string]any, string) {
+		cache := ssbom.NewInMemoryCache()
+		cache.Set(testProjectID, testSBOMName, bom)
+		h := New(ssbom.NewService(nil, cache))
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Set(middleware.ProjectIDKey, testProjectID)
+		c.Params = gin.Params{{Key: "name", Value: testSBOMName}}
+		c.Request = httptest.NewRequest(http.MethodGet, "/", nil)
+		h.ListComponents(c)
+		require.Equal(t, http.StatusOK, w.Code)
+		var resp struct {
+			Data []map[string]any `json:"data"`
+		}
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+		require.Len(t, resp.Data, 1)
+		return resp.Data[0], w.Body.String()
+	}
+
+	t.Run("partial scan exposes not_run and failed components in order", func(t *testing.T) {
+		level, _ := run(ssbom.FormattedSBOM{
+			Components:      []string{"a-done", "b-missing-purl", "c-failed"},
+			DependencyLevel: map[int][]string{0: {"a-done", "b-missing-purl", "c-failed"}},
+			ComponentInfo: map[string]ssbom.Component{
+				"a-done":         {Name: "a-done", QueryStatus: ssbom.QueryCompleted},
+				"b-missing-purl": {Name: "b-missing-purl", QueryStatus: ssbom.QueryNotRun, QueryReason: ssbom.QueryReasonMissingPURL},
+				"c-failed":       {Name: "c-failed", QueryStatus: ssbom.QueryFailed},
+			},
+			ReportSource: &ssbom.ReportSource{Status: ssbom.QueryPartial},
+		})
+		assert.Equal(t, []any{"b-missing-purl", "c-failed"}, level["components_unqueried"])
+	})
+
+	t.Run("whole-report not_run marks every listed component unqueried", func(t *testing.T) {
+		level, _ := run(ssbom.FormattedSBOM{
+			Components:      []string{"pkg-a", "pkg-b"},
+			DependencyLevel: map[int][]string{0: {"pkg-a", "pkg-b"}},
+			ComponentInfo: map[string]ssbom.Component{
+				"pkg-a": {Name: "pkg-a"},
+				"pkg-b": {Name: "pkg-b", QueryStatus: ssbom.QueryNotRun},
+			},
+			ReportSource: &ssbom.ReportSource{Status: ssbom.QueryNotRun},
+		})
+		assert.Equal(t, []any{"pkg-a", "pkg-b"}, level["components_unqueried"])
+	})
+
+	t.Run("legacy snapshot without query status omits components_unqueried", func(t *testing.T) {
+		level, body := run(ssbom.FormattedSBOM{
+			Components:      []string{"legacy"},
+			DependencyLevel: map[int][]string{0: {"legacy"}},
+			ComponentInfo: map[string]ssbom.Component{
+				"legacy": {Name: "legacy"},
+			},
+		})
+		_, hasField := level["components_unqueried"]
+		assert.False(t, hasField)
+		assert.NotContains(t, body, "components_unqueried")
+	})
+}
