@@ -447,7 +447,7 @@ test("component remediation separates the verified target from individual adviso
   };
   ComponentModal._renderDetails(comp);
   let [action, details] = content.innerHTML.split("</section>");
-  assert.match(action, /Update immediately<\/h3>/);
+  assert.match(action, /Top priority<\/h3>/);
   assert.match(action, /example · 1.0 → 1.1/);
   assert.match(action, /Confirm actual deployment and exposure/);
   assert.match(action, /Known exploitation \(CISA KEV\)/);

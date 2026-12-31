@@ -21,6 +21,10 @@ type InstalledVersionEvidence struct {
 	Confirmed bool   `json:"confirmed"`
 }
 
+func (evidence InstalledVersionEvidence) Conflicting() bool {
+	return !evidence.Confirmed && sameInstalledVersion(evidence.Ecosystem, evidence.Version, evidence.Version)
+}
+
 func scannedInstalledVersion(scanned file.PackageVersion, declarations ...string) *InstalledVersionEvidence {
 	version := usableVersion(scanned.Version)
 	if scanned.Name == "" || scanned.Ecosystem == "" || version == "" {

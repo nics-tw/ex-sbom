@@ -56,13 +56,27 @@ import { isUnqueried, queryReasonKey, unqueriedMarkHtml } from "../../shared/que
 
     // ── Remediation ──────────────────────────────────────────────────────────
 
+    const PRIORITIES = [
+      { priority: "urgent", key: "remediationUrgent", filled: 4 },
+      { priority: "elevated", key: "remediationElevated", filled: 3 },
+      { priority: "attention", key: "remediationAttention", filled: 2 },
+      { priority: "review", key: "remediationReview", filled: 0 },
+      { priority: "routine", key: "remediationRoutine", filled: 1 },
+    ];
+
+    function priorityLabelHtml(priority, id) {
+      const known = PRIORITIES.findIndex(level => level.priority === priority);
+      const rank = known < 0 ? PRIORITIES.findIndex(level => level.priority === "review") : known;
+      const { key, filled } = PRIORITIES[rank];
+      const cells = filled
+        ? [1, 2, 3, 4].map(n => `<span class="remediation-cell${n <= filled ? " remediation-cell-filled" : ""}"></span>`).join("")
+        : `<span class="remediation-no-data">?</span>`;
+      return `<h3 id="${id}" class="remediation-label${filled === 4 ? " remediation-label-top" : ""}" aria-label="${esc(t("remediationLevel", t(key), rank + 1))}"><span class="remediation-scale" aria-hidden="true">${cells}</span>${t(key)}</h3>`;
+    }
+
     export function remediationHtml(comp, prefix = "") {
       const { name, remediation: r } = comp;
       const version = shownVersion(comp);
-      const priority = {
-        urgent: "remediationUrgent", elevated: "remediationElevated", attention: "remediationAttention",
-        review: "remediationReview", routine: "remediationRoutine",
-      };
       // The CVE a score came from is named only when it is not the deciding finding.
       function probability(score, partial, cve) {
         const text = probabilityText(score, partial) ?? t("scoreUnavailable");
@@ -77,12 +91,8 @@ import { isUnqueried, queryReasonKey, unqueriedMarkHtml } from "../../shared/que
       if (r.priority === "urgent") sentences.unshift(t("checkDeployment"));
       if (r.kev_status === "listed" && !r.installed_confirmed) sentences.splice(0, sentences.length, t("confirmInstalled"));
       // A malicious package is removed or replaced, not patched: one fixed
-      // sentence under 「處理方式」, and labels that do not say "update".
-      if (r.malicious) {
-        sentences.splice(0, sentences.length, t("maliciousConfirm"));
-        priority.urgent = "remediationMaliciousUrgent";
-        priority.elevated = "remediationMaliciousElevated";
-      }
+      // sentence under 「處理方式」.
+      if (r.malicious) sentences.splice(0, sentences.length, t("maliciousConfirm"));
 
       // The advisory named beside the mark: the deciding finding when it is the
       // malicious one, else the first malicious finding of the component.
@@ -121,7 +131,7 @@ import { isUnqueried, queryReasonKey, unqueriedMarkHtml } from "../../shared/que
       ].filter(Boolean).join(" · ");
 
       return `<section aria-labelledby="${prefix}remediation-action" class="cd-remediation">
-        <h3 id="${prefix}remediation-action" class="remediation-label ${r.priority === "urgent" ? "remediation-label-urgent" : "remediation-label-neutral"}">${t(priority[r.priority] || "remediationReview")}</h3>
+        ${priorityLabelHtml(r.priority, `${prefix}remediation-action`)}
         ${malicious ? `<p class="cd-malicious">${maliciousMarkHtml()}${malicious.id ? ` <span class="cd-malicious-id">${esc(malicious.id)}</span>` : ""}</p>` : ""}
         <h4 class="cd-subheading">${t("upgradeToTest")}</h4>
         <p class="cd-line cd-target">${esc([r.display_name || name, target].filter(Boolean).join(" · "))}</p>

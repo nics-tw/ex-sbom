@@ -5,75 +5,72 @@ package pdf
 import (
 	"regexp"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 )
 
 const maxAdvisoryRunes = 600
 
 var (
+	listMark       = regexp.MustCompile(`^[-*+][ \t]+`)
 	headingMark    = regexp.MustCompile(`^#{1,6}[ \t]+`)
 	advisoryLink   = regexp.MustCompile(`\[([^]\n]+)\]\((?:[^()\n]|\([^()\n]*\))*\)`)
 	emphasisMark   = regexp.MustCompile(`\*\*([^*\n]+)\*\*|\*([^*\n]+)\*`)
 	underscoreMark = regexp.MustCompile(`(^|[[:space:][:punct:]])__(.+?)__($|[[:space:][:punct:]])|(^|[[:space:][:punct:]])_([^_\n]+)_($|[[:space:][:punct:]])`)
 )
 
-// Format advisory prose only; the underlying OSV notice stays in the snapshot.
-func (d *document) advisoryText(markdown string) string {
-	var lines []string
-	fence := ""
-	table := false
+func advisoryText(markdown string) string {
+	var parts []string
+	heading, fence := "", ""
+	shortened := false
 	for line := range strings.SplitSeq(markdown, "\n") {
 		line = strings.TrimSpace(line)
-		delim := fenceDelimiter(line)
+		delimiter := fenceDelimiter(line)
 		if fence != "" {
-			if len(delim) >= len(fence) && delim[0] == fence[0] && strings.TrimSpace(strings.TrimPrefix(line, delim)) == "" {
+			if len(delimiter) >= len(fence) && delimiter[0] == fence[0] && strings.TrimSpace(strings.TrimPrefix(line, delimiter)) == "" {
 				fence = ""
 			}
 			continue
 		}
-		if delim != "" {
-			fence = delim
-			table = false
-			lines = append(lines, d.label("(Code example omitted)", "（程式碼範例已省略）"))
+		if delimiter != "" || strings.HasPrefix(line, "|") {
+			fence, shortened = delimiter, true
 			continue
 		}
-		if strings.HasPrefix(line, "|") {
-			if !table {
-				lines = append(lines, d.label("(Table omitted)", "（表格已省略）"))
-			}
-			table = true
+		text := strings.Join(strings.Fields(advisoryInline(listMark.ReplaceAllString(headingMark.ReplaceAllString(line, ""), "• "))), " ")
+		if text == "" {
 			continue
 		}
-		table = false
-		if line == "" && (len(lines) == 0 || lines[len(lines)-1] == "") {
+		if headingMark.MatchString(line) {
+			heading = strings.TrimRight(text, ":：#") + ":"
 			continue
 		}
-		line = headingMark.ReplaceAllString(line, "")
-		lines = append(lines, advisoryInline(line))
+		if heading != "" {
+			parts = append(parts, heading)
+			heading = ""
+		}
+		parts = append(parts, text)
 	}
-	s := strings.TrimSpace(strings.Join(lines, "\n"))
-	if utf8.RuneCountInString(s) <= maxAdvisoryRunes {
-		return s
+	text := []rune(strings.Join(parts, " "))
+	if len(text) > maxAdvisoryRunes {
+		text, shortened = text[:lastSentence(text)], true
 	}
-	runes := []rune(s)
-	end := maxAdvisoryRunes
-	for i := end - 1; i >= 0; i-- {
-		switch runes[i] {
-		case '。', '？', '！', '\n':
-			end = i + 1
+	result := strings.TrimSpace(string(text))
+	if shortened && result != "" {
+		result += " ..."
+	}
+	return result
+}
+
+func lastSentence(text []rune) int {
+	for i := maxAdvisoryRunes - 1; i > 0; i-- {
+		switch text[i] {
+		case '。', '？', '！':
+			return i + 1
 		case '.', '?', '!':
-			if !unicode.IsSpace(runes[i+1]) {
-				continue
+			if text[i+1] == ' ' {
+				return i + 1
 			}
-			end = i + 1
-		default:
-			continue
 		}
-		break
 	}
-	excerpt := string(runes[:end])
-	return strings.TrimSpace(excerpt) + d.label("… (See the original advisory for full details.)", "…（完整內容請見原始公告）")
+	return maxAdvisoryRunes
 }
 
 // Keep identifiers inside code spans literal while removing prose markup.

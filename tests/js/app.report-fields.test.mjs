@@ -74,21 +74,38 @@ const maliciousRemediation = {
   kev_status: "unknown", driver_kev_status: "unknown", malicious: true, lev_disabled: false,
 };
 
+test("priority label: the scale is decorative, the heading names the level, only the top level is marked", () => {
+  const label = (lang, priority) => makeApp(lang).remediationHtml({ name: "lodash", vulns: [], remediation: { ...maliciousRemediation, malicious: false, priority } }).match(/<h3 id="remediation-action".*?<\/h3>/s)[0];
+  for (const [priority, zh, en, filled] of [
+    ["urgent", "最優先", "Top priority", 4], ["elevated", "優先", "Second priority", 3], ["attention", "次優先", "Third priority", 2],
+    ["review", "資料不足", "Not enough data", 0], ["routine", "低於門檻", "Below thresholds", 1],
+  ]) {
+    const rank = { urgent: 1, elevated: 2, attention: 3, review: 4, routine: 5 }[priority];
+    const html = label("zh", priority);
+    assert.match(html, new RegExp(`aria-label="處理等級：${zh}，5 級中的第 ${rank} 級"><span class="remediation-scale" aria-hidden="true">`));
+    assert.match(label("en", priority), new RegExp(`aria-label="Priority: ${en}, level ${rank} of 5".*</span>${en}</h3>`));
+    assert.equal(html.match(/remediation-cell-filled/g)?.length ?? 0, filled);
+    assert.equal(html.includes("remediation-no-data"), priority === "review");
+    assert.equal(html.includes("remediation-label-top"), priority === "urgent");
+  }
+  assert.match(label("zh", "unheard-of"), /資料不足/);
+});
+
 test("malicious remediation: the mark row with the advisory, the single confirm sentence, 「· 惡意套件」 after the deciding finding", () => {
   const zh = makeApp("zh");
   const comp = { name: "event-stream", version: "3.3.6", vulns: [{ id: "MAL-2025-41190" }], remediation: maliciousRemediation };
   const html = zh.remediationHtml(comp);
   assert.match(html, /<p class="cd-malicious"><span class="malicious-mark" data-i18n="maliciousPackage">惡意套件<\/span> <span class="cd-malicious-id">MAL-2025-41190<\/span><\/p>/);
-  // The mark row sits right under the priority label, which does not say "update".
-  assert.match(html, /立即處理<\/h3>\s*<p class="cd-malicious">/);
+  // The mark row sits right under the priority label.
+  assert.match(html, /最優先<\/h3>\s*<p class="cd-malicious">/);
   const text = textOf(html);
   assert.match(text, /處理方式 此版本經公告含有惡意程式碼。請停止使用並移除，改用未受影響的版本或其他套件，並檢查曾安裝此版本的環境是否受到影響。 為什麼列為這個順位？/);
   assert.match(text, /決定順位的弱點：MAL-2025-41190 · 惡意套件/);
   assert.match(text, /event-stream · 3\.3\.6 · 無已驗證版本/);
 
-  // elevated (installed version not confirmed): its own label, the mark as usual.
+  // elevated (installed version not confirmed): the next label, the mark as usual.
   const elevated = zh.remediationHtml({ ...comp, remediation: { ...maliciousRemediation, priority: "elevated" } });
-  assert.match(elevated, /優先確認<\/h3>\s*<p class="cd-malicious">/);
+  assert.match(elevated, /<\/span>優先<\/h3>\s*<p class="cd-malicious">/);
   // The malicious advisory is an alias of another finding; another finding decides.
   const alias = zh.remediationHtml({
     name: "x", vulns: [{ id: "GHSA-aaaa", aliases: ["MAL-2024-7"] }, { id: "CVE-2024-1" }],
@@ -99,7 +116,7 @@ test("malicious remediation: the mark row with the advisory, the single confirm 
 
   const en = makeApp("en").remediationHtml(comp);
   assert.match(textOf(en), /What to do This version is reported to contain malicious code\. Stop using it and remove it, switch to an unaffected version or another package, and check the systems where it was installed\./);
-  assert.match(en, /Act immediately<\/h3>/);
+  assert.match(en, /Top priority<\/h3>/);
   assert.match(textOf(en), /Malicious package MAL-2025-41190/);
 });
 
