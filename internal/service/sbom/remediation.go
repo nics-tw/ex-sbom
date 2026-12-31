@@ -43,6 +43,7 @@ type ComponentAssessment struct {
 	Name                       string
 	Version                    string
 	Driver                     FindingAssessment
+	FindingOrder               []int
 	NeedsReview                int
 	UrgentCVEs                 []string
 	Upgrade                    string
@@ -99,6 +100,10 @@ func (bom FormattedSBOM) RemediationAssessments(threshold *float64) []ComponentA
 			if item.Priority == RemediationReview {
 				entry.NeedsReview++
 			}
+		}
+		ranked := slices.SortedStableFunc(slices.Values(findings), compareFindings)
+		for _, item := range ranked {
+			entry.FindingOrder = append(entry.FindingOrder, item.index)
 		}
 		slices.Sort(entry.KEVCVEs)
 		entry.KEVCVEs = slices.Compact(entry.KEVCVEs)
