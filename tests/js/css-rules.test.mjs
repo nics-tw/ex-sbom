@@ -19,7 +19,7 @@ import { test } from "node:test";
 const SPACING_ONE_OFF = [
   { file: "component-dialog.css", selector: ".component-dialog", value: "56px", why: "computed: dialog top offset, half of the 112px kept free by max-block-size" },
   { file: "component-dialog.css", selector: ".component-dialog-title", value: "6px", why: "computed: narrow screens, 24px line + 2 × 6 = 36px, the larger close button" },
-  { file: "component-dialog.css", selector: ".remediation-label", value: "3px", why: "computed: 16px line + 2 × 3 = the 22px label height of the design" },
+  { file: "component-dialog.css", selector: ".remediation-scale", value: "2px", why: "optical: the four 8px cells and their gaps read as one 38px scale" },
   { file: "ui.css", selector: ".severity-critical::before", value: "1px", why: "optical: the rotated 8px diamond takes the 10px box of the other markers" },
   { file: "import-dialog.css", selector: ".sbom-dialog", value: "56px", why: "computed: same top offset as the component dialog" },
   { file: "sidebar.css", selector: "body .main-tab, .app-nav-link, .rail-language", value: "13px", why: "border compensation: 13px + the 3px start bar = 16px" },

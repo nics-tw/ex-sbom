@@ -178,28 +178,54 @@ body .component-dialog-body:focus-visible {
 }
 
 .remediation-label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  color: var(--color-text-main);
+  font-size: var(--text-md);
+  font-weight: 700;
+  line-height: var(--line-md);
+}
+
+.remediation-label-top {
+  color: var(--color-status-error);
+}
+
+.remediation-scale {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  inline-size: 38px;
+}
+
+.remediation-cell {
   box-sizing: border-box;
-  inline-size: fit-content;
-  max-inline-size: 100%;
-  padding: 3px var(--space-8);
-  border-inline-start: 3px solid;
-  border-radius: var(--radius-2);
+  flex: none;
+  inline-size: 8px;
+  block-size: 12px;
+  border: 1px solid var(--color-border-control);
+  border-radius: 1px;
+}
+
+.remediation-cell-filled {
+  border-color: var(--color-status-info);
+  background-color: var(--color-status-info);
+}
+
+.remediation-label-top .remediation-cell-filled {
+  border-color: var(--color-status-error);
+  background-color: var(--color-status-error);
+}
+
+.remediation-no-data {
+  flex: none;
+  inline-size: 38px;
+  border-radius: 1px;
+  background-color: var(--color-priority-no-data);
   color: var(--color-text-main);
   font-size: var(--text-sm);
-  font-weight: 500;
-  line-height: var(--line-sm);
-}
-
-.remediation-label-urgent {
-  border-inline-start-color: var(--color-status-error);
-  background-color: var(--color-severity-critical-bg);
-  color: var(--color-status-error);
-  font-weight: 700;
-}
-
-.remediation-label-neutral {
-  border-inline-start-color: var(--color-border-control);
-  background-color: var(--color-surface-muted);
+  line-height: 1;
+  text-align: center;
 }
 
 /* The 「惡意套件」 row under the priority label: the mark and the advisory. */
@@ -740,7 +766,9 @@ body .component-dialog-body:focus-visible {
 }
 
 @media (forced-colors: active) {
-  .remediation-label {
-    border-inline-start-color: CanvasText;
+  .remediation-label .remediation-cell-filled {
+    border-color: CanvasText;
+    background-color: CanvasText;
+    forced-color-adjust: none;
   }
 }

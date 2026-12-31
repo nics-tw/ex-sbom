@@ -730,7 +730,7 @@ test("downloads verified remediation findings after storing and reopening an SBO
   await page.addStyleTag({ content: "html { zoom: 2; }" });
   await previewComponent.focus();
   await page.keyboard.press("Enter");
-  const advice = page.getByRole("region", { name: "Update immediately", exact: true });
+  const advice = page.getByRole("region", { name: "Priority: Top priority, level 1 of 5", exact: true });
   await expect(advice).toContainText("1.0.0 → 1.3.1");
   await expect(advice).toContainText("3/3");
   await expect(advice).toContainText("CVE-2025-99997");
@@ -782,7 +782,7 @@ test("downloads verified remediation findings after storing and reopening an SBO
     const savedComponent = page.locator("#active-topology").getByRole("button", { name: "fixture-remediation" });
     await savedComponent.focus();
     await page.keyboard.press("Enter");
-    const savedAdvice = page.getByRole("region", { name: lang === "en" ? "Update immediately" : "立即更新", exact: true });
+    const savedAdvice = page.getByRole("region", { name: lang === "en" ? "Priority: Top priority, level 1 of 5" : "處理等級：最優先，5 級中的第 1 級", exact: true });
     await expect(savedAdvice).toContainText("1.0.0 → 1.3.1");
     await expect(savedAdvice).toContainText("3/3");
     await expect(savedAdvice).toContainText("CVE-2025-99997");
@@ -966,7 +966,7 @@ test("keeps remediation findings and PDF download available when risk feeds fail
     page.locator("#active-topology").getByRole("button", { name: "fixture-remediation" }).click(),
   ]);
   expect((await details.json()).data.remediation).toEqual(assessment);
-  await expect(page.getByRole("region", { name: "Schedule assessment", exact: true })).toContainText("KEV unknown");
+  await expect(page.getByRole("region", { name: "Priority: Third priority, level 3 of 5", exact: true })).toContainText("KEV unknown");
   await page.keyboard.press("Escape");
   expect(previewBOM.report_source.lev_archive_status).toBe("recent_epss");
   const finding = previewBOM.ComponentInfo["fixture-remediation"].vulns.find(vuln => vuln.id === "CVE-2025-99999");
@@ -3663,7 +3663,7 @@ test("details show the version actually used and mark a malicious-package adviso
   // The malicious advisory: the mark row under the label, the single confirm sentence, the mark in its row only.
   await topology.getByRole("button", { name: "beta", exact: true }).click();
   const remediation = content.locator(".cd-remediation");
-  await expect(remediation.locator(".remediation-label")).toHaveText("立即處理");
+  await expect(remediation.locator(".remediation-label")).toHaveText("最優先");
   await expect(remediation.getByRole("heading", { name: "處理方式", exact: true })).toBeVisible();
   await expect(remediation.getByRole("heading", { name: "如何確認完成", exact: true })).toHaveCount(0);
   await expect(remediation.locator(".cd-malicious")).toHaveText(/^\s*惡意套件\s+MAL-2025-41190\s*$/);
@@ -3683,7 +3683,7 @@ test("details show the version actually used and mark a malicious-package adviso
   expect(icon.mask).toContain("svg");
   await page.locator("#lang-en").click();
   await expect(remediation.locator(".cd-malicious")).toHaveText(/^\s*Malicious package\s+MAL-2025-41190\s*$/);
-  await expect(remediation.locator(".remediation-label")).toHaveText("Act immediately");
+  await expect(remediation.locator(".remediation-label")).toHaveText("Top priority");
   await expect(remediation).toContainText("This version is reported to contain malicious code. Stop using it and remove it, switch to an unaffected version or another package, and check the systems where it was installed.");
   await expect(rows.nth(0)).toContainText("Malicious package");
 
